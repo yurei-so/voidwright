@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "scenarios/navigation-regression/v1/blue-height-sensitivity.json"
+CAMPAIGN = ROOT / "scenarios/obstacle-course/v1/campaign.json"
 PROJECT = ROOT / "tools/NavigationRegression/NavigationRegression.csproj"
 
 
@@ -26,6 +27,8 @@ class NavigationRegressionTests(unittest.TestCase):
         cls.completed = run(MANIFEST, cls.first)
         cls.second = cls.outputs / "second"
         cls.repeated = run(MANIFEST, cls.second)
+        cls.campaign_output = cls.outputs / "campaign-baseline"
+        cls.campaign_result = run(CAMPAIGN, cls.campaign_output)
 
     @classmethod
     def tearDownClass(cls):
@@ -55,8 +58,14 @@ class NavigationRegressionTests(unittest.TestCase):
         self.assertEqual((counter["PlannerStatus"], counter["ArrivalSuccess"], counter["RegressionPassed"]),
                          ("Found", True, True))
         self.assertLess(counter["SimulatedSeconds"], 60)
+        self.assertTrue(counter["SettledStop"])
+        self.assertLessEqual(counter["TerminalSpeedMetersPerSecond"], 0.05)
+        self.assertEqual(counter["CollisionEvents"], 0)
+        self.assertEqual(counter["ReplanningCount"], 0)
         self.assertIsNotNone(counter["ArrivalErrorMeters"])
         self.assertIsNotNone(counter["SteeringSaturationSamples"])
+        self.assertEqual(report["ControllerConfiguration"]["lookaheadTurningRadiusFraction"], 1.15)
+        self.assertRegex(report["SourceRevision"], r"^[0-9a-f]{40}$")
         summary = (self.first / "summary.md").read_text()
         self.assertIn("Original 703-wall map", summary)
         self.assertIn("`n/a` means the metric", summary)
@@ -74,10 +83,11 @@ class NavigationRegressionTests(unittest.TestCase):
         output = self.outputs / "lookahead-fraction-output"
         result = run(changed, output)
         self.assertEqual(result.returncode, 0, result.stderr)
-        baseline = json.loads((self.first / "report.json").read_text())["Results"][1]
-        candidate = json.loads((output / "report.json").read_text())["Results"][1]
-        self.assertNotEqual(candidate["SteeringSaturationSamples"], baseline["SteeringSaturationSamples"])
-        self.assertTrue(candidate["ArrivalSuccess"])
+        baseline = json.loads((self.first / "report.json").read_text())
+        candidate = json.loads((output / "report.json").read_text())
+        self.assertEqual(candidate["ControllerConfiguration"]["lookaheadTurningRadiusFraction"], 0.95)
+        self.assertNotEqual(candidate["ScenarioManifestSha256"], baseline["ScenarioManifestSha256"])
+        self.assertTrue(candidate["Results"][1]["ArrivalSuccess"])
 
     def test_expectation_regression_returns_nonzero_and_keeps_report(self):
         data = json.loads(MANIFEST.read_text())
@@ -98,6 +108,31 @@ class NavigationRegressionTests(unittest.TestCase):
         result = run(bad, self.outputs / "bad-schema-output")
         self.assertEqual(result.returncode, 2)
         self.assertIn("unsupported scenario schema", result.stderr)
+
+    def test_obstacle_course_uses_full_navigation_controller_and_records_failures(self):
+        self.assertIn(self.campaign_result.returncode, (0, 1), self.campaign_result.stderr)
+        report = json.loads((self.campaign_output / "report.json").read_text())
+        self.assertEqual(len(report["Results"]), 13)
+        self.assertIn("LandNavigationController.PlanWorldDestinationKinematicFromPose",
+                      report["ControlPath"])
+        self.assertIn("LandNavigationController.Update", report["ControlPath"])
+        self.assertEqual(report["ControllerConfiguration"]["targetArrivalSeconds"], 60.0)
+        self.assertEqual({row["Id"] for row in report["Results"]},
+                         {row["id"] for row in json.loads(CAMPAIGN.read_text())["scenarios"]})
+        self.assertEqual(sum(bool(row["ObjectivePassed"]) for row in report["Results"]), 12)
+        self.assertTrue(all(row["RegressionPassed"] for row in report["Results"]))
+        for row in report["Results"]:
+            if row["ArrivalSuccess"]:
+                self.assertTrue(row["SettledStop"], row["Id"])
+                self.assertLessEqual(row["ArrivalErrorMeters"], row["ArrivalRadiusMeters"], row["Id"])
+        blue_no_path = next(row for row in report["Results"] if row["Id"] == "blue-full-archived-map")
+        self.assertEqual(blue_no_path["PlannerStatus"], "NoPath")
+        self.assertIsNone(blue_no_path["SimulatedSeconds"])
+        dynamic = next(row for row in report["Results"] if row["Id"] == "dead-end-replan")
+        self.assertEqual(dynamic["ReplanningCount"], 1)
+        recovery = next(row for row in report["Results"] if row["Id"] == "tracking-error-recovery")
+        self.assertEqual(recovery["ReplanningCount"], 1)
+        self.assertIn("Source revision", (self.campaign_output / "summary.md").read_text())
 
 
 if __name__ == "__main__":

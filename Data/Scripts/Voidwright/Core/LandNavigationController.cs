@@ -170,6 +170,7 @@ namespace Voidwright.Core
         private int progressSegment;
         private bool explorationPlan;
         private bool exactWorldEndpoint;
+        private double worldEndpointGapMeters;
         private bool kinematicRecoveryPlan;
         private double pathCellSizeMeters;
         private GridPoint? reachedExplorationFrontier;
@@ -451,6 +452,9 @@ namespace Voidwright.Core
                     exactWorldEndpoint = !exploration && continuousPath != null && continuousPath.Count > 0 &&
                         DistanceSquared(continuousPath[continuousPath.Count - 1],
                             new PlanarPoint(waypointWorldX, waypointWorldZ)) <= 0.0001;
+                    worldEndpointGapMeters = !exploration && continuousPath != null && continuousPath.Count > 0
+                        ? Math.Sqrt(DistanceSquared(continuousPath[continuousPath.Count - 1],
+                            new PlanarPoint(waypointWorldX, waypointWorldZ))) : 0;
                     kinematicRecoveryPlan = observedMap.CanRecoverFromCurrentPose(start) &&
                         (!observedMap.CanOccupy(start) || observedMap.ObstacleClearanceCells(start) <
                             MinimumObservedObstacleClearanceCellsFor(observedMap));
@@ -757,6 +761,8 @@ namespace Voidwright.Core
             if (applyExactEndpoint)
                 worldPath[worldPath.Count - 1] = exactWorldEndpoint.Value;
             this.exactWorldEndpoint = applyExactEndpoint;
+            worldEndpointGapMeters = exactWorldEndpoint.HasValue && worldPath.Count > 0
+                ? Math.Sqrt(DistanceSquared(worldPath[worldPath.Count - 1], exactWorldEndpoint.Value)) : 0;
             path = worldPath.AsReadOnly();
             return route;
         }
@@ -865,6 +871,7 @@ namespace Voidwright.Core
             progressSegment = 0;
             explorationPlan = false;
             exactWorldEndpoint = false;
+            worldEndpointGapMeters = 0;
             kinematicRecoveryPlan = false;
             pathCellSizeMeters = 0;
         }
@@ -895,7 +902,7 @@ namespace Voidwright.Core
                 Math.Max(1.0, pathCellSizeMeters * 2.0));
             var directArrivalRadius = exactWorldEndpoint
                 ? limits.ArrivalRadiusMeters
-                : Math.Max(limits.ArrivalRadiusMeters, pathCellSizeMeters * Math.Sqrt(0.5));
+                : Math.Max(0.1, limits.ArrivalRadiusMeters - worldEndpointGapMeters);
             var effectiveLimits = limits.WithArrivalRadius(
                 explorationPlan ? explorationArrivalRadius : directArrivalRadius);
             if (observedMap != null)
@@ -1044,6 +1051,7 @@ namespace Voidwright.Core
             progressSegment = 0;
             explorationPlan = false;
             exactWorldEndpoint = candidate.exactWorldEndpoint;
+            worldEndpointGapMeters = candidate.worldEndpointGapMeters;
             kinematicRecoveryPlan = candidate.kinematicRecoveryPlan;
             pathCellSizeMeters = candidate.pathCellSizeMeters;
             reachedExplorationFrontier = null;
