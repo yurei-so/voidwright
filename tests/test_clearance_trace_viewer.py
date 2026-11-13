@@ -31,6 +31,8 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         self.assertEqual(trace["status"], "BLOCKED")
         self.assertEqual(trace["segments"][0]["status"], "BLOCKED")
         self.assertEqual(trace["segments"][0]["obstacleIdentity"], trace["obstacleIdentity"])
+        self.assertEqual(trace["segments"][0]["stationStartMeters"], 0)
+        self.assertGreater(trace["segments"][0]["stationEndMeters"], 0)
         self.assertIn("Evaluator swept bound · segment 0", page)
         self.assertIn(trace["obstacleIdentity"] + " · evaluator conflict", page)
 

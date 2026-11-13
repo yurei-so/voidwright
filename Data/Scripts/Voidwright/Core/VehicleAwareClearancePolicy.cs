@@ -316,6 +316,7 @@ namespace Voidwright.Core
     public sealed class VehicleClearanceSegmentEvidence
     {
         public int Index;
+        public double StationStartMeters = double.NaN, StationEndMeters = double.NaN;
         public TripwireVector3 Start, End;
         public TripwireBounds EvaluatedSweptBounds;
         public string Status = "UNKNOWN";
@@ -439,6 +440,7 @@ namespace Voidwright.Core
 
             var allSegmentsCovered = true;
             var minimumClearance = double.PositiveInfinity;
+            var routeStation = 0.0;
             for (var segment = 0; segment < points.Count - 1; segment++)
             {
                 var sweptBounds = SegmentBounds(points[segment], points[segment + 1], effectiveRadius);
@@ -452,7 +454,8 @@ namespace Voidwright.Core
                 var segmentEvidence = new VehicleClearanceSegmentEvidence
                 {
                     Index = segment, Start = points[segment], End = points[segment + 1],
-                    EvaluatedSweptBounds = sweptBounds
+                    EvaluatedSweptBounds = sweptBounds, StationStartMeters = routeStation,
+                    StationEndMeters = routeStation + points[segment].DistanceTo(points[segment + 1])
                 };
                 result.SegmentEvidence.Add(segmentEvidence);
                 foreach (var obstacle in observation.Obstacles)
@@ -559,6 +562,7 @@ namespace Voidwright.Core
                             ? "NARROW" : "TRAVERSABLE";
                     minimumClearance = Math.Min(minimumClearance, segmentBoundaryClearance);
                 }
+                routeStation = segmentEvidence.StationEndMeters;
             }
 
             result.MinimumClearanceLowerBoundMeters = Finite(minimumClearance) ? minimumClearance : double.NaN;
@@ -910,6 +914,7 @@ namespace Voidwright.Core
                 trace.Segments.Add(new VehicleClearanceSegmentEvidence
                 {
                     Index = segment.Index, Start = segment.Start, End = segment.End,
+                    StationStartMeters = segment.StationStartMeters, StationEndMeters = segment.StationEndMeters,
                     EvaluatedSweptBounds = segment.EvaluatedSweptBounds == null ? null : Clone(segment.EvaluatedSweptBounds),
                     Status = segment.Status, ProfileClass = segment.ProfileClass, ObstacleIdentity = segment.ObstacleIdentity,
                     ObstacleBounds = segment.ObstacleBounds == null ? null : Clone(segment.ObstacleBounds),
@@ -962,7 +967,9 @@ namespace Voidwright.Core
             for (var i = 0; i < Segments.Count; i++)
             {
                 if (i > 0) b.Append(','); var s = Segments[i];
-                b.Append("{\"index\":").Append(s.Index.ToString(CultureInfo.InvariantCulture)).Append(",\"start\":"); Vector(b,s.Start);
+                b.Append("{\"index\":").Append(s.Index.ToString(CultureInfo.InvariantCulture));
+                Number(b,"stationStartMeters",s.StationStartMeters); Number(b,"stationEndMeters",s.StationEndMeters);
+                b.Append(",\"start\":"); Vector(b,s.Start);
                 b.Append(",\"end\":"); Vector(b,s.End); b.Append(",\"sweptBounds\":");
                 if (s.EvaluatedSweptBounds == null) b.Append("null"); else Bounds(b,s.EvaluatedSweptBounds);
                 Add(b,"status",s.Status); Add(b,"profileClass",s.ProfileClass); Add(b,"obstacleIdentity",s.ObstacleIdentity);
