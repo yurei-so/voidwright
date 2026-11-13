@@ -1579,7 +1579,8 @@ namespace Voidwright.Game
                     " pathMeters=" + ExactNumber(result.PathMeters) +
                     " reverseMeters=" + ExactNumber(result.ReverseMeters) +
                     " rejectedCollisionPrimitives=" + result.RejectedCollisionPrimitives.ToString(CultureInfo.InvariantCulture) +
-                    " waypoints=" + result.Poses.Count.ToString(CultureInfo.InvariantCulture));
+                    " waypoints=" + result.Poses.Count.ToString(CultureInfo.InvariantCulture) +
+                    " " + FirstPlannerCollisionFields(result));
             }
             if (!result.Found || result.ReverseMeters != 0 || result.Poses.Count < 2)
                 return false;
@@ -1704,6 +1705,7 @@ namespace Voidwright.Game
                     " prunedReverseUnsupported=" + routeCache.PrunedUnsupportedReverse.ToString(CultureInfo.InvariantCulture) +
                     " prunedRecoveryLimit=" + routeCache.PrunedRecoveryLimit.ToString(CultureInfo.InvariantCulture) +
                     " rejectedCollisionPrimitives=" + routeCache.RejectedCollisionPrimitives.ToString(CultureInfo.InvariantCulture) +
+                    " " + FirstPlannerCollisionFields(routeCache) +
                     " motionContract=" + (diagnosticOnly ? "hypothetical_unconstrained" :
                         boundedReverseAuthorized ?
                             (exactYellowEscape ? "W_Yellow_aggregate_route_hypothesis" :
@@ -2025,6 +2027,21 @@ namespace Voidwright.Game
             while (angle > Math.PI) angle -= Math.PI * 2.0;
             while (angle < -Math.PI) angle += Math.PI * 2.0;
             return angle;
+        }
+
+        private static string FirstPlannerCollisionFields(LandHybridRouteResult result)
+        {
+            if (result == null || !result.FirstCollisionRecorded) return "firstReject=none";
+            return "firstReject=" + (result.FirstCollisionWasOccupiedCell ? "planner_occupied_cell" : "planner_map_bounds") +
+                " firstRejectCell=" + (result.FirstCollisionWasOccupiedCell
+                    ? result.FirstCollisionCellX.ToString(CultureInfo.InvariantCulture) + "," +
+                        result.FirstCollisionCellZ.ToString(CultureInfo.InvariantCulture) : "none") +
+                " firstRejectPose=" + ExactNumber(result.FirstCollisionX) + "," +
+                    ExactNumber(result.FirstCollisionZ) + "," + ExactNumber(result.FirstCollisionHeadingRadians) +
+                " firstRejectFrom=" + ExactNumber(result.FirstCollisionFromX) + "," +
+                    ExactNumber(result.FirstCollisionFromZ) +
+                " firstRejectGear=" + result.FirstCollisionGear.ToString(CultureInfo.InvariantCulture) +
+                " firstRejectTurn=" + result.FirstCollisionTurn.ToString(CultureInfo.InvariantCulture);
         }
 
         private static void RemoveVerifiedSupportSurfaceObstacle(TripwireObservation observation,

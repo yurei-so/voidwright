@@ -40,6 +40,12 @@ namespace Voidwright.Core
         public int PrunedRecoveryLimit;
         public int PrunedRouteBudget;
         public int RejectedCollisionPrimitives;
+        public bool FirstCollisionRecorded;
+        public bool FirstCollisionWasOccupiedCell;
+        public int FirstCollisionCellX, FirstCollisionCellZ;
+        public double FirstCollisionX, FirstCollisionZ, FirstCollisionHeadingRadians;
+        public double FirstCollisionFromX, FirstCollisionFromZ;
+        public int FirstCollisionGear, FirstCollisionTurn;
     }
 
     public sealed class LandRouteMotionContract
@@ -178,10 +184,19 @@ namespace Voidwright.Core
 
                 var start = new LandRoutePose(startX, startZ, Normalize(startHeadingRadians), 1);
                 startKey = MakeKey(start, 1, minimumX, minimumZ, cellSize, headingBins);
+                LandRouteCell startCollisionCell;
+                bool startCollisionWasOccupiedCell;
                 if (Collides(obstacles, startX, startZ, start.HeadingRadians,
                         minimumX, maximumX, minimumZ, maximumZ, cellSize,
-                        halfWidth, halfLength, motion == null ? 0 : motion.ClearanceMarginMeters))
-                { result.Reason = "start_pose_intersects_observed_obstacle_or_map_edge"; complete = true; return; }
+                        halfWidth, halfLength, motion == null ? 0 : motion.ClearanceMarginMeters,
+                        out startCollisionCell, out startCollisionWasOccupiedCell))
+                {
+                    RecordFirstCollision(startX, startZ, start.HeadingRadians, startX, startZ,
+                        1, 0, startCollisionCell, startCollisionWasOccupiedCell);
+                    result.Reason = "start_pose_intersects_observed_obstacle_or_map_edge";
+                    complete = true;
+                    return;
+                }
 
                 var first = new Node { Key = startKey, X = startX, Z = startZ,
                     Heading = start.HeadingRadians, Cost = 0,
@@ -242,10 +257,18 @@ namespace Voidwright.Core
                             x += gear * Math.Sin(middle) * substep;
                             z += gear * Math.Cos(middle) * substep;
                             heading = Normalize(heading + yawRate * substep);
+                            LandRouteCell collisionCell;
+                            bool collisionWasOccupiedCell;
                             if (Collides(obstacles, x, z, heading, minimumX, maximumX,
                                     minimumZ, maximumZ, cellSize, halfWidth, halfLength,
-                                    motion == null ? 0 : motion.ClearanceMarginMeters))
-                            { valid = false; break; }
+                                    motion == null ? 0 : motion.ClearanceMarginMeters,
+                                    out collisionCell, out collisionWasOccupiedCell))
+                            {
+                                RecordFirstCollision(x, z, heading, current.X, current.Z,
+                                    gear, turn, collisionCell, collisionWasOccupiedCell);
+                                valid = false;
+                                break;
+                            }
                         }
                         if (!valid) { result.RejectedCollisionPrimitives++; continue; }
                         var pose = new LandRoutePose(x, z, heading, gear);
@@ -323,6 +346,24 @@ namespace Voidwright.Core
                 result.Found = true;
                 result.Reason = "finite_radius_route_found_in_observed_map";
             }
+
+            private void RecordFirstCollision(double x, double z, double heading,
+                double fromX, double fromZ, int gear, int turn, LandRouteCell cell,
+                bool wasOccupiedCell)
+            {
+                if (result.FirstCollisionRecorded) return;
+                result.FirstCollisionRecorded = true;
+                result.FirstCollisionWasOccupiedCell = wasOccupiedCell;
+                result.FirstCollisionCellX = cell.X;
+                result.FirstCollisionCellZ = cell.Z;
+                result.FirstCollisionX = x;
+                result.FirstCollisionZ = z;
+                result.FirstCollisionHeadingRadians = heading;
+                result.FirstCollisionFromX = fromX;
+                result.FirstCollisionFromZ = fromZ;
+                result.FirstCollisionGear = gear;
+                result.FirstCollisionTurn = turn;
+            }
         }
 
         public static Search BeginSearch(ISet<LandRouteCell> obstacles,
@@ -373,8 +414,11 @@ namespace Voidwright.Core
         private static bool Collides(ISet<LandRouteCell> obstacles,
             double x, double z, double heading, double minimumX, double maximumX,
             double minimumZ, double maximumZ, double cellSize,
-            double halfWidth, double halfLength, double clearanceMargin)
+            double halfWidth, double halfLength, double clearanceMargin,
+            out LandRouteCell collisionCell, out bool collisionWasOccupiedCell)
         {
+            collisionCell = new LandRouteCell(0, 0);
+            collisionWasOccupiedCell = false;
             halfWidth += clearanceMargin;
             halfLength += clearanceMargin;
             var rightX = Math.Cos(heading);
@@ -392,7 +436,8 @@ namespace Voidwright.Core
             for (var cx = minCellX; cx <= maxCellX; cx++)
             for (var cz = minCellZ; cz <= maxCellZ; cz++)
             {
-                if (!obstacles.Contains(new LandRouteCell(cx, cz))) continue;
+                var candidateCell = new LandRouteCell(cx, cz);
+                if (!obstacles.Contains(candidateCell)) continue;
                 var dx = cx * cellSize - x;
                 var dz = cz * cellSize - z;
                 var cellHalf = cellSize * 0.5;
@@ -404,6 +449,8 @@ namespace Voidwright.Core
                     halfLength * Math.Abs(forwardX) + cellHalf) continue;
                 if (Math.Abs(dz) > halfWidth * Math.Abs(rightZ) +
                     halfLength * Math.Abs(forwardZ) + cellHalf) continue;
+                collisionCell = candidateCell;
+                collisionWasOccupiedCell = true;
                 return true;
             }
             return false;

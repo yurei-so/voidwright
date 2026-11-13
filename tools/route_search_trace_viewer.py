@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Render LAND planner-input telemetry as a planner-belief map; performs no clearance math."""
+import argparse
+import hashlib
+import html
+import json
+import math
+import re
+from pathlib import Path
+
+INPUT_MARKER = "type=land-route-search-input data="
+EVENT = re.compile(r"type=(land-global-route|land-forward-opportunity-result|land-global-route-pose)\s+(.*)$")
+
+
+def _fields(text):
+    fields = {}
+    for token in text.split():
+        if "=" in token:
+            key, value = token.split("=", 1)
+            fields[key] = value
+    return fields
+
+
+def parse_log(path):
+    headers, chunks, events = {}, {}, []
+    for line in Path(path).read_text(errors="replace").splitlines():
+        if INPUT_MARKER in line:
+            try:
+                record = json.loads(line.split(INPUT_MARKER, 1)[1])
+            except json.JSONDecodeError:
+                continue
+            if record.get("recordType") == "header":
+                headers[record.get("inputId")] = record
+            elif record.get("recordType") == "obstacleCells":
+                chunks.setdefault(record.get("inputId"), {})[record.get("chunkIndex")] = record
+            continue
+        match = EVENT.search(line)
+        if match:
+            events.append((match.group(1), _fields(match.group(2))))
+    return headers, chunks, events
+
+
+def _snapshot(header, headers, chunks):
+    snapshot = next((item for item in headers.values()
+                     if item.get("mapSnapshotId") == header.get("mapSnapshotId")
+                     and item.get("obstacleCellsIncluded")), None)
+    if snapshot is None:
+        return [], False, "No obstacle-cell snapshot was captured for this map."
+    expected = int(snapshot.get("chunkCount", 0))
+    found = chunks.get(snapshot.get("inputId"), {})
+    complete = (snapshot.get("cellSnapshotComplete") is True and len(found) == expected and
+                all(index in found for index in range(expected)))
+    cells = []
+    for index in range(expected):
+        record = found.get(index)
+        if record:
+            cells.extend(tuple(map(int, cell)) for cell in record.get("cells", []))
+    captured_count = int(snapshot.get("capturedObstacleCellCount", 0))
+    complete = complete and len(cells) == captured_count == int(snapshot.get("obstacleCellCount", -1))
+    canonical = "".join(f"{x},{z}\n" for x, z in sorted(cells)).encode()
+    digest_ok = hashlib.sha256(canonical).hexdigest() == snapshot.get("obstacleCellsSha256")
+    complete = complete and digest_ok
+    reason = "Complete cell snapshot; its hash matches" if complete else \
+        "Partial or hash-mismatched planner occupancy snapshot; absent cells are UNKNOWN"
+    return cells, complete, reason
+
+
+def render(path, input_id):
+    headers, chunks, events = parse_log(path)
+    header = headers.get(input_id)
+    if header is None:
+        raise ValueError(f"inputId not found: {input_id}")
+    cells, snapshot_complete, snapshot_reason = _snapshot(header, headers, chunks)
+    result_events = [(kind, fields) for kind, fields in events if fields.get("inputId") == input_id and
+                     kind in ("land-global-route", "land-forward-opportunity-result")]
+    result_kind, result = result_events[-1] if result_events else (None, {})
+    poses = []
+    if result_kind == "land-global-route" and result.get("planId"):
+        poses = [fields for kind, fields in events if kind == "land-global-route-pose" and
+                 fields.get("planId") == result["planId"]]
+        poses.sort(key=lambda item: int(item.get("index", -1)))
+    pose_complete = bool(result and result.get("status") == "found" and
+                         len(poses) == int(result.get("waypoints", -1)))
+
+    size = float(header["cellSizeMeters"])
+    half_width = float(header["vehicleHalfWidthMeters"])
+    half_length = float(header["vehicleHalfLengthMeters"])
+    bounds = [float(header[k]) for k in ("minimumX", "maximumX", "minimumZ", "maximumZ")]
+    points = [(x * size, z * size) for x, z in cells]
+    points += [(float(header[k]), float(header[k2])) for k, k2 in (("startX", "startZ"), ("goalX", "goalZ"))]
+    points += [(float(item["x"]), float(item["z"])) for item in poses]
+    if not points:
+        raise ValueError("input trace contains no plottable map coordinates")
+    lo_x = min(bounds[0], *(x for x, _ in points))
+    hi_x = max(bounds[1], *(x for x, _ in points))
+    lo_z = min(bounds[2], *(z for _, z in points))
+    hi_z = max(bounds[3], *(z for _, z in points))
+    span_x, span_z = max(hi_x - lo_x, size), max(hi_z - lo_z, size)
+    scale = min(820 / span_x, 500 / span_z)
+    left, top = 40.0, 36.0
+    def xy(x, z):
+        return left + (x - lo_x) * scale, top + (hi_z - z) * scale
+    def polygon(x, z, heading):
+        right = (math.cos(heading), -math.sin(heading))
+        forward = (math.sin(heading), math.cos(heading))
+        vertices = []
+        for side, nose in ((-1, -1), (-1, 1), (1, 1), (1, -1)):
+            px = x + side * half_width * right[0] + nose * half_length * forward[0]
+            pz = z + side * half_width * right[1] + nose * half_length * forward[1]
+            sx, sy = xy(px, pz)
+            vertices.append(f"{sx:.1f},{sy:.1f}")
+        return " ".join(vertices)
+
+    cell_shapes = []
+    half_cell = size * scale / 2
+    for x, z in cells:
+        sx, sy = xy(x * size, z * size)
+        cell_shapes.append(f'<rect class="occupied" x="{sx-half_cell:.1f}" y="{sy-half_cell:.1f}" width="{size*scale:.1f}" height="{size*scale:.1f}"><title>Planner-occupied cell ({x}, {z})</title></rect>')
+    rejected_cell = None
+    if result.get("firstRejectCell") not in (None, "none"):
+        try:
+            rejected_cell = tuple(int(value) for value in result["firstRejectCell"].split(","))
+        except (TypeError, ValueError):
+            rejected_cell = None
+    rejected_shape = ""
+    if rejected_cell and len(rejected_cell) == 2:
+        sx, sy = xy(rejected_cell[0] * size, rejected_cell[1] * size)
+        rejected_shape = f'<rect class="rejected" x="{sx-half_cell:.1f}" y="{sy-half_cell:.1f}" width="{size*scale:.1f}" height="{size*scale:.1f}"><title>First planner-rejected occupied cell ({rejected_cell[0]}, {rejected_cell[1]})</title></rect>'
+    route_path = ""
+    footprint_shapes = []
+    distance = 0.0
+    profile_rows = []
+    last = None
+    for item in poses:
+        x, z, heading = float(item["x"]), float(item["z"]), float(item["headingRad"])
+        sx, sy = xy(x, z)
+        route_path += ("M" if not route_path else " L") + f"{sx:.1f},{sy:.1f}"
+        footprint_shapes.append(f'<polygon class="footprint" points="{polygon(x,z,heading)}"><title>Planner vehicle envelope at pose {item.get("index")}</title></polygon>')
+        if last is not None:
+            distance += math.hypot(x-last[0], z-last[1])
+        profile_rows.append((distance, 2 * half_width))
+        last = (x,z)
+    start = xy(float(header["startX"]), float(header["startZ"]))
+    goal = xy(float(header["goalX"]), float(header["goalZ"]))
+    width = max(880, left + span_x * scale + 40)
+    height = max(560, top + span_z * scale + 40)
+
+    if result:
+        status = html.escape(result.get("status", "UNKNOWN"))
+        reason = html.escape(result.get("reason", "UNKNOWN"))
+        outcome = f"{result_kind}: {status} · {reason}"
+    else:
+        outcome = "No linked route result was recorded."
+    if result.get("status") == "found" and not pose_complete:
+        pose_note = "Route pose telemetry is incomplete; line shown only for captured poses."
+    elif pose_complete:
+        pose_note = "All reported route poses are present."
+    else:
+        pose_note = "No route path was found or no route poses were recorded."
+    first_reject = (f"First planner rejection: {html.escape(result.get('firstReject','UNKNOWN'))} · "
+                    f"cell {html.escape(result.get('firstRejectCell','UNKNOWN'))} · "
+                    f"sample pose {html.escape(result.get('firstRejectPose','UNKNOWN'))}.") if result else \
+                   "First planner rejection: UNKNOWN (no linked result record)."
+    grid_id = html.escape(str(header.get("gridId", "UNKNOWN")))
+    run_id = html.escape(str(header.get("runId", "UNKNOWN")))
+    purpose = html.escape(str(header.get("purpose", "UNKNOWN")))
+    marker_width = float(header.get("vehicleHalfWidthMeters", 0)) * 2
+    req = f"Required vehicle width: {marker_width:.3f} m"
+    profile_text = (f"{len(profile_rows)} route stations · available corridor width UNKNOWN · 3D clearance UNKNOWN · "
+                    f"ground support UNKNOWN. The line is vehicle width, not measured available width.") if profile_rows else \
+                   "No route stations to profile · available corridor width UNKNOWN · 3D clearance UNKNOWN · ground support UNKNOWN."
+    profile_svg = ""
+    if profile_rows:
+        max_d = max(profile_rows[-1][0], 1.0)
+        y = 54
+        profile_svg = f'<svg class="profile" viewBox="0 0 880 110" role="img" aria-label="Required vehicle width by route distance"><line x1="60" y1="{y}" x2="820" y2="{y}" stroke="#f5f5f5" stroke-width="4"/><text x="60" y="87">0 m</text><text x="760" y="87">{max_d:.1f} m</text><text x="60" y="25">{req}; available width UNKNOWN</text></svg>'
+    return f'''<!doctype html><meta charset="utf-8"><title>LAND planner search {html.escape(input_id)}</title>
+<style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:22px}}svg{{background:#18222c;border:1px solid #53606d;max-width:100%}}.occupied{{fill:#e5484d;fill-opacity:.62;stroke:#e5484d}}.rejected{{fill:none;stroke:#ff52d9;stroke-width:3}}.route{{fill:none;stroke:#48a9ff;stroke-width:4}}.footprint{{fill:#48a9ff;fill-opacity:.12;stroke:#48a9ff;stroke-width:1;stroke-dasharray:4 3}}.start{{fill:#48a9ff}}.goal{{fill:#e5b84b}}.profile{{width:880px;height:110px}}.profile text{{fill:#eee;font:14px sans-serif}}pre{{white-space:pre-wrap}}</style>
+<h1>LAND planner-belief replay</h1><p>Run {run_id} · input {html.escape(input_id)} · {purpose} · grid {grid_id}</p>
+<p><strong>{outcome}</strong> · {html.escape(pose_note)}</p><p>Obstacle snapshot {html.escape(str(header.get('mapSnapshotId')))} · {html.escape(snapshot_reason)}. These are planner occupancy cells and are not 3D swept-clearance or wheel-support evidence.</p>
+<svg width="{width:.0f}" height="{height:.0f}" viewBox="0 0 {width:.0f} {height:.0f}" role="img" aria-label="Planner occupancy map and route">
+{''.join(cell_shapes)}{rejected_shape}<path class="route" d="{route_path}"/>{''.join(footprint_shapes)}<circle class="start" cx="{start[0]:.1f}" cy="{start[1]:.1f}" r="7"><title>Search start</title></circle><circle class="goal" cx="{goal[0]:.1f}" cy="{goal[1]:.1f}" r="7"><title>Search goal</title></circle></svg>
+<p>Blue: planner route and modeled vehicle envelope · red: cells treated as occupied by this planner · magenta outline: first planner-rejected occupied cell · yellow: goal. Map frame: local meters; cell size {size:g} m.</p><p>{first_reject}</p>
+<h2>Width by route distance</h2><p>{html.escape(profile_text)}</p>{profile_svg}
+<h2>Search parameters</h2><pre>{html.escape(json.dumps({k: header.get(k) for k in ('vehicleHalfWidthMeters','vehicleHalfLengthMeters','minimumTurningRadiusMeters','clearanceMarginMeters','startHeadingRadians','arrivalRadiusMeters','maximumExpandedStates','primitiveLengthMeters','motionContractProvided','forwardSupported','ordinaryReverseSupported','boundedRecoverySupported','maximumRecoveryMeters','maximumRouteMeters','obstacleCellCount','capturedObstacleCellCount','cellSnapshotComplete','obstacleCellsSha256')}, indent=2))}</pre>
+'''
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", type=Path)
+    parser.add_argument("input_id")
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    args.output.write_text(render(args.log, args.input_id))
+    print(args.output)
+
+
+if __name__ == "__main__":
+    main()

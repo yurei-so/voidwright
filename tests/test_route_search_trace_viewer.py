@@ -1,0 +1,98 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.route_search_trace_viewer import render
+
+
+def header(input_id, include_cells, cell_count, digest, chunks, complete):
+    return {
+        "schema": "voidwright.land-route-search-input.v1", "recordType": "header",
+        "inputId": input_id, "mapSnapshotId": "run:map:7:tick:30", "runId": "run",
+        "purpose": "offline-fixture", "coordinateFrame": "planner local meters",
+        "gridId": "7", "capturedTick": 30, "mapOrigin": {"x": 100, "y": 200, "z": 300},
+        "mapAxisX": {"x": 1, "y": 0, "z": 0}, "mapAxisZ": {"x": 0, "y": 0, "z": 1},
+        "supportPlaneOrigin": {"x": 100, "y": 200, "z": 300},
+        "supportPlaneNormal": {"x": 0, "y": 1, "z": 0}, "supportPlaneResidualMeters": 0.01,
+        "cellSizeMeters": 2, "minimumX": -10, "maximumX": 10, "minimumZ": -10, "maximumZ": 10,
+        "vehicleHalfWidthMeters": 1.2, "vehicleHalfLengthMeters": 2.1,
+        "minimumTurningRadiusMeters": 11.2, "startX": -6, "startZ": -6,
+        "startHeadingRadians": 0, "goalX": 6, "goalZ": 6, "arrivalRadiusMeters": 3.1,
+        "maximumExpandedStates": 1000, "primitiveLengthMeters": 1.8,
+        "sourceBlockCount": 400, "abovePlaneBlockCount": 3, "atOrBelowPlaneBlockCount": 397,
+        "obstacleCellCount": cell_count, "motionContractProvided": True,
+        "forwardSupported": True, "ordinaryReverseSupported": False,
+        "boundedRecoverySupported": False, "recoveryAtStartOnly": False,
+        "maximumRecoveryMeters": 0, "maximumRouteMeters": None,
+        "reverseStepPenaltyFactor": 0, "clearanceMarginMeters": 0.15,
+        "obstacleCellsSha256": digest, "capturedObstacleCellCount": cell_count if include_cells else 0,
+        "obstacleCellsIncluded": include_cells, "cellSnapshotComplete": complete,
+        "chunkCount": chunks,
+    }
+
+
+class RouteSearchTraceViewerTests(unittest.TestCase):
+    def fixture_log(self, omit_snapshot_chunk=False, bad_hash=False):
+        cells = [(-1, 1), (0, 1), (1, 1)]
+        canonical = "".join(f"{x},{z}\n" for x, z in sorted(cells)).encode()
+        digest = hashlib.sha256(canonical).hexdigest()
+        if bad_hash:
+            digest = "0" * 64
+        lines = [
+            "Voidwright evidence: type=land-route-search-input data=" + json.dumps(
+                header("run:input:1", True, len(cells), digest, 1, True)),
+            "Voidwright evidence: type=land-route-search-input data=" + json.dumps({
+                "schema": "voidwright.land-route-search-input.v1", "recordType": "obstacleCells",
+                "inputId": "run:input:1", "chunkIndex": 0, "chunkCount": 1,
+                "cells": cells,
+            }),
+            "Voidwright evidence: type=land-route-search-input data=" + json.dumps(
+                header("run:input:2", False, len(cells), digest, 0, False)),
+            "Voidwright evidence: type=land-global-route run=run grid=7 vehicle=9 planId=run:plan:1 inputId=run:input:2 status=found reason=finite_radius_route_found_in_observed_map waypoints=2 pathMeters=12 firstReject=planner_occupied_cell firstRejectCell=0,1 firstRejectPose=0.1,-2,0.2",
+            "Voidwright evidence: type=land-global-route-pose run=run grid=7 planId=run:plan:1 index=0 x=-6 z=-6 world=94,200,294 headingRad=0 gear=1 segmentM=0 cumulativeM=0",
+            "Voidwright evidence: type=land-global-route-pose run=run grid=7 planId=run:plan:1 index=1 x=6 z=6 world=106,200,306 headingRad=0.5 gear=1 segmentM=12 cumulativeM=12",
+        ]
+        if omit_snapshot_chunk:
+            lines.pop(1)
+        temporary = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False)
+        temporary.write("\n".join(lines))
+        temporary.close()
+        self.addCleanup(Path(temporary.name).unlink, missing_ok=True)
+        return Path(temporary.name)
+
+    def test_renders_exact_planner_map_and_linked_route_without_claiming_clearance(self):
+        page = render(self.fixture_log(), "run:input:2")
+        self.assertIn("LAND planner-belief replay", page)
+        self.assertIn("Planner-occupied cell (-1, 1)", page)
+        self.assertIn("land-global-route: found", page)
+        self.assertIn("First planner rejection: planner_occupied_cell", page)
+        self.assertIn("First planner-rejected occupied cell (0, 1)", page)
+        self.assertIn("All reported route poses are present", page)
+        self.assertIn("available corridor width UNKNOWN", page)
+        self.assertIn("3D clearance UNKNOWN", page)
+        self.assertIn("ground support UNKNOWN", page)
+        self.assertIn("Required vehicle width: 2.400 m", page)
+
+    def test_synthetic_route_fixture_shows_first_rejection_and_unknown_width(self):
+        fixture = Path(__file__).parent / "fixtures/corridor-profiler/synthetic-planner-search.log"
+        page = render(fixture, "synthetic:red:input:1")
+        self.assertIn("First planner rejection: planner_occupied_cell", page)
+        self.assertIn("First planner-rejected occupied cell (0, 0)", page)
+        self.assertIn("available corridor width UNKNOWN", page)
+        self.assertIn("finite_radius_route_found_in_observed_map", page)
+
+    def test_marks_missing_or_hash_mismatched_occupancy_snapshot_incomplete(self):
+        page = render(self.fixture_log(omit_snapshot_chunk=True), "run:input:2")
+        self.assertIn("Partial or hash-mismatched planner occupancy snapshot", page)
+        page = render(self.fixture_log(bad_hash=True), "run:input:2")
+        self.assertIn("Partial or hash-mismatched planner occupancy snapshot", page)
+
+    def test_rejects_unknown_search_input(self):
+        with self.assertRaisesRegex(ValueError, "inputId not found"):
+            render(self.fixture_log(), "missing")
+
+
+if __name__ == "__main__":
+    unittest.main()

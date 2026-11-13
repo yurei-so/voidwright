@@ -6159,7 +6159,9 @@ static class Program
             0.55, 0.95, 3.0, 1.0, 100000);
         Check(result.Found && result.Poses.Count > 2 && result.PathMeters > 10 &&
               result.PathMeters < 45 && result.ExpandedStates > 0 &&
-              result.Poses.Exists(pose => pose.Z > 4.0),
+              result.Poses.Exists(pose => pose.Z > 4.0) &&
+              result.FirstCollisionRecorded && result.FirstCollisionWasOccupiedCell &&
+              obstacles.Contains(new LandRouteCell(result.FirstCollisionCellX, result.FirstCollisionCellZ)),
             "hybrid route search did not find a finite-radius path around the observed barrier opening");
         var incremental = LandHybridRoutePlanner.BeginSearch(obstacles,
             -5.0, 0.0, Math.PI / 2.0, 5.0, 0.0,
@@ -6185,7 +6187,9 @@ static class Program
             -5.0, 0.0, 0.0, 5.0, 0.0,
             -12.0, 12.0, -12.0, 12.0, 1.0,
             0.55, 0.95, 3.0, 1.0, 1000);
-        Check(!noRoute.Found && noRoute.Reason == "start_pose_intersects_observed_obstacle_or_map_edge",
+        Check(!noRoute.Found && noRoute.Reason == "start_pose_intersects_observed_obstacle_or_map_edge" &&
+              noRoute.FirstCollisionRecorded && noRoute.FirstCollisionWasOccupiedCell &&
+              blocked.Contains(new LandRouteCell(noRoute.FirstCollisionCellX, noRoute.FirstCollisionCellZ)),
             "hybrid route search accepted an occupied starting footprint");
     }
 
