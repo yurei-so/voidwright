@@ -110,6 +110,7 @@ static class Program
         Run("LAND curvature planner respects finite wheel turning geometry", LandCurvaturePlannerRespectsTurningGeometry);
         Run("LAND detour preview screens the observed side and uses a real turning arc", LandDetourPreviewScreensObservedSide);
         Run("LAND hybrid route planner routes around a barrier with finite turning radius", LandHybridRoutePlannerRoutesAroundBarrier);
+        Run("LAND route search trace captures bounded exact planner inputs", LandRouteSearchInputTraceIsBoundedAndDeterministic);
         Run("LAND curvature planner rejects a behind target without reverse", LandCurvaturePlannerRejectsBehindTarget);
         Run("LAND departure selects a bounded forward arc for a rear destination", LandDepartureSelectsForwardArc);
         Run("LAND curvature planner fails closed when steering geometry is unknown", LandCurvaturePlannerRejectsUnknownGeometry);
@@ -6186,6 +6187,80 @@ static class Program
             0.55, 0.95, 3.0, 1.0, 1000);
         Check(!noRoute.Found && noRoute.Reason == "start_pose_intersects_observed_obstacle_or_map_edge",
             "hybrid route search accepted an occupied starting footprint");
+    }
+
+    private static void LandRouteSearchInputTraceIsBoundedAndDeterministic()
+    {
+        var cells = new HashSet<LandRouteCell>
+        {
+            new LandRouteCell(2, -1), new LandRouteCell(-3, 4)
+        };
+        var motion = new LandRouteMotionContract
+        {
+            BoundedRecoverySupported = true, RecoveryAtStartOnly = true,
+            MaximumRecoveryMeters = 4, MaximumRouteMeters = 30,
+            ClearanceMarginMeters = 0.15
+        };
+        var trace = LandRouteSearchInputTrace.Capture("run:input:1", "run",
+            "offline-fixture", 998877665544332211L, 42,
+            new TripwireVector3(10, 20, 30), new TripwireVector3(1, 0, 0),
+            new TripwireVector3(0, 0, 1), new TripwireVector3(10, 20, 30),
+            new TripwireVector3(0, 1, 0), 0.02, 1, -10, 10, -12, 12,
+            0.7, 1.2, 3.5, -2, 1, 0.25, 8, 9, 3.1, 50000, 1.8,
+            motion, cells, 20, 8, 12);
+        var records = trace.ToJsonRecords(1);
+        Check(records.Count == 3 && trace.CellSnapshotComplete && trace.ObstacleCells.Count == 2,
+            "complete small planner occupancy snapshot was not split into bounded records");
+        using (var header = JsonDocument.Parse(records[0]))
+        {
+            var root = header.RootElement;
+            Check(root.GetProperty("schema").GetString() == LandRouteSearchInputTrace.Schema &&
+                  root.GetProperty("recordType").GetString() == "header" &&
+                  root.GetProperty("gridId").GetString() == "998877665544332211" &&
+                  root.GetProperty("obstacleCellCount").GetInt32() == 2 &&
+                  root.GetProperty("clearanceMarginMeters").GetDouble() == 0.15 &&
+                  root.GetProperty("cellSnapshotComplete").GetBoolean(),
+                "planner input header omitted exact map, motion, or 64-bit identity data");
+        }
+        using (var firstChunk = JsonDocument.Parse(records[1]))
+        using (var secondChunk = JsonDocument.Parse(records[2]))
+        {
+            Check(firstChunk.RootElement.GetProperty("cells")[0][0].GetInt32() == -3 &&
+                  secondChunk.RootElement.GetProperty("cells")[0][0].GetInt32() == 2 &&
+                  firstChunk.RootElement.GetProperty("inputId").GetString() == "run:input:1",
+                "planner occupancy cells were not sorted and bound to the same input id");
+        }
+        Check(records[0] == trace.ToJsonRecords(1)[0] && !trace.ObstacleSemantics.Contains("clearance evidence"),
+            "planner input export was nondeterministic or confused occupancy with clearance proof");
+        var subsequent = LandRouteSearchInputTrace.Capture("run:input:2", "run",
+            "same-map-second-goal", 998877665544332211L, 43,
+            new TripwireVector3(10, 20, 30), new TripwireVector3(1, 0, 0),
+            new TripwireVector3(0, 0, 1), new TripwireVector3(10, 20, 30),
+            new TripwireVector3(0, 1, 0), 0.02, 1, -10, 10, -12, 12,
+            0.7, 1.2, 3.5, -1, 1, 0.25, 9, 9, 3.1, 50000, 1.8,
+            motion, cells, 20, 8, 12, "run:map:998877665544332211:tick:42", false);
+        using (var secondHeader = JsonDocument.Parse(subsequent.ToJsonRecords()[0]))
+        {
+            var root = secondHeader.RootElement;
+            Check(subsequent.ToJsonRecords().Count == 1 && subsequent.CapturedObstacleCellCount == 0 &&
+                  !root.GetProperty("obstacleCellsIncluded").GetBoolean() &&
+                  root.GetProperty("mapSnapshotId").GetString() == "run:map:998877665544332211:tick:42",
+                "repeated route input duplicated the obstacle snapshot or lost its map reference");
+        }
+
+        var tooMany = new HashSet<LandRouteCell>();
+        for (var index = 0; index <= LandRouteSearchInputTrace.MaximumCapturedObstacleCells; index++)
+            tooMany.Add(new LandRouteCell(index, -index));
+        trace = LandRouteSearchInputTrace.Capture("run:input:2", "run", "cap-test",
+            1, 1, new TripwireVector3(0,0,0), new TripwireVector3(1,0,0),
+            new TripwireVector3(0,0,1), new TripwireVector3(0,0,0),
+            new TripwireVector3(0,1,0), 0, 1, -5000, 5000, -5000, 5000,
+            1, 1, 2, 0, 0, 0, 1, 1, 1, 10000, 1,
+            null, tooMany, 5000, 5000, 0);
+        Check(!trace.CellSnapshotComplete &&
+              trace.ObstacleCells.Count == LandRouteSearchInputTrace.MaximumCapturedObstacleCells &&
+              trace.ObstacleCellCount == tooMany.Count && trace.ToJsonRecords().Count <= 66,
+            "oversized planner occupancy trace did not preserve total count and explicit truncation");
     }
 
     private static void LandCurvaturePlannerRespectsTurningGeometry()

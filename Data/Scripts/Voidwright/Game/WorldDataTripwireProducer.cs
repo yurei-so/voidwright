@@ -62,6 +62,14 @@ namespace Voidwright.Game
             public Vector3D Origin;
             public Vector3D AxisX;
             public Vector3D AxisZ;
+            public Vector3D SupportPlaneOrigin;
+            public Vector3D SupportPlaneNormal;
+            public double SupportPlaneResidualMeters;
+            public int SourceBlockCount;
+            public int AbovePlaneBlockCount;
+            public int AtOrBelowPlaneBlockCount;
+            public string ObstacleSnapshotId;
+            public bool ObstacleSnapshotEmitted;
             public double MinimumX;
             public double MaximumX;
             public double MinimumZ;
@@ -83,11 +91,16 @@ namespace Voidwright.Game
         private bool routeSearchDiagnosticOnly;
         private bool routeSearchBoundedReverse;
         private LandHybridRoutePlanner.Search forwardOnlyOpportunitySearch;
+        private string forwardOnlyOpportunityInputId;
         private string forwardOnlyOpportunityRunId;
         private Vector3D forwardOnlyOpportunityStartPosition;
         private Vector3D forwardOnlyOpportunityTarget;
+        private bool forwardOnlyOpportunityResultLogged;
+        private string routeSearchInputId;
         private int routeCacheWaypoint;
         private int routeTelemetrySequence;
+        private int routeInputTraceSequence;
+        private string routeMapFailureLoggedRunId;
         private string routeTelemetryPlanId;
         private int routeTelemetryNextPose;
         private double routeTelemetryCumulativeMeters;
@@ -257,14 +270,25 @@ namespace Voidwright.Game
 
                 if (staticRouteMap == null || staticRouteMap.RunId != activation.RunId)
                 {
+                    string mapBuildReason;
                     staticRouteMap = BuildStaticRouteMap(activation.RunId,
                         GetGrid(wheelSupport.SupportSurfaceGridId), model, footprints,
-                        measuredLayout, wheelSupport, up, simulationTick);
+                        measuredLayout, wheelSupport, up, simulationTick, out mapBuildReason);
+                    if (staticRouteMap == null && routeMapFailureLoggedRunId != activation.RunId)
+                    {
+                        routeMapFailureLoggedRunId = activation.RunId;
+                        MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=land-route-map-build" +
+                            " run=" + activation.RunId + " tick=" + simulationTick.ToString(CultureInfo.InvariantCulture) +
+                            " grid=" + wheelSupport.SupportSurfaceGridId.ToString(CultureInfo.InvariantCulture) +
+                            " status=unavailable reason=" + (mapBuildReason ?? "unknown").Replace(' ', '_'));
+                    }
                     routeCache = null;
                     routeCacheRunId = null;
                     routeSearch = null;
                     routeSearchRunId = null;
                     forwardOnlyOpportunitySearch = null;
+                    forwardOnlyOpportunityInputId = null;
+                    forwardOnlyOpportunityResultLogged = false;
                     forwardOnlyOpportunityRunId = null;
                 }
 
@@ -1523,18 +1547,40 @@ namespace Voidwright.Game
                 var heading = Math.Atan2(Vector3D.Dot(forward, map.AxisX),
                     Vector3D.Dot(forward, map.AxisZ));
                 var goal = target - map.Origin;
+                var startX = Vector3D.Dot(delta, map.AxisX);
+                var startZ = Vector3D.Dot(delta, map.AxisZ);
+                var goalX = Vector3D.Dot(goal, map.AxisX);
+                var goalZ = Vector3D.Dot(goal, map.AxisZ);
+                var motionContract = new LandRouteMotionContract
+                { ClearanceMarginMeters = CollisionMarginMeters };
+                forwardOnlyOpportunityInputId = EmitRouteSearchInputTrace(runId, map, "forward-opportunity", startX, startZ,
+                    heading, goalX, goalZ, 3.1, 150000, 2.4, motionContract);
                 forwardOnlyOpportunitySearch = LandHybridRoutePlanner.BeginSearch(map.Obstacles,
-                    Vector3D.Dot(delta, map.AxisX), Vector3D.Dot(delta, map.AxisZ), heading,
-                    Vector3D.Dot(goal, map.AxisX), Vector3D.Dot(goal, map.AxisZ),
+                    startX, startZ, heading, goalX, goalZ,
                     map.MinimumX, map.MaximumX, map.MinimumZ, map.MaximumZ, map.CellSize,
                     map.HalfWidth, map.HalfLength, map.TurningRadius, 3.1, 150000, 2.4,
-                    new LandRouteMotionContract { ClearanceMarginMeters = CollisionMarginMeters });
+                    motionContract);
                 forwardOnlyOpportunityRunId = runId;
                 forwardOnlyOpportunityStartPosition = position;
                 forwardOnlyOpportunityTarget = target;
+                forwardOnlyOpportunityResultLogged = false;
             }
             if (!forwardOnlyOpportunitySearch.Advance(256)) return false;
             var result = forwardOnlyOpportunitySearch.Result;
+            if (!forwardOnlyOpportunityResultLogged)
+            {
+                forwardOnlyOpportunityResultLogged = true;
+                MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=land-forward-opportunity-result" +
+                    " run=" + runId + " inputId=" + (forwardOnlyOpportunityInputId ?? "UNKNOWN") +
+                    " grid=" + map.GridId.ToString(CultureInfo.InvariantCulture) +
+                    " status=" + (result.Found ? "found" : "unavailable") +
+                    " reason=" + result.Reason +
+                    " expanded=" + result.ExpandedStates.ToString(CultureInfo.InvariantCulture) +
+                    " pathMeters=" + ExactNumber(result.PathMeters) +
+                    " reverseMeters=" + ExactNumber(result.ReverseMeters) +
+                    " rejectedCollisionPrimitives=" + result.RejectedCollisionPrimitives.ToString(CultureInfo.InvariantCulture) +
+                    " waypoints=" + result.Poses.Count.ToString(CultureInfo.InvariantCulture));
+            }
             if (!result.Found || result.ReverseMeters != 0 || result.Poses.Count < 2)
                 return false;
             var forwardNow = new Vector3D(controller.WorldMatrix.Forward);
@@ -1599,6 +1645,11 @@ namespace Voidwright.Game
                             LandReverseRecoveryPolicy.MaximumReversePathMeters,
                         ClearanceMarginMeters = CollisionMarginMeters
                     };
+                    routeSearchInputId = EmitRouteSearchInputTrace(runId, map,
+                        diagnosticOnly ? "diagnostic-only" : boundedReverseAuthorized ? "bounded-recovery" : "forward-only",
+                        x, z, heading, targetX, targetZ, 3.1,
+                        exactYellowRoute ? 150000 : 50000,
+                        exactYellowRoute ? 2.4 : 1.8, motionContract);
                     routeSearch = LandHybridRoutePlanner.BeginSearch(map.Obstacles, x, z, heading,
                         targetX, targetZ, map.MinimumX, map.MaximumX, map.MinimumZ,
                         map.MaximumZ, map.CellSize, map.HalfWidth, map.HalfLength,
@@ -1640,6 +1691,7 @@ namespace Voidwright.Game
                     " run=" + runId + " grid=" + map.GridId.ToString(CultureInfo.InvariantCulture) +
                     " vehicle=" + controller.CubeGrid.EntityId.ToString(CultureInfo.InvariantCulture) +
                     " planId=" + planId +
+                    " inputId=" + (routeSearchInputId ?? "UNKNOWN") +
                     " createdUtc=" + DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) +
                     " status=" + (routeCache.Found ? "found" : "unavailable") +
                     " reason=" + routeCache.Reason +
@@ -1823,12 +1875,41 @@ namespace Voidwright.Game
             if (end == routeCache.Poses.Count) routeTelemetryPlanId = null;
         }
 
+        private string EmitRouteSearchInputTrace(string runId, StaticRouteMap map, string purpose,
+            double startX, double startZ, double startHeading, double goalX, double goalZ,
+            double arrivalRadius, int maximumExpandedStates, double primitiveLength,
+            LandRouteMotionContract motion)
+        {
+            if (map == null || map.Obstacles == null) return null;
+            var inputId = runId + ":input:" + (++routeInputTraceSequence).ToString(CultureInfo.InvariantCulture);
+            var includeCells = !map.ObstacleSnapshotEmitted;
+            var snapshotId = map.ObstacleSnapshotId ?? (map.ObstacleSnapshotId =
+                runId + ":map:" + map.GridId.ToString(CultureInfo.InvariantCulture) + ":tick:" +
+                map.CapturedTick.ToString(CultureInfo.InvariantCulture));
+            var trace = LandRouteSearchInputTrace.Capture(inputId, runId, purpose,
+                map.GridId, map.CapturedTick,
+                ToTripwire(map.Origin), ToTripwire(map.AxisX), ToTripwire(map.AxisZ),
+                ToTripwire(map.SupportPlaneOrigin), ToTripwire(map.SupportPlaneNormal),
+                map.SupportPlaneResidualMeters, map.CellSize,
+                map.MinimumX, map.MaximumX, map.MinimumZ, map.MaximumZ,
+                map.HalfWidth, map.HalfLength, map.TurningRadius,
+                startX, startZ, startHeading, goalX, goalZ, arrivalRadius,
+                maximumExpandedStates, primitiveLength, motion, map.Obstacles,
+                map.SourceBlockCount, map.AbovePlaneBlockCount, map.AtOrBelowPlaneBlockCount,
+                snapshotId, includeCells);
+            foreach (var record in trace.ToJsonRecords())
+                MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=land-route-search-input data=" + record);
+            map.ObstacleSnapshotEmitted = true;
+            return inputId;
+        }
+
         private static StaticRouteMap BuildStaticRouteMap(string runId,
             IMyCubeGrid grid, AgentWireframeModel model,
             IList<WheelFootprintEvidence> footprints,
             LandVehicleGeometryMeasurements layout, GroundSupportSummary support,
-            Vector3D planeUp, long capturedTick)
+            Vector3D planeUp, long capturedTick, out string failureReason)
         {
+            failureReason = "route_map_inputs_invalid";
             Vector3D planeOrigin;
             Vector3D planeNormal;
             double planeResidual;
@@ -1837,28 +1918,38 @@ namespace Voidwright.Game
                 !TryBuildSupportPlane(support, out planeOrigin, out planeNormal, out planeResidual) ||
                 support.SupportSurfaceGridId != grid.EntityId ||
                 Math.Abs(Vector3D.Dot(planeNormal, planeUp)) < 0.98 ||
-                !Finite(grid.GridSize) || grid.GridSize <= 0) return null;
+                !Finite(grid.GridSize) || grid.GridSize <= 0)
+            {
+                failureReason = "static_grid_or_vehicle_or_support_plane_invalid";
+                return null;
+            }
 
             var right = new Vector3D(grid.WorldMatrix.Right);
             right -= planeNormal * Vector3D.Dot(right, planeNormal);
-            if (!Finite(right) || right.LengthSquared() < 0.9) return null;
+            if (!Finite(right) || right.LengthSquared() < 0.9)
+            { failureReason = "map_right_axis_invalid"; return null; }
             right.Normalize();
             var forward = new Vector3D(grid.WorldMatrix.Backward);
             forward -= planeNormal * Vector3D.Dot(forward, planeNormal);
-            if (!Finite(forward) || forward.LengthSquared() < 0.9) return null;
+            if (!Finite(forward) || forward.LengthSquared() < 0.9)
+            { failureReason = "map_forward_axis_invalid"; return null; }
             forward.Normalize();
-            if (Math.Abs(Vector3D.Dot(right, forward)) > 0.02) return null;
+            if (Math.Abs(Vector3D.Dot(right, forward)) > 0.02)
+            { failureReason = "map_planar_axes_not_orthogonal"; return null; }
             var origin = new Vector3D(grid.WorldMatrix.Translation);
-            if (!Finite(origin)) return null;
+            if (!Finite(origin)) { failureReason = "map_origin_invalid"; return null; }
 
             var blocks = new List<IMySlimBlock>();
             grid.GetBlocks(blocks, null);
-            if (blocks.Count == 0 || blocks.Count > MaximumStaticGridBlocks) return null;
+            if (blocks.Count == 0 || blocks.Count > MaximumStaticGridBlocks)
+            { failureReason = "support_grid_block_inventory_empty_or_over_limit"; return null; }
             var map = new StaticRouteMap
             {
                 RunId = runId, CapturedTick = capturedTick,
                 GridId = grid.EntityId, CellSize = grid.GridSize,
                 Origin = origin, AxisX = right, AxisZ = forward,
+                SupportPlaneOrigin = planeOrigin, SupportPlaneNormal = planeNormal,
+                SupportPlaneResidualMeters = planeResidual, SourceBlockCount = blocks.Count,
                 MinimumX = double.PositiveInfinity, MaximumX = double.NegativeInfinity,
                 MinimumZ = double.PositiveInfinity, MaximumZ = double.NegativeInfinity,
                 HalfWidth = 0, HalfLength = 0,
@@ -1881,7 +1972,8 @@ namespace Voidwright.Game
             map.HalfWidth += 0.25;
             map.HalfLength += 0.25;
             if (!Finite(map.TurningRadius) || map.TurningRadius < grid.GridSize ||
-                !Finite(map.HalfWidth) || !Finite(map.HalfLength)) return null;
+                !Finite(map.HalfWidth) || !Finite(map.HalfLength))
+            { failureReason = "vehicle_envelope_or_turn_radius_invalid"; return null; }
 
             foreach (var block in blocks)
             {
@@ -1889,7 +1981,8 @@ namespace Voidwright.Game
                 double maximumUp;
                 List<Vector3D> corners;
                 if (!TryStaticGridBlockBounds(grid, block, planeUp, out blockBounds,
-                        out maximumUp, out corners) || corners.Count != 8) return null;
+                        out maximumUp, out corners) || corners.Count != 8)
+                { failureReason = "static_grid_block_bounds_incomplete"; return null; }
                 var maximumOffset = double.NegativeInfinity;
                 var minimumX = double.PositiveInfinity;
                 var maximumX = double.NegativeInfinity;
@@ -1912,13 +2005,19 @@ namespace Voidwright.Game
                 map.MaximumX = Math.Max(map.MaximumX, (blockMaximumX + 1) * grid.GridSize);
                 map.MinimumZ = Math.Min(map.MinimumZ, (blockMinimumZ - 1) * grid.GridSize);
                 map.MaximumZ = Math.Max(map.MaximumZ, (blockMaximumZ + 1) * grid.GridSize);
-                if (maximumOffset <= MinimumBodyCollisionMarginMeters) continue;
+                if (maximumOffset <= MinimumBodyCollisionMarginMeters)
+                { map.AtOrBelowPlaneBlockCount++; continue; }
+                map.AbovePlaneBlockCount++;
                 for (var xIndex = blockMinimumX; xIndex <= blockMaximumX; xIndex++)
                 for (var zIndex = blockMinimumZ; zIndex <= blockMaximumZ; zIndex++)
                     map.Obstacles.Add(new LandRouteCell(xIndex, zIndex));
             }
-            return map.Obstacles.Count > 0 && map.MaximumX > map.MinimumX &&
-                map.MaximumZ > map.MinimumZ ? map : null;
+            if (map.Obstacles.Count == 0)
+            { failureReason = "no_obstacle_cells_above_measured_support_plane"; return null; }
+            if (map.MaximumX <= map.MinimumX || map.MaximumZ <= map.MinimumZ)
+            { failureReason = "route_map_bounds_degenerate"; return null; }
+            failureReason = string.Empty;
+            return map;
         }
 
         private static double NormalizeAngle(double angle)
