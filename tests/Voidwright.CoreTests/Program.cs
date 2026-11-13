@@ -5285,6 +5285,16 @@ static class Program
               result.DecisionTrace.ObservedObstacles.Count == input.Observation.Obstacles.Count &&
               result.DecisionTrace.LateralWidthProfile.StartsWith("UNKNOWN:", StringComparison.Ordinal),
             "clearance trace did not preserve the authoritative blocked decision, inputs, and unknown width");
+        var jsonTrace = result.DecisionTrace.ToJson();
+        Check(jsonTrace.Contains("\"status\":\"BLOCKED\"") &&
+              jsonTrace.Contains("\"obstacleIdentity\":\"left-wall\"") &&
+              jsonTrace.Contains("\"lateralWidthProfile\":{\"status\":\"UNKNOWN\"") &&
+              jsonTrace.Contains("\"candidatePath\":["),
+            "JSON trace export omitted evaluator classification, obstacle, path, or explicit UNKNOWN width");
+        using (var document = JsonDocument.Parse(jsonTrace))
+            Check(document.RootElement.GetProperty("observedObstacles")[0]
+                    .GetProperty("bounds").GetProperty("min").GetProperty("x").GetDouble() == 2,
+                "JSON trace obstacle bounds did not preserve the evaluator input coordinate");
         Check(result.Status == VehicleClearanceStatus.Blocked &&
               result.ReasonCode == "swept_envelope_intersects_obstacle",
             "centerline-clear narrow passage was treated as traversable for the full vehicle envelope");

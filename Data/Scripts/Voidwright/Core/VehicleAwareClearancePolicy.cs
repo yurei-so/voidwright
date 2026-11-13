@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 
 namespace Voidwright.Core
 {
@@ -796,6 +797,56 @@ namespace Voidwright.Core
             trace.UnknownRegions.AddRange(decision.UnknownRegions);
             return trace;
         }
+
+        public string ToJson()
+        {
+            var b = new StringBuilder();
+            b.Append("{\"schema\":").Append(Q(SchemaVersion));
+            Add(b, "runId", RunId); Add(b, "sessionId", SessionId); Add(b, "fixtureId", FixtureId);
+            Add(b, "instance", Instance); b.Append(",\"gridId\":").Append(GridId.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"controllerId\":").Append(ControllerId.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"decisionTick\":").Append(DecisionTick.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"observationTick\":").Append(ObservationTick.ToString(CultureInfo.InvariantCulture));
+            Add(b, "coordinateFrame", CoordinateFrame); Add(b, "units", Units);
+            Add(b, "candidate", Candidate); Add(b, "status", Status); Add(b, "reasonCode", ReasonCode);
+            Add(b, "summary", Summary); Add(b, "observationSource", ObservationSource);
+            Add(b, "envelopeVersion", EnvelopeVersion); Add(b, "obstacleIdentity", ObstacleIdentity);
+            Number(b, "vehicleBoundingRadiusMeters", VehicleBoundingRadiusMeters);
+            Number(b, "collisionMarginMeters", CollisionMarginMeters);
+            Number(b, "minimumClearanceLowerBoundMeters", MinimumClearanceLowerBoundMeters);
+            Number(b, "supportConfidence", SupportConfidence);
+            b.Append(",\"conflictSegment\":").Append(ConflictSegment.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"candidatePath\":[");
+            for (var i = 0; i < CandidatePath.Count; i++) { if (i > 0) b.Append(','); Vector(b, CandidatePath[i]); }
+            b.Append("],\"observedFreeVolumes\":[");
+            for (var i = 0; i < ObservedFreeVolumes.Count; i++) { if (i > 0) b.Append(','); Bounds(b, ObservedFreeVolumes[i]); }
+            b.Append("],\"observedObstacles\":[");
+            for (var i = 0; i < ObservedObstacles.Count; i++)
+            {
+                if (i > 0) b.Append(','); var o = ObservedObstacles[i]; b.Append("{\"identity\":").Append(Q(o.Identity));
+                b.Append(",\"bounds\":"); if (o.Bounds == null) b.Append("null"); else Bounds(b, o.Bounds);
+                b.Append(",\"worldCorners\":[");
+                for (var j = 0; j < o.WorldCorners.Count; j++) { if (j > 0) b.Append(','); Vector(b, o.WorldCorners[j]); }
+                b.Append("]}");
+            }
+            b.Append("],\"unknownRegions\":[");
+            for (var i = 0; i < UnknownRegions.Count; i++) { if (i > 0) b.Append(','); b.Append(Q(UnknownRegions[i])); }
+            b.Append("],\"lateralWidthProfile\":{\"status\":\"UNKNOWN\",\"reason\":").Append(Q(LateralWidthProfile)).Append("}");
+            Add(b, "sourceBuildHash", SourceBuildHash); Add(b, "sourceArtifactHash", SourceArtifactHash);
+            b.Append('}'); return b.ToString();
+        }
+
+        private static void Add(StringBuilder b, string key, string value) => b.Append(',').Append(Q(key)).Append(':').Append(Q(value));
+        private static string Q(string value)
+        {
+            if (value == null) return "null";
+            var b = new StringBuilder("\"");
+            foreach (var c in value) { if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c == '\n') b.Append("\\n"); else if (c == '\r') b.Append("\\r"); else if (c == '\t') b.Append("\\t"); else if (c < 32) b.Append("\\u").Append(((int)c).ToString("x4")); else b.Append(c); }
+            return b.Append('"').ToString();
+        }
+        private static void Number(StringBuilder b, string key, double value) => b.Append(',').Append(Q(key)).Append(':').Append(double.IsNaN(value) || double.IsInfinity(value) ? "null" : value.ToString("R", CultureInfo.InvariantCulture));
+        private static void Vector(StringBuilder b, TripwireVector3 v) { b.Append("{\"x\":").Append(v.X.ToString("R", CultureInfo.InvariantCulture)).Append(",\"y\":").Append(v.Y.ToString("R", CultureInfo.InvariantCulture)).Append(",\"z\":").Append(v.Z.ToString("R", CultureInfo.InvariantCulture)).Append('}'); }
+        private static void Bounds(StringBuilder b, TripwireBounds x) { b.Append("{\"identity\":").Append(Q(x.Identity)).Append(",\"min\":"); Vector(b,x.Minimum); b.Append(",\"max\":"); Vector(b,x.Maximum); Number(b,"uncertaintyMeters",x.UncertaintyMeters); b.Append('}'); }
 
         private static TripwireBounds Clone(TripwireBounds b) => new TripwireBounds
         {
