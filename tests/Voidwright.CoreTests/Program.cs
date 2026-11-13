@@ -5284,7 +5284,7 @@ static class Program
               result.DecisionTrace.ObstacleIdentity == result.ObstacleIdentity &&
               result.DecisionTrace.CandidatePath.Count == input.Trajectory.ReferencePath.Count &&
               result.DecisionTrace.ObservedObstacles.Count == input.Observation.Obstacles.Count &&
-              result.DecisionTrace.LateralWidthProfile.StartsWith("UNKNOWN:", StringComparison.Ordinal),
+              result.DecisionTrace.LateralWidthProfileStatus == "UNKNOWN",
             "clearance trace did not preserve the authoritative blocked decision, inputs, and unknown width");
         var jsonTrace = result.DecisionTrace.ToJson();
         var traceFixturePath = Environment.GetEnvironmentVariable("VOIDWRIGHT_TRACE_FIXTURE_PATH");
@@ -5409,6 +5409,42 @@ static class Program
         narrow.Observation.ObservedFreeVolumes.Clear();
         narrow.Observation.ObservedFreeVolumes.Add(TripwireBoundsBox("narrow-observed-free", -0.62,-0.62,-0.62, 2.62,0.62,0.62));
         check("narrow-valid", narrow, VehicleClearanceStatus.Traversable);
+        var narrowTrace = VehicleAwareClearancePolicy.Evaluate(narrow).DecisionTrace;
+        Check(narrowTrace.LateralWidthProfileStatus == "LOWER_BOUND" &&
+              narrowTrace.LateralWidthProfileMeasuredSegments == narrowTrace.Segments.Count &&
+              narrowTrace.Segments[0].AvailableLeftMeters == 0.62 &&
+              narrowTrace.Segments[0].AvailableRightMeters == 0.62 &&
+              narrowTrace.Segments[0].AvailableWidthLowerBoundMeters == 1.24 &&
+              narrowTrace.LateralWidthProfile.Contains("not physical corridor-wall locations"),
+            "measured observed-free bounds were not represented as an explicitly qualified width lower bound");
+
+        var nearSide = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
+        nearSide.Observation.Obstacles.Add(TripwireObstacleBox("near-side-wall", 0.4,-1,-0.8,1.6,1,-0.65));
+        check("near-side-wall", nearSide, VehicleClearanceStatus.Traversable);
+        var sideDecision = VehicleAwareClearancePolicy.Evaluate(nearSide);
+        var sideSegment = sideDecision.DecisionTrace.Segments[0];
+        Check(sideDecision.Status == VehicleClearanceStatus.Traversable &&
+              sideSegment.ProfileClass == "NARROW" &&
+              Math.Abs(Math.Min(sideSegment.AvailableLeftMeters, sideSegment.AvailableRightMeters) - 0.65) < 1e-9 &&
+              sideSegment.ClearanceBasis.Contains("projected obstacle bounds"),
+            "profile lower bound ignored a known obstacle beside the swept path");
+
+        var incompleteObstacle = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
+        incompleteObstacle.Observation.Obstacles.Add(new TripwireObstacle
+        {
+            Identity = "invalid-obstacle-bounds",
+            Bounds = new TripwireBounds
+            {
+                Identity = "invalid-obstacle-bounds",
+                Minimum = new TripwireVector3(1, 1, 1),
+                Maximum = new TripwireVector3(-1, -1, -1)
+            }
+        });
+        var incompleteDecision = VehicleAwareClearancePolicy.Evaluate(incompleteObstacle);
+        Check(incompleteDecision.Status == VehicleClearanceStatus.Unknown &&
+              incompleteDecision.DecisionTrace.LateralWidthProfileStatus == "UNKNOWN" &&
+              double.IsNaN(incompleteDecision.DecisionTrace.Segments[0].AvailableWidthLowerBoundMeters),
+            "invalid obstacle geometry was skipped while reporting a complete width lower bound");
 
         var blocked = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
         blocked.Observation.Obstacles.Add(TripwireObstacleBox("fixture-wall", 0.8,-0.2,-0.2,1.2,0.2,0.2));

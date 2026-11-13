@@ -11,20 +11,30 @@ explicit unknown regions. Missing provenance or measurements serialize as
 UNKNOWN/null instead of inferred values.
 
 `tools/clearance_trace_viewer.py` displays those recorded values. It does not
-derive collision results or clearance widths. A width profile remains UNKNOWN
-unless the evaluator supplies valid left/right measurements. The viewer keeps
-planned and executed paths distinct when both are present in the trace input.
+derive collision results. When every route segment has valid left/right
+distances, the trace calls the width profile `LOWER_BOUND`: those distances end
+at the evaluator's observed-free-volume bounds, limited by conservative
+projections of the same obstacle boxes used for its collision check. The
+evaluator records their combined `availableWidthLowerBoundMeters`. This is a
+lower bound inside the captured query volume, not a measurement of physical
+corridor walls. Invalid obstacle geometry suppresses the profile; partial
+stations remain UNKNOWN. The viewer plots the required width against the
+recorded lower bound and keeps planned and executed paths distinct when both
+are present in the trace input.
 
 ## Archived Red Truck replay
 
 The archived run is
 `artifacts/smooth-operator-20261024-followup/red-route-revalidated/game.log`.
-The operation receipt identifies the archived game log hash and staged mod
-tree, but it does not provide the source revision hash for the exact planner
-implementation that emitted the route-failure counters. The current checkout
-does not contain the implementation that emits those counter names, so the
-historic counters are treated as source-reported diagnostics, not reinterpreted
-as current evaluator results.
+The local copy hashes to
+`d39358170a585c913d5b3f2b1beac54be29531eaa04f249b6bee04972af65dda` and is
+1,138,730 bytes. Its receipt instead records
+`5a7200e5a54de242fc2471cc622a90e9ccefd7edfd4af329e828e226433e827d` and
+1,133,503 bytes for a worker log path that is no longer present. The hashes and
+sizes do not match, so the local copy cannot be claimed as the exact log bytes
+validated by that receipt. The current checkout also lacks a source revision
+hash for the exact planner that emitted the historic counters. Those counters
+remain archived source-reported diagnostics, not current evaluator results.
 
 Offline extraction finds 13 `route=nopath` records, all marked
 `routeValidation=input-invalid`. They report 64 terrain probes per record and
@@ -37,10 +47,23 @@ blocked. The log has no evaluator decision trace, exact swept footprint,
 station-wise left/right profile, or route-bound wheel-support record; these
 remain UNKNOWN and cannot be reconstructed faithfully from the route sketch.
 
-The inspectable archived route view remains at
-`artifacts/red-route-evidence-strip/archived-red-route.html`. It intentionally
-shows the planner sketch and unknown clearance/support instead of fabricating a
-measured corridor profile.
+The reproducible parser `tools/replay_archived_red_route.py` creates an
+inspectable overlay at `artifacts/corridor-profiler-20261113/archived-red-route.html`
+and its input record at `artifacts/corridor-profiler-20261113/archived-red-route.json`.
+It draws the last logged planner sketch and only the matching `vehicleLocal`
+position samples. It marks clearance, support, world transform, and continuous
+execution as UNKNOWN. It records both log hashes and the mismatch rather than
+silently treating the receipt as proof of this archive copy.
+
+Replay command:
+
+```sh
+python3 tools/replay_archived_red_route.py \
+  --log artifacts/smooth-operator-20261024-followup/red-route-revalidated/game.log \
+  --receipt artifacts/smooth-operator-20261024-followup/red-route-revalidated/receipt.json \
+  --operation 28e334db714b6837e935066cf156e8f2 \
+  --output-dir artifacts/corridor-profiler-20261113
+```
 
 ## Offline navigation improvement
 
@@ -57,10 +80,19 @@ the margin-expanded footprint is rejected, plus a narrow gate where the
 margin-aware planner selects a longer route through a wider detour. The route
 planner also continues to be tested against its finite-radius barrier fixture.
 
+The deterministic evaluator fixture matrix is in
+`tests/fixtures/corridor-profiler/`. Inspectable viewer pages and screenshots
+for traversable, narrow-valid, near-side-wall, blocked, stale-geometry, and
+unknown-support cases are in `artifacts/corridor-profiler-20261113/`. The
+unknown-support page shows that a bounded width lower bound can coexist with
+overall decision UNKNOWN because support is independently unverified.
+
 ## Remaining integration work
 
 - Capture a fresh evaluator decision trace and run-bound geometry record from a
   real Red Truck evaluation before claiming a measured route profile.
+- Resolve the archived game-log receipt/copy hash mismatch before treating the
+  replay as exact evidence for the receipt's run.
 - Bind a reproducible source/build hash into that trace and correlate it with
   the deployed mod artifact.
 - Supply a terrain-height acquisition path when the planner receives static-grid

@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,6 +25,38 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         self.assertIn("Available left", page)
         self.assertIn("UNKNOWN", page)
 
+    def test_plots_only_recorded_width_lower_bounds_and_separates_execution(self):
+        trace = {
+            "schema": "voidwright.clearance-decision-trace.v1", "status": "TRAVERSABLE",
+            "candidatePath": [{"x": 0, "y": 0, "z": 0}, {"x": 4, "y": 0, "z": 0}],
+            "executedPath": [{"x": 0, "y": 0, "z": 0}, {"x": 2, "y": 0, "z": 1}],
+            "lateralWidthProfile": {"status": "LOWER_BOUND", "reason": "bounded fixture"},
+            "segments": [{"index": 0, "stationStartMeters": 0, "stationEndMeters": 4,
+                "status": "TRAVERSABLE", "profileClass": "NARROW", "requiredHalfWidthMeters": 1,
+                "availableWidthLowerBoundMeters": 2.6,
+                "availableLeftMeters": 1.2, "availableRightMeters": 1.4,
+                "leftMarginMeters": 0.2, "rightMarginMeters": 0.4}]}
+        page = clearance_trace_viewer.render(trace)
+        self.assertIn("available width lower bound", page)
+        self.assertIn("LOWER_BOUND", page)
+        self.assertIn('class="executed"', page)
+        self.assertIn("orange dashed: executed", page)
+
+    def test_long_routes_and_swept_bounds_fit_map_viewport(self):
+        trace = {
+            "schema": "voidwright.clearance-decision-trace.v1", "status": "UNKNOWN",
+            "candidatePath": [{"x": 0, "y": 0, "z": 0}, {"x": 0, "y": 0, "z": 100}],
+            "segments": [{"index": 0, "status": "UNKNOWN", "profileClass": "UNKNOWN",
+                "stationStartMeters": 0, "stationEndMeters": 100,
+                "sweptBounds": {"min": {"x": -500, "y": -1, "z": -10},
+                                "max": {"x": 500, "y": 1, "z": 110}}}]}
+        page = clearance_trace_viewer.render(trace)
+        route = re.search(r'<path class="route" d="([^"]+)"', page).group(1)
+        coordinates = [tuple(map(float, pair.split(","))) for pair in
+                       re.findall(r"[-0-9.]+,[-0-9.]+", route)]
+        self.assertTrue(coordinates)
+        self.assertTrue(all(0 <= x <= 880 and 0 <= y <= 430 for x, y in coordinates))
+
     def test_evaluator_generated_blocked_fixture_preserves_visual_decision(self):
         fixture = Path(__file__).parent / "fixtures/corridor-profiler/blocked.json"
         trace = json.loads(fixture.read_text())
@@ -39,6 +72,7 @@ class ClearanceTraceViewerTests(unittest.TestCase):
     def test_evaluator_fixture_matrix_classifications(self):
         root = Path(__file__).parent / "fixtures/corridor-profiler"
         expected = {"traversable.json":"TRAVERSABLE", "narrow-valid.json":"TRAVERSABLE",
+                    "near-side-wall.json":"TRAVERSABLE",
                     "blocked.json":"BLOCKED", "stale-geometry.json":"UNKNOWN",
                     "unknown-support.json":"UNKNOWN"}
         for name, status in expected.items():
@@ -50,6 +84,18 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         narrow = json.loads((root/"narrow-valid.json").read_text())
         self.assertEqual(narrow["status"], "TRAVERSABLE")
         self.assertEqual(narrow["segments"][0]["profileClass"], "NARROW")
+        self.assertEqual(narrow["lateralWidthProfile"]["status"], "LOWER_BOUND")
+        self.assertIn("not physical corridor-wall locations", narrow["lateralWidthProfile"]["reason"])
+        self.assertIn("1.240 m", clearance_trace_viewer.render(narrow))
+        near_side = json.loads((root/"near-side-wall.json").read_text())
+        near_side_segment = near_side["segments"][0]
+        self.assertEqual(near_side_segment["profileClass"], "NARROW")
+        self.assertEqual(near_side_segment["clearanceBasis"],
+                         "observed-free-volume and conservative projected obstacle bounds")
+        self.assertAlmostEqual(near_side_segment["availableWidthLowerBoundMeters"],
+                               near_side_segment["availableLeftMeters"] + near_side_segment["availableRightMeters"])
+        self.assertAlmostEqual(min(near_side_segment["availableLeftMeters"],
+                                   near_side_segment["availableRightMeters"]), 0.65)
         unsupported = json.loads((root/"unknown-support.json").read_text())
         self.assertFalse(unsupported["supportVerified"])
         self.assertEqual(unsupported["supportEvidenceSource"], "synthetic-per-wheel-support")
