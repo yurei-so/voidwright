@@ -48,6 +48,9 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         narrow = json.loads((root/"narrow-valid.json").read_text())
         self.assertEqual(narrow["status"], "TRAVERSABLE")
         self.assertEqual(narrow["segments"][0]["profileClass"], "NARROW")
+        unsupported = json.loads((root/"unknown-support.json").read_text())
+        self.assertFalse(unsupported["supportVerified"])
+        self.assertEqual(unsupported["supportEvidenceSource"], "synthetic-per-wheel-support")
 
     def test_rejects_wrong_schema(self):
         with self.assertRaises(ValueError):

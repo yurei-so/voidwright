@@ -418,6 +418,8 @@ namespace Voidwright.Core
                           Finite(observation.SupportConfidence) &&
                           observation.SupportConfidence >= MinimumSupportConfidence &&
                           !string.IsNullOrWhiteSpace(observation.SupportSource);
+            result.WheelSupportStatus = support ? VehicleClearanceStatus.Traversable : VehicleClearanceStatus.Unknown;
+            result.WheelSupportReason = support ? "continuous_support_verified" : "wheel_support_unverified";
             var effectiveRadius = input.Envelope.BoundingRadiusMeters + input.Envelope.CollisionMarginMeters +
                                   path.MaximumDeviationMeters;
             if (!Finite(effectiveRadius) || effectiveRadius <= 0)
@@ -833,6 +835,9 @@ namespace Voidwright.Core
         public double CollisionMarginMeters = double.NaN;
         public double MinimumClearanceLowerBoundMeters = double.NaN;
         public double SupportConfidence = double.NaN;
+        public bool SupportVerified;
+        public long SupportCapturedTick;
+        public string SupportEvidenceSource;
         public int ConflictSegment = -1;
         public readonly List<TripwireVector3> CandidatePath = new List<TripwireVector3>();
         public readonly List<TripwireBounds> ObservedFreeVolumes = new List<TripwireBounds>();
@@ -868,6 +873,8 @@ namespace Voidwright.Core
                 ConflictSegment = decision.ConflictSegment,
                 MinimumClearanceLowerBoundMeters = decision.MinimumClearanceLowerBoundMeters,
                 SupportConfidence = decision.SupportConfidence
+                ,SupportVerified = decision.WheelSupportStatus == VehicleClearanceStatus.Traversable
+                ,SupportEvidenceSource = decision.SupportEvidenceSource
             };
             if (input != null)
             {
@@ -891,6 +898,7 @@ namespace Voidwright.Core
                 }
                 if (input.Observation != null)
                 {
+                    trace.SupportCapturedTick = input.Observation.SupportCapturedTick;
                     foreach (var volume in input.Observation.ObservedFreeVolumes)
                         if (volume != null) trace.ObservedFreeVolumes.Add(Clone(volume));
                     foreach (var obstacle in input.Observation.Obstacles)
@@ -931,6 +939,9 @@ namespace Voidwright.Core
             Number(b, "collisionMarginMeters", CollisionMarginMeters);
             Number(b, "minimumClearanceLowerBoundMeters", MinimumClearanceLowerBoundMeters);
             Number(b, "supportConfidence", SupportConfidence);
+            b.Append(",\"supportVerified\":").Append(SupportVerified ? "true" : "false");
+            b.Append(",\"supportCapturedTick\":").Append(SupportCapturedTick.ToString(CultureInfo.InvariantCulture));
+            Add(b,"supportEvidenceSource",SupportEvidenceSource);
             b.Append(",\"conflictSegment\":").Append(ConflictSegment.ToString(CultureInfo.InvariantCulture));
             b.Append(",\"candidatePath\":[");
             for (var i = 0; i < CandidatePath.Count; i++) { if (i > 0) b.Append(','); Vector(b, CandidatePath[i]); }

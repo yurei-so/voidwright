@@ -52,7 +52,7 @@ def render(trace):
 <h2>Evaluator decision: {status}</h2><p>Reason: <code>{reason}</code> · run {html.escape(str(trace.get('runId') or 'UNKNOWN'))} · tick {trace.get('decisionTick')}</p>
 <svg width="880" height="430" viewBox="0 0 880 430">{''.join(shapes)}<path class="route" d="{route}"/>{''.join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="#48a9ff"/>' for x,y in pp)}</svg>
 <h3>Width profile by route station</h3>{profile}
-<h3>Decision evidence</h3><pre>{html.escape(json.dumps({k:trace.get(k) for k in ('summary','obstacleIdentity','conflictSegment','minimumClearanceLowerBoundMeters','supportConfidence','unknownRegions','lateralWidthProfile','coordinateFrame','units','observationSource','observationTick','sourceBuildHash','sourceArtifactHash')},indent=2))}</pre>'''
+<h3>Decision evidence</h3><pre>{html.escape(json.dumps({k:trace.get(k) for k in ('summary','obstacleIdentity','conflictSegment','minimumClearanceLowerBoundMeters','supportVerified','supportCapturedTick','supportConfidence','supportEvidenceSource','unknownRegions','lateralWidthProfile','coordinateFrame','units','observationSource','observationTick','sourceBuildHash','sourceArtifactHash')},indent=2))}</pre>'''
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('trace',type=Path);p.add_argument('output',type=Path);a=p.parse_args()
