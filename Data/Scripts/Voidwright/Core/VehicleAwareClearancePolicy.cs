@@ -270,6 +270,9 @@ namespace Voidwright.Core
 
     public sealed class VehicleClearanceResult
     {
+        // Snapshot of the exact evaluator inputs/result. Consumers must render this
+        // record; they must not recalculate collision geometry for presentation.
+        public VehicleClearanceDecisionTrace DecisionTrace;
         public VehicleClearanceStatus Status;
         public string Candidate;
         public string ReasonCode;
@@ -317,6 +320,13 @@ namespace Voidwright.Core
         public const double MinimumSupportConfidence = 0.99;
 
         public static VehicleClearanceResult Evaluate(VehicleClearanceInput input)
+        {
+            var result = EvaluateCore(input);
+            result.DecisionTrace = VehicleClearanceDecisionTrace.Capture(input, result);
+            return result;
+        }
+
+        private static VehicleClearanceResult EvaluateCore(VehicleClearanceInput input)
         {
             var result = new VehicleClearanceResult
             {
@@ -709,5 +719,97 @@ namespace Voidwright.Core
         public long CurrentTick;
         public long MaximumObservationAgeTicks = 20;
         public double MaximumStartPoseErrorMeters = 0.15;
+    }
+
+    /// <summary>
+    /// Immutable-at-capture projection of the evaluator's actual inputs and output.
+    /// Width profiles are UNKNOWN because the current evaluator uses a bounding sphere
+    /// and does not compute station-wise lateral boundaries.
+    /// </summary>
+    public sealed class VehicleClearanceDecisionTrace
+    {
+        public const string Schema = "voidwright.clearance-decision-trace.v1";
+        public string SchemaVersion = Schema;
+        public string RunId, SessionId, FixtureId, Instance;
+        public long GridId, ControllerId, DecisionTick, ObservationTick;
+        public string CoordinateFrame = "world coordinates; frame identity not supplied";
+        public string Units = "meters";
+        public string Candidate, Status, ReasonCode, Summary, ObservationSource;
+        public string EnvelopeVersion, ObstacleIdentity;
+        public double VehicleBoundingRadiusMeters = double.NaN;
+        public double CollisionMarginMeters = double.NaN;
+        public double MinimumClearanceLowerBoundMeters = double.NaN;
+        public double SupportConfidence = double.NaN;
+        public int ConflictSegment = -1;
+        public readonly List<TripwireVector3> CandidatePath = new List<TripwireVector3>();
+        public readonly List<TripwireBounds> ObservedFreeVolumes = new List<TripwireBounds>();
+        public readonly List<TripwireObstacle> ObservedObstacles = new List<TripwireObstacle>();
+        public readonly List<string> UnknownRegions = new List<string>();
+        public string LateralWidthProfile = "UNKNOWN: evaluator does not compute station-wise lateral width";
+        public string SourceBuildHash = "UNKNOWN: build provenance not supplied at evaluator boundary";
+        public string SourceArtifactHash = "UNKNOWN: source artifact hash not supplied at evaluator boundary";
+
+        public static VehicleClearanceDecisionTrace Capture(VehicleClearanceInput input,
+            VehicleClearanceResult decision)
+        {
+            if (decision == null) throw new ArgumentNullException("decision");
+            var trace = new VehicleClearanceDecisionTrace
+            {
+                DecisionTick = input == null ? 0 : input.CurrentTick,
+                Candidate = decision.Candidate,
+                Status = decision.Status.ToString().ToUpperInvariant(),
+                ReasonCode = decision.ReasonCode,
+                Summary = decision.Summary,
+                ObservationSource = decision.ObservationSource,
+                ObservationTick = decision.ObservationTick,
+                EnvelopeVersion = decision.EnvelopeVersion,
+                ObstacleIdentity = decision.ObstacleIdentity,
+                ConflictSegment = decision.ConflictSegment,
+                MinimumClearanceLowerBoundMeters = decision.MinimumClearanceLowerBoundMeters,
+                SupportConfidence = decision.SupportConfidence
+            };
+            if (input != null)
+            {
+                var binding = input.ExpectedBinding;
+                if (binding != null)
+                {
+                    trace.RunId = binding.RunId; trace.SessionId = binding.SessionId;
+                    trace.FixtureId = binding.FixtureId; trace.Instance = binding.Instance;
+                    trace.GridId = binding.GridId; trace.ControllerId = binding.ControllerId;
+                }
+                if (input.Envelope != null)
+                {
+                    trace.EnvelopeVersion = input.Envelope.Version;
+                    trace.VehicleBoundingRadiusMeters = input.Envelope.BoundingRadiusMeters;
+                    trace.CollisionMarginMeters = input.Envelope.CollisionMarginMeters;
+                }
+                if (input.Trajectory != null)
+                    trace.CandidatePath.AddRange(input.Trajectory.ReferencePath);
+                if (input.Observation != null)
+                {
+                    foreach (var volume in input.Observation.ObservedFreeVolumes)
+                        if (volume != null) trace.ObservedFreeVolumes.Add(Clone(volume));
+                    foreach (var obstacle in input.Observation.Obstacles)
+                        if (obstacle != null) trace.ObservedObstacles.Add(Clone(obstacle));
+                }
+            }
+            trace.UnknownRegions.AddRange(decision.UnknownRegions);
+            return trace;
+        }
+
+        private static TripwireBounds Clone(TripwireBounds b) => new TripwireBounds
+        {
+            Identity = b.Identity, Minimum = b.Minimum, Maximum = b.Maximum,
+            UncertaintyMeters = b.UncertaintyMeters
+        };
+
+        private static TripwireObstacle Clone(TripwireObstacle o)
+        {
+            var clone = new TripwireObstacle { Identity = o.Identity,
+                Bounds = o.Bounds == null ? null : Clone(o.Bounds),
+                MaximumUpProjectionMeters = o.MaximumUpProjectionMeters };
+            clone.WorldCorners.AddRange(o.WorldCorners);
+            return clone;
+        }
     }
 }

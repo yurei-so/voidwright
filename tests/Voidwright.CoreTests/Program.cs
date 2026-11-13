@@ -5276,6 +5276,15 @@ static class Program
         input.Observation.Obstacles.Add(TripwireObstacleBox("left-wall", 2, -3, -1.25, 8, 3, -0.75));
         input.Observation.Obstacles.Add(TripwireObstacleBox("right-wall", 2, 0.75, -1.25, 8, 3, -0.75));
         var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.DecisionTrace != null &&
+              result.DecisionTrace.SchemaVersion == VehicleClearanceDecisionTrace.Schema &&
+              result.DecisionTrace.Status == "BLOCKED" &&
+              result.DecisionTrace.ConflictSegment == result.ConflictSegment &&
+              result.DecisionTrace.ObstacleIdentity == result.ObstacleIdentity &&
+              result.DecisionTrace.CandidatePath.Count == input.Trajectory.ReferencePath.Count &&
+              result.DecisionTrace.ObservedObstacles.Count == input.Observation.Obstacles.Count &&
+              result.DecisionTrace.LateralWidthProfile.StartsWith("UNKNOWN:", StringComparison.Ordinal),
+            "clearance trace did not preserve the authoritative blocked decision, inputs, and unknown width");
         Check(result.Status == VehicleClearanceStatus.Blocked &&
               result.ReasonCode == "swept_envelope_intersects_obstacle",
             "centerline-clear narrow passage was treated as traversable for the full vehicle envelope");
