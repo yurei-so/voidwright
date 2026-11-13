@@ -5286,6 +5286,9 @@ static class Program
               result.DecisionTrace.LateralWidthProfile.StartsWith("UNKNOWN:", StringComparison.Ordinal),
             "clearance trace did not preserve the authoritative blocked decision, inputs, and unknown width");
         var jsonTrace = result.DecisionTrace.ToJson();
+        var traceFixturePath = Environment.GetEnvironmentVariable("VOIDWRIGHT_TRACE_FIXTURE_PATH");
+        if (!string.IsNullOrWhiteSpace(traceFixturePath))
+            File.WriteAllText(traceFixturePath, jsonTrace);
         Check(jsonTrace.Contains("\"status\":\"BLOCKED\"") &&
               jsonTrace.Contains("\"obstacleIdentity\":\"left-wall\"") &&
               jsonTrace.Contains("\"lateralWidthProfile\":{\"status\":\"UNKNOWN\"") &&
