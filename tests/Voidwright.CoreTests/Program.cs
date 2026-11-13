@@ -5978,6 +5978,32 @@ static class Program
             0, -8, -20, 20, -20, 20, 1, 0.5, 0.8, 3, 0.7, 50000, 0, ordinary);
         Check(result.Found && result.ReverseMeters > 2,
             "ordinary reverse capability was silently replaced by recovery limit");
+
+        var tightBounds = LandHybridRoutePlanner.Plan(cells, 0, 0, 0,
+            0, 4, -0.75, 0.75, -10, 10, 1, 0.5, 0.5, 3, 0.7, 50000);
+        Check(tightBounds.Found,
+            "baseline route should fit a two-cell-wide observed corridor");
+        var marginAware = new LandRouteMotionContract { ClearanceMarginMeters = 0.3 };
+        result = LandHybridRoutePlanner.Plan(cells, 0, 0, 0,
+            0, 4, -0.75, 0.75, -10, 10, 1, 0.5, 0.5, 3, 0.7, 50000, 0, marginAware);
+        Check(!result.Found && result.Reason == "start_pose_intersects_observed_obstacle_or_map_edge",
+            "margin-aware route search accepted a footprint with insufficient lateral margin");
+
+        var narrowGate = new HashSet<LandRouteCell>();
+        for (var z = -8; z <= 8; z++)
+            if (z != 0) narrowGate.Add(new LandRouteCell(0, z));
+        var unpaddedGate = LandHybridRoutePlanner.Plan(narrowGate,
+            -5, 0, Math.PI / 2, 5, 0, -12, 12, -12, 12, 1,
+            0.3, 0.6, 3, 1, 100000);
+        var paddedGate = LandHybridRoutePlanner.Plan(narrowGate,
+            -5, 0, Math.PI / 2, 5, 0, -12, 12, -12, 12, 1,
+            0.3, 0.6, 3, 1, 100000, 0,
+            new LandRouteMotionContract { ClearanceMarginMeters = 0.35 });
+        Check(unpaddedGate.Found && paddedGate.Found &&
+              paddedGate.PathMeters > unpaddedGate.PathMeters + 3,
+            "margin-aware route search did not avoid the narrow gate for a wider detour: base=" +
+            unpaddedGate.Found + "/" + unpaddedGate.PathMeters + " padded=" +
+            paddedGate.Found + "/" + paddedGate.PathMeters + "/" + paddedGate.Reason);
     }
 
     private static void ForwardOpportunityRecoveryFailsClosed()

@@ -1528,7 +1528,7 @@ namespace Voidwright.Game
                     Vector3D.Dot(goal, map.AxisX), Vector3D.Dot(goal, map.AxisZ),
                     map.MinimumX, map.MaximumX, map.MinimumZ, map.MaximumZ, map.CellSize,
                     map.HalfWidth, map.HalfLength, map.TurningRadius, 3.1, 150000, 2.4,
-                    new LandRouteMotionContract());
+                    new LandRouteMotionContract { ClearanceMarginMeters = CollisionMarginMeters });
                 forwardOnlyOpportunityRunId = runId;
                 forwardOnlyOpportunityStartPosition = position;
                 forwardOnlyOpportunityTarget = target;
@@ -1596,7 +1596,8 @@ namespace Voidwright.Game
                         BoundedRecoverySupported = boundedReverseAuthorized,
                         RecoveryAtStartOnly = !exactYellowEscape,
                         MaximumRecoveryMeters = exactYellowEscape ? 20.0 :
-                            LandReverseRecoveryPolicy.MaximumReversePathMeters
+                            LandReverseRecoveryPolicy.MaximumReversePathMeters,
+                        ClearanceMarginMeters = CollisionMarginMeters
                     };
                     routeSearch = LandHybridRoutePlanner.BeginSearch(map.Obstacles, x, z, heading,
                         targetX, targetZ, map.MinimumX, map.MaximumX, map.MinimumZ,

@@ -1,45 +1,70 @@
 # Corridor profiler status
 
-The clearance policy now attaches `VehicleClearanceDecisionTrace` to each
-`VehicleAwareClearancePolicy.Evaluate` result. `ToJson()` exports that same
-decision, candidate path, envelope radius/margin, observed free-space bounds,
-obstacle bounds/identity, support confidence, conflict segment, and unknown
-regions. The trace labels its coordinate-frame identity, lateral width profile,
-build hash, and source-artifact hash UNKNOWN when those values were not supplied.
-It does not claim that a bounding sphere is a detailed wheel/body footprint.
+## Current evidence path
 
-`tools/clearance_trace_viewer.py` renders the recorded path and observed obstacle
-bounds in the trace's gravity-aligned display plane. It highlights an obstacle only when the evaluator returned BLOCKED and
-the obstacle identity matches the decision. The viewer performs no collision or
-width calculations. Station-wise left/right margins remain UNKNOWN.
+`VehicleAwareClearancePolicy.Evaluate` attaches a `VehicleClearanceDecisionTrace`
+to the same evaluator result used by callers. The trace records route and decision
+identity, run binding, tick, coordinate frame, build and artifact provenance,
+candidate path, per-segment swept bounds and stations, obstacle identity and
+bounds for a blocking segment, free-space bounds, wheel-support evidence, and
+explicit unknown regions. Missing provenance or measurements serialize as
+UNKNOWN/null instead of inferred values.
 
-## Deterministic evaluator fixtures
+`tools/clearance_trace_viewer.py` displays those recorded values. It does not
+derive collision results or clearance widths. A width profile remains UNKNOWN
+unless the evaluator supplies valid left/right measurements. The viewer keeps
+planned and executed paths distinct when both are present in the trace input.
 
-The core suite can export five JSON records by setting
-`VOIDWRIGHT_TRACE_FIXTURE_DIR` while running `Voidwright.CoreTests`: traversable,
-narrow-valid, blocked, stale-geometry, and unknown-support. The narrow-valid
-fixture tests a tight observed free-space bound; the evaluator returns its own
-TRAVERSABLE decision and labels its diagnostic band NARROW when either measured
-side margin is no greater than the envelope's configured collision margin.
-This band is display metadata and does not change the traversal decision.
+## Archived Red Truck replay
 
-The archived Red Truck log at
-`artifacts/smooth-operator-20261024-followup/red-route-revalidated/game.log`
-contains planner route sketches, terrain probe summaries, and per-operation
-controller telemetry. It does not contain a `VehicleClearanceDecisionTrace`,
-station-wise corridor width, exact swept footprint, or a bound relation from a
-route sketch to the later wheel-support geometry. Those values cannot be
-reconstructed faithfully from that log. The prior eight-waypoint map remains a
-planner sketch only; it is not a clearance profile.
+The archived run is
+`artifacts/smooth-operator-20261024-followup/red-route-revalidated/game.log`.
+The operation receipt identifies the archived game log hash and staged mod
+tree, but it does not provide the source revision hash for the exact planner
+implementation that emitted the route-failure counters. The current checkout
+does not contain the implementation that emits those counter names, so the
+historic counters are treated as source-reported diagnostics, not reinterpreted
+as current evaluator results.
+
+Offline extraction finds 13 `route=nopath` records, all marked
+`routeValidation=input-invalid`. They report 64 terrain probes per record and
+63 or 64 surface hits, overwhelmingly on static-grid blocks; obstacle cells
+are zero in 11 of 13 records. The planner reports 1,662–7,939
+`heightUnknown` footprint rejections in these records. This is strong evidence
+that the archived route search exhausted candidates because required surface
+height data was unknown. It does not prove the real corridor was clear or
+blocked. The log has no evaluator decision trace, exact swept footprint,
+station-wise left/right profile, or route-bound wheel-support record; these
+remain UNKNOWN and cannot be reconstructed faithfully from the route sketch.
+
+The inspectable archived route view remains at
+`artifacts/red-route-evidence-strip/archived-red-route.html`. It intentionally
+shows the planner sketch and unknown clearance/support instead of fabricating a
+measured corridor profile.
+
+## Offline navigation improvement
+
+`LandHybridRoutePlanner` can now apply `LandRouteMotionContract.ClearanceMarginMeters`
+as an additional planar expansion of the vehicle footprint when checking map
+edges and occupied cells. The live route-search caller passes the existing
+0.15 m evaluator collision margin. This makes the 2D route proposal more
+conservative and reduces candidates that the later evaluator would reject for
+the configured margin. It does not prove 3D obstacle clearance or wheel
+support; those still require fresh evaluator evidence.
+
+The core suite covers a narrow-map case where the unpadded footprint fits and
+the margin-expanded footprint is rejected, plus a narrow gate where the
+margin-aware planner selects a longer route through a wider detour. The route
+planner also continues to be tested against its finite-radius barrier fixture.
 
 ## Remaining integration work
 
-- Bind coordinate-frame identity, route/segment IDs, simulation decision tick,
-  build hash, and source artifact hash at the caller that has those authorities.
-- Preserve per-segment swept bounds from the clearance evaluator if exact
-  rejection geometry is needed. The current trace records path and conflicting
-  obstacle, but not the computed swept bounds or exact along-segment interval.
-- The current evaluator uses a conservative spherical envelope; station-wise
-  left/right width/margin and a detailed swept polygon are not computed.
-- Add archived-run reconstruction only after a real evaluator trace and matching
-  run-bound geometry artifacts exist. Do not infer it from sensor rays.
+- Capture a fresh evaluator decision trace and run-bound geometry record from a
+  real Red Truck evaluation before claiming a measured route profile.
+- Bind a reproducible source/build hash into that trace and correlate it with
+  the deployed mod artifact.
+- Supply a terrain-height acquisition path when the planner receives static-grid
+  ray hits without a measured surface height; unknown height must continue to
+  fail closed.
+- Validate the margin-aware route behavior against the exact staged game build
+  when the Space Engineers API assemblies and package root are available.

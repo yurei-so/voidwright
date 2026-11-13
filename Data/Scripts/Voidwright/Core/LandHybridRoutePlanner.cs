@@ -52,6 +52,10 @@ namespace Voidwright.Core
         public double MaximumRecoveryMeters;
         public double MaximumRouteMeters = double.PositiveInfinity;
         public double ReverseStepPenaltyFactor = 0.35;
+        // Additional planar clearance around the measured vehicle footprint.
+        // This only makes the map search more conservative; 3D clearance and
+        // wheel support still require the authoritative evaluator.
+        public double ClearanceMarginMeters;
     }
 
     /// <summary>
@@ -167,6 +171,7 @@ namespace Voidwright.Core
                          (!Finite(motion.MaximumRecoveryMeters) || motion.MaximumRecoveryMeters < 0)) ||
                         (!Finite(motion.ReverseStepPenaltyFactor) || motion.ReverseStepPenaltyFactor < 0 ||
                          motion.ReverseStepPenaltyFactor > 20 ||
+                         !Finite(motion.ClearanceMarginMeters) || motion.ClearanceMarginMeters < 0 ||
                          (motion.MaximumRouteMeters != double.PositiveInfinity &&
                          (!Finite(motion.MaximumRouteMeters) || motion.MaximumRouteMeters <= 0))))))
                 { result.Reason = "route_geometry_or_bounds_invalid"; complete = true; return; }
@@ -175,7 +180,7 @@ namespace Voidwright.Core
                 startKey = MakeKey(start, 1, minimumX, minimumZ, cellSize, headingBins);
                 if (Collides(obstacles, startX, startZ, start.HeadingRadians,
                         minimumX, maximumX, minimumZ, maximumZ, cellSize,
-                        halfWidth, halfLength))
+                        halfWidth, halfLength, motion == null ? 0 : motion.ClearanceMarginMeters))
                 { result.Reason = "start_pose_intersects_observed_obstacle_or_map_edge"; complete = true; return; }
 
                 var first = new Node { Key = startKey, X = startX, Z = startZ,
@@ -238,7 +243,8 @@ namespace Voidwright.Core
                             z += gear * Math.Cos(middle) * substep;
                             heading = Normalize(heading + yawRate * substep);
                             if (Collides(obstacles, x, z, heading, minimumX, maximumX,
-                                    minimumZ, maximumZ, cellSize, halfWidth, halfLength))
+                                    minimumZ, maximumZ, cellSize, halfWidth, halfLength,
+                                    motion == null ? 0 : motion.ClearanceMarginMeters))
                             { valid = false; break; }
                         }
                         if (!valid) { result.RejectedCollisionPrimitives++; continue; }
@@ -367,8 +373,10 @@ namespace Voidwright.Core
         private static bool Collides(ISet<LandRouteCell> obstacles,
             double x, double z, double heading, double minimumX, double maximumX,
             double minimumZ, double maximumZ, double cellSize,
-            double halfWidth, double halfLength)
+            double halfWidth, double halfLength, double clearanceMargin)
         {
+            halfWidth += clearanceMargin;
+            halfLength += clearanceMargin;
             var rightX = Math.Cos(heading);
             var rightZ = -Math.Sin(heading);
             var forwardX = Math.Sin(heading);
