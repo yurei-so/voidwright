@@ -143,6 +143,7 @@ static class Program
         Run("tripwire reports wheel support separately from chassis clearance", TripwireRequiresWheelSupport);
         Run("tripwire rejects unbounded wheel and suspension articulation", TripwireRejectsUnboundedArticulation);
         Run("tripwire rejects stale or mismatched observations", TripwireRejectsStaleAndMismatchedEvidence);
+        Run("corridor profiler fixtures preserve evaluator classifications", CorridorProfilerDecisionFixtures);
         Run("tripwire marks fully observed supported path traversable", TripwireAllowsVerifiedPath);
         Run("tripwire checks intermediate path configurations continuously", TripwireChecksIntermediatePath);
         Run("tripwire includes the bounded stopping trajectory", TripwireChecksStoppingDistance);
@@ -5387,6 +5388,39 @@ static class Program
               result.ReasonCode == "wheel_support_unverified" &&
               !VehicleAwareClearancePolicy.IsMotionPermitted(result),
             "obstacle-free volume was accepted without wheel contact support evidence");
+    }
+
+    private static void CorridorProfilerDecisionFixtures()
+    {
+        var output = Environment.GetEnvironmentVariable("VOIDWRIGHT_TRACE_FIXTURE_DIR");
+        Action<string, VehicleClearanceInput, VehicleClearanceStatus> check = (name, input, expected) =>
+        {
+            var decision = VehicleAwareClearancePolicy.Evaluate(input);
+            Check(decision.Status == expected, name + " fixture classification drifted: " + decision.Status);
+            if (!string.IsNullOrWhiteSpace(output))
+            {
+                Directory.CreateDirectory(output);
+                File.WriteAllText(Path.Combine(output, name + ".json"), decision.DecisionTrace.ToJson());
+            }
+        };
+        check("traversable", TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5), VehicleClearanceStatus.Traversable);
+
+        var narrow = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
+        narrow.Observation.ObservedFreeVolumes.Clear();
+        narrow.Observation.ObservedFreeVolumes.Add(TripwireBoundsBox("narrow-observed-free", -0.62,-0.62,-0.62, 2.62,0.62,0.62));
+        check("narrow-valid", narrow, VehicleClearanceStatus.Traversable);
+
+        var blocked = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
+        blocked.Observation.Obstacles.Add(TripwireObstacleBox("fixture-wall", 0.8,-0.2,-0.2,1.2,0.2,0.2));
+        check("blocked", blocked, VehicleClearanceStatus.Blocked);
+
+        var stale = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
+        stale.CurrentTick = 100; stale.MaximumObservationAgeTicks = 2;
+        check("stale-geometry", stale, VehicleClearanceStatus.Unknown);
+
+        var unsupported = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
+        unsupported.Observation.ContinuousWheelSupportVerified = false;
+        check("unknown-support", unsupported, VehicleClearanceStatus.Unknown);
     }
 
     private static void WheelSupportCoverageIsConservative()
