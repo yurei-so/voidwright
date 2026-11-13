@@ -746,6 +746,7 @@ namespace Voidwright.Core
 
     public sealed class VehicleClearanceInput
     {
+        public string RouteId, DecisionId, CoordinateFrame, SourceBuildHash, SourceArtifactHash;
         public TripwireVehicleEnvelope Envelope;
         public TripwireTrajectory Trajectory;
         public TripwireObservation Observation;
@@ -766,7 +767,7 @@ namespace Voidwright.Core
         public string SchemaVersion = Schema;
         public string RunId, SessionId, FixtureId, Instance;
         public long GridId, ControllerId, DecisionTick, ObservationTick;
-        public string CoordinateFrame = "world coordinates; frame identity not supplied";
+        public string CoordinateFrame = "UNKNOWN: coordinate frame not supplied";
         public string Units = "meters";
         public string Candidate, Status, ReasonCode, Summary, ObservationSource;
         public string EnvelopeVersion, ObstacleIdentity;
@@ -781,6 +782,8 @@ namespace Voidwright.Core
         public readonly List<VehicleClearanceSegmentEvidence> Segments = new List<VehicleClearanceSegmentEvidence>();
         public readonly List<string> UnknownRegions = new List<string>();
         public string LateralWidthProfile = "UNKNOWN: evaluator does not compute station-wise lateral width";
+        public string RouteId = "UNKNOWN: route identity not supplied";
+        public string DecisionId = "UNKNOWN: decision identity not supplied";
         public string SourceBuildHash = "UNKNOWN: build provenance not supplied at evaluator boundary";
         public string SourceArtifactHash = "UNKNOWN: source artifact hash not supplied at evaluator boundary";
 
@@ -791,11 +794,16 @@ namespace Voidwright.Core
             var trace = new VehicleClearanceDecisionTrace
             {
                 DecisionTick = input == null ? 0 : input.CurrentTick,
+                RouteId = input == null || string.IsNullOrWhiteSpace(input.RouteId) ? "UNKNOWN: route identity not supplied" : input.RouteId,
+                DecisionId = input == null || string.IsNullOrWhiteSpace(input.DecisionId) ? "UNKNOWN: decision identity not supplied" : input.DecisionId,
                 Candidate = decision.Candidate,
                 Status = decision.Status.ToString().ToUpperInvariant(),
                 ReasonCode = decision.ReasonCode,
                 Summary = decision.Summary,
                 ObservationSource = decision.ObservationSource,
+                CoordinateFrame = input == null || string.IsNullOrWhiteSpace(input.CoordinateFrame) ? "UNKNOWN: coordinate frame not supplied" : input.CoordinateFrame,
+                SourceBuildHash = input == null || string.IsNullOrWhiteSpace(input.SourceBuildHash) ? "UNKNOWN: build provenance not supplied at evaluator boundary" : input.SourceBuildHash,
+                SourceArtifactHash = input == null || string.IsNullOrWhiteSpace(input.SourceArtifactHash) ? "UNKNOWN: source artifact hash not supplied at evaluator boundary" : input.SourceArtifactHash,
                 ObservationTick = decision.ObservationTick,
                 EnvelopeVersion = decision.EnvelopeVersion,
                 ObstacleIdentity = decision.ObstacleIdentity,
@@ -851,6 +859,7 @@ namespace Voidwright.Core
             b.Append(",\"decisionTick\":").Append(DecisionTick.ToString(CultureInfo.InvariantCulture));
             b.Append(",\"observationTick\":").Append(ObservationTick.ToString(CultureInfo.InvariantCulture));
             Add(b, "coordinateFrame", CoordinateFrame); Add(b, "units", Units);
+            Add(b, "routeId", RouteId); Add(b, "decisionId", DecisionId);
             Add(b, "candidate", Candidate); Add(b, "status", Status); Add(b, "reasonCode", ReasonCode);
             Add(b, "summary", Summary); Add(b, "observationSource", ObservationSource);
             Add(b, "envelopeVersion", EnvelopeVersion); Add(b, "obstacleIdentity", ObstacleIdentity);

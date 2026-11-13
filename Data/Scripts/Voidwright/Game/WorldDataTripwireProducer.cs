@@ -289,6 +289,9 @@ namespace Voidwright.Game
 
                 var input = new VehicleClearanceInput
                 {
+                    RouteId = trajectory.Candidate,
+                    DecisionId = activation.RunId + ":" + simulationTick.ToString(CultureInfo.InvariantCulture) + ":" + trajectory.Candidate,
+                    CoordinateFrame = "Space Engineers world coordinates (meters)",
                     Envelope = envelope,
                     Trajectory = trajectory,
                     Observation = observation,
