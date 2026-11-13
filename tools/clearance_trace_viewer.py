@@ -20,6 +20,11 @@ def render(trace):
     pp=[xy(p['x'],p['z']) for p in path]
     route=' '.join(('M' if i==0 else 'L')+f'{x:.1f},{y:.1f}' for i,(x,y) in enumerate(pp))
     shapes=[]
+    for s in trace.get('segments') or []:
+        b=s.get('sweptBounds')
+        if not b: continue
+        x1,y1=xy(b['min']['x'],b['max']['z']); x2,y2=xy(b['max']['x'],b['min']['z'])
+        shapes.append(f'<g><title>Evaluator swept bound · segment {s["index"]} · {html.escape(str(s.get("status")))}</title><rect x="{min(x1,x2):.1f}" y="{min(y1,y2):.1f}" width="{abs(x2-x1):.1f}" height="{abs(y2-y1):.1f}" fill="#48a9ff" fill-opacity=".12" stroke="#48a9ff" stroke-dasharray="5 4"/></g>')
     for o in obstacles:
         b=o.get('bounds')
         if not b: continue

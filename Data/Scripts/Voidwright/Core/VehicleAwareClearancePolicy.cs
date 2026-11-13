@@ -307,7 +307,19 @@ namespace Voidwright.Core
         // never grants clearance or support.
         public readonly List<TripwireVector3> CandidateReferencePath = new List<TripwireVector3>();
         public readonly List<string> UnknownRegions = new List<string>();
+        public readonly List<VehicleClearanceSegmentEvidence> SegmentEvidence = new List<VehicleClearanceSegmentEvidence>();
         public string SuggestedObservation;
+    }
+
+    public sealed class VehicleClearanceSegmentEvidence
+    {
+        public int Index;
+        public TripwireVector3 Start, End;
+        public TripwireBounds EvaluatedSweptBounds;
+        public string Status = "UNKNOWN";
+        public string ObstacleIdentity;
+        public TripwireBounds ObstacleBounds;
+        public double ClearanceLowerBoundMeters = double.NaN;
     }
 
     /// <summary>
@@ -429,6 +441,12 @@ namespace Voidwright.Core
                     return result;
                 }
                 result.EvaluatedSegments++;
+                var segmentEvidence = new VehicleClearanceSegmentEvidence
+                {
+                    Index = segment, Start = points[segment], End = points[segment + 1],
+                    EvaluatedSweptBounds = sweptBounds
+                };
+                result.SegmentEvidence.Add(segmentEvidence);
                 foreach (var obstacle in observation.Obstacles)
                 {
                     if (obstacle == null || obstacle.Bounds == null || !obstacle.Bounds.IsValid)
@@ -456,6 +474,10 @@ namespace Voidwright.Core
                             expandedObstacle.Expanded(effectiveRadius));
                     if (intersects)
                     {
+                        segmentEvidence.Status = "BLOCKED";
+                        segmentEvidence.ObstacleIdentity = obstacle.Identity ?? obstacle.Bounds.Identity;
+                        segmentEvidence.ObstacleBounds = CloneBounds(expandedObstacle);
+                        segmentEvidence.ClearanceLowerBoundMeters = 0;
                         result.Status = VehicleClearanceStatus.Blocked;
                         result.ReasonCode = "swept_envelope_intersects_obstacle";
                         result.Summary = "The conservative vehicle envelope intersects observed obstacle geometry; obstacle=" +
@@ -495,7 +517,12 @@ namespace Voidwright.Core
                     allSegmentsCovered = false;
                     result.UnknownRegions.Add("segment " + segment + " swept volume outside observed-clear space");
                 }
-                else minimumClearance = Math.Min(minimumClearance, segmentBoundaryClearance);
+                else
+                {
+                    segmentEvidence.Status = "TRAVERSABLE";
+                    segmentEvidence.ClearanceLowerBoundMeters = segmentBoundaryClearance;
+                    minimumClearance = Math.Min(minimumClearance, segmentBoundaryClearance);
+                }
             }
 
             result.MinimumClearanceLowerBoundMeters = Finite(minimumClearance) ? minimumClearance : double.NaN;
@@ -709,6 +736,12 @@ namespace Voidwright.Core
 
         private static bool Finite(double value)
             => !double.IsNaN(value) && !double.IsInfinity(value);
+
+        private static TripwireBounds CloneBounds(TripwireBounds value) => value == null ? null : new TripwireBounds
+        {
+            Identity = value.Identity, Minimum = value.Minimum, Maximum = value.Maximum,
+            UncertaintyMeters = value.UncertaintyMeters
+        };
     }
 
     public sealed class VehicleClearanceInput
@@ -745,6 +778,7 @@ namespace Voidwright.Core
         public readonly List<TripwireVector3> CandidatePath = new List<TripwireVector3>();
         public readonly List<TripwireBounds> ObservedFreeVolumes = new List<TripwireBounds>();
         public readonly List<TripwireObstacle> ObservedObstacles = new List<TripwireObstacle>();
+        public readonly List<VehicleClearanceSegmentEvidence> Segments = new List<VehicleClearanceSegmentEvidence>();
         public readonly List<string> UnknownRegions = new List<string>();
         public string LateralWidthProfile = "UNKNOWN: evaluator does not compute station-wise lateral width";
         public string SourceBuildHash = "UNKNOWN: build provenance not supplied at evaluator boundary";
@@ -795,6 +829,15 @@ namespace Voidwright.Core
                 }
             }
             trace.UnknownRegions.AddRange(decision.UnknownRegions);
+            foreach (var segment in decision.SegmentEvidence)
+                trace.Segments.Add(new VehicleClearanceSegmentEvidence
+                {
+                    Index = segment.Index, Start = segment.Start, End = segment.End,
+                    EvaluatedSweptBounds = segment.EvaluatedSweptBounds == null ? null : Clone(segment.EvaluatedSweptBounds),
+                    Status = segment.Status, ObstacleIdentity = segment.ObstacleIdentity,
+                    ObstacleBounds = segment.ObstacleBounds == null ? null : Clone(segment.ObstacleBounds),
+                    ClearanceLowerBoundMeters = segment.ClearanceLowerBoundMeters
+                });
             return trace;
         }
 
@@ -831,6 +874,17 @@ namespace Voidwright.Core
             }
             b.Append("],\"unknownRegions\":[");
             for (var i = 0; i < UnknownRegions.Count; i++) { if (i > 0) b.Append(','); b.Append(Q(UnknownRegions[i])); }
+            b.Append("],\"segments\":[");
+            for (var i = 0; i < Segments.Count; i++)
+            {
+                if (i > 0) b.Append(','); var s = Segments[i];
+                b.Append("{\"index\":").Append(s.Index.ToString(CultureInfo.InvariantCulture)).Append(",\"start\":"); Vector(b,s.Start);
+                b.Append(",\"end\":"); Vector(b,s.End); b.Append(",\"sweptBounds\":");
+                if (s.EvaluatedSweptBounds == null) b.Append("null"); else Bounds(b,s.EvaluatedSweptBounds);
+                Add(b,"status",s.Status); Add(b,"obstacleIdentity",s.ObstacleIdentity);
+                b.Append(",\"obstacleBounds\":"); if (s.ObstacleBounds == null) b.Append("null"); else Bounds(b,s.ObstacleBounds);
+                Number(b,"clearanceLowerBoundMeters",s.ClearanceLowerBoundMeters); b.Append('}');
+            }
             b.Append("],\"lateralWidthProfile\":{\"status\":\"UNKNOWN\",\"reason\":").Append(Q(LateralWidthProfile)).Append("}");
             Add(b, "sourceBuildHash", SourceBuildHash); Add(b, "sourceArtifactHash", SourceArtifactHash);
             b.Append('}'); return b.ToString();
