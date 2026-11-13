@@ -851,6 +851,8 @@ namespace Voidwright.Core
         public string LateralWidthProfile = "UNKNOWN: evaluator does not compute station-wise lateral width";
         public string RouteId = "UNKNOWN: route identity not supplied";
         public string DecisionId = "UNKNOWN: decision identity not supplied";
+        public TripwireVector3 GravityUp;
+        public bool GravityUpKnown;
         public string SourceBuildHash = "UNKNOWN: build provenance not supplied at evaluator boundary";
         public string SourceArtifactHash = "UNKNOWN: source artifact hash not supplied at evaluator boundary";
 
@@ -864,6 +866,8 @@ namespace Voidwright.Core
                 RouteId = input == null || string.IsNullOrWhiteSpace(input.RouteId) ? "UNKNOWN: route identity not supplied" : input.RouteId,
                 DecisionId = input == null || string.IsNullOrWhiteSpace(input.DecisionId) ? "UNKNOWN: decision identity not supplied" : input.DecisionId,
                 Candidate = decision.Candidate,
+                GravityUp = input != null && input.Trajectory != null ? input.Trajectory.GravityUp : new TripwireVector3(0,0,0),
+                GravityUpKnown = input != null && input.Trajectory != null && input.Trajectory.GravityUpKnown,
                 Status = decision.Status.ToString().ToUpperInvariant(),
                 ReasonCode = decision.ReasonCode,
                 Summary = decision.Summary,
@@ -936,6 +940,7 @@ namespace Voidwright.Core
             b.Append(",\"decisionTick\":").Append(DecisionTick.ToString(CultureInfo.InvariantCulture));
             b.Append(",\"observationTick\":").Append(ObservationTick.ToString(CultureInfo.InvariantCulture));
             Add(b, "coordinateFrame", CoordinateFrame); Add(b, "units", Units);
+            b.Append(",\"gravityUpKnown\":").Append(GravityUpKnown ? "true" : "false").Append(",\"gravityUp\":"); Vector(b,GravityUp);
             Add(b, "routeId", RouteId); Add(b, "decisionId", DecisionId);
             Add(b, "candidate", Candidate); Add(b, "status", Status); Add(b, "reasonCode", ReasonCode);
             Add(b, "summary", Summary); Add(b, "observationSource", ObservationSource);

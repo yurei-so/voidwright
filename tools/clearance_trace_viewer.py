@@ -9,26 +9,41 @@ def render(trace):
     path=trace.get('candidatePath') or []
     obstacles=trace.get('observedObstacles') or []
     if not path: raise ValueError('trace has no candidate path')
-    xs=[p['x'] for p in path]; zs=[p['z'] for p in path]
+    up=trace.get('gravityUp') or {'x':0,'y':1,'z':0}
+    if trace.get('gravityUpKnown'):
+        norm=sum(up[k]*up[k] for k in ('x','y','z'))**0.5
+        if norm <= 1e-9: raise ValueError('invalid gravity-up projection axis')
+        up={k:up[k]/norm for k in ('x','y','z')}
+    else: up={'x':0,'y':1,'z':0}
+    ref={'x':1,'y':0,'z':0} if abs(up['x']) < .9 else {'x':0,'y':0,'z':1}
+    cross=lambda a,b:{'x':a['y']*b['z']-a['z']*b['y'],'y':a['z']*b['x']-a['x']*b['z'],'z':a['x']*b['y']-a['y']*b['x']}
+    right=cross(ref,up); rn=sum(right[k]*right[k] for k in ('x','y','z'))**0.5; right={k:right[k]/rn for k in right}
+    forward=cross(up,right)
+    project=lambda p:(sum(p[k]*right[k] for k in right),sum(p[k]*forward[k] for k in forward))
+    projected=[project(p) for p in path]
+    xs=[p[0] for p in projected]; zs=[p[1] for p in projected]
     for o in obstacles:
         b=o.get('bounds')
         if b:
-            xs += [b['min']['x'],b['max']['x']]; zs += [b['min']['z'],b['max']['z']]
+            corners=[{'x':x,'y':y,'z':z} for x in (b['min']['x'],b['max']['x']) for y in (b['min']['y'],b['max']['y']) for z in (b['min']['z'],b['max']['z'])]
+            pr=[project(c) for c in corners]; xs += [q[0] for q in pr]; zs += [q[1] for q in pr]
     lo_x,hi_x=min(xs),max(xs); lo_z,hi_z=min(zs),max(zs)
     sx=760/max(hi_x-lo_x,1); sz=480/max(hi_z-lo_z,1); scale=min(sx,sz)
     def xy(x,z): return (440+(x-(lo_x+hi_x)/2)*scale, 330-(z-(lo_z+hi_z)/2)*scale)
-    pp=[xy(p['x'],p['z']) for p in path]
+    pp=[xy(x,z) for x,z in projected]
     route=' '.join(('M' if i==0 else 'L')+f'{x:.1f},{y:.1f}' for i,(x,y) in enumerate(pp))
     shapes=[]
     for s in trace.get('segments') or []:
         b=s.get('sweptBounds')
         if not b: continue
-        x1,y1=xy(b['min']['x'],b['max']['z']); x2,y2=xy(b['max']['x'],b['min']['z'])
+        corners=[{'x':x,'y':y,'z':z} for x in (b['min']['x'],b['max']['x']) for y in (b['min']['y'],b['max']['y']) for z in (b['min']['z'],b['max']['z'])]
+        pr=[xy(*project(c)) for c in corners]; px=[q[0] for q in pr]; py=[q[1] for q in pr]; x1,y1=min(px),min(py);x2,y2=max(px),max(py)
         shapes.append(f'<g><title>Evaluator swept bound · segment {s["index"]} · {html.escape(str(s.get("status")))}</title><rect x="{min(x1,x2):.1f}" y="{min(y1,y2):.1f}" width="{abs(x2-x1):.1f}" height="{abs(y2-y1):.1f}" fill="#48a9ff" fill-opacity=".12" stroke="#48a9ff" stroke-dasharray="5 4"/></g>')
     for o in obstacles:
         b=o.get('bounds')
         if not b: continue
-        x1,y1=xy(b['min']['x'],b['max']['z']); x2,y2=xy(b['max']['x'],b['min']['z'])
+        corners=[{'x':x,'y':y,'z':z} for x in (b['min']['x'],b['max']['x']) for y in (b['min']['y'],b['max']['y']) for z in (b['min']['z'],b['max']['z'])]
+        pr=[xy(*project(c)) for c in corners]; px=[q[0] for q in pr]; py=[q[1] for q in pr]; x1,y1=min(px),min(py);x2,y2=max(px),max(py)
         conflict=trace.get('status')=='BLOCKED' and o.get('identity')==trace.get('obstacleIdentity')
         color='#e5484d' if conflict else '#77808b'
         title=html.escape(str(o.get('identity') or b.get('identity') or 'obstacle'))

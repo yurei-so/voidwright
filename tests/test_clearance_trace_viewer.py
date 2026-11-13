@@ -58,6 +58,13 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             clearance_trace_viewer.render({"schema":"wrong"})
 
+    def test_uses_gravity_aligned_projection(self):
+        trace = json.loads((Path(__file__).parent / "fixtures/corridor-profiler/blocked.json").read_text())
+        trace["gravityUp"] = {"x":1,"y":0,"z":0}
+        trace["gravityUpKnown"] = True
+        page = clearance_trace_viewer.render(trace)
+        self.assertIn("Evaluator swept bound · segment 0", page)
+
 
 if __name__ == "__main__":
     unittest.main()

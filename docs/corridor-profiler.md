@@ -9,7 +9,7 @@ build hash, and source-artifact hash UNKNOWN when those values were not supplied
 It does not claim that a bounding sphere is a detailed wheel/body footprint.
 
 `tools/clearance_trace_viewer.py` renders the recorded path and observed obstacle
-bounds. It highlights an obstacle only when the evaluator returned BLOCKED and
+bounds in the trace's gravity-aligned display plane. It highlights an obstacle only when the evaluator returned BLOCKED and
 the obstacle identity matches the decision. The viewer performs no collision or
 width calculations. Station-wise left/right margins remain UNKNOWN.
 
