@@ -11,14 +11,24 @@
     <Compile Remove="../../ServerPlugin/PassiveTelemetryCommands.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/DirectManeuver.cs" Link="Core/DirectManeuver.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/LocalVehicleTestControl.cs" Link="Core/LocalVehicleTestControl.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/LocalVehicleTestBrakePreparationPolicy.cs" Link="Core/LocalVehicleTestBrakePreparationPolicy.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/ModOwnedBrakePreparationPolicy.cs" Link="Core/ModOwnedBrakePreparationPolicy.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/SuspensionCalibrationPolicy.cs" Link="Core/SuspensionCalibrationPolicy.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/LocalVehicleTestObstacleStopPolicy.cs" Link="Core/LocalVehicleTestObstacleStopPolicy.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/DirectManeuverCommandAcceptancePolicy.cs" Link="Core/DirectManeuverCommandAcceptancePolicy.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/DirectManeuverExecutor.cs" Link="Core/DirectManeuverExecutor.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/WheelPropulsionMapping.cs" Link="Core/WheelPropulsionMapping.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/DirectManeuverOperationLease.cs" Link="Core/DirectManeuverOperationLease.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/MovementPreflight.cs" Link="Core/MovementPreflight.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/HostApprovalWritePolicy.cs" Link="Core/HostApprovalWritePolicy.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/HostApprovalWaitPolicy.cs" Link="Core/HostApprovalWaitPolicy.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/PreflightRuntimeEvidence.cs" Link="Core/PreflightRuntimeEvidence.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/DepthAvoidancePolicy.cs" Link="Core/DepthAvoidancePolicy.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/NavigationPathBudgetPolicy.cs" Link="Core/NavigationPathBudgetPolicy.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/LandArrivalSettlePolicy.cs" Link="Core/LandArrivalSettlePolicy.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/VehicleAwareClearancePolicy.cs" Link="Core/VehicleAwareClearancePolicy.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/VehicleGeometryEvidencePolicy.cs" Link="Core/VehicleGeometryEvidencePolicy.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/AgentWireframeRenderer.cs" Link="Core/AgentWireframeRenderer.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/DepthGridBindingPolicy.cs" Link="Core/DepthGridBindingPolicy.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/VehicleControllerBindingPolicy.cs" Link="Core/VehicleControllerBindingPolicy.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/ModOwnedCommandRoutingPolicy.cs" Link="Core/ModOwnedCommandRoutingPolicy.cs" />

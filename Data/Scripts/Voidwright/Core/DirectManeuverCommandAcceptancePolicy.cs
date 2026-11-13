@@ -48,13 +48,29 @@ namespace Voidwright.Core
             string expectedFingerprint, long expectedGridId, long expectedControllerId,
             long expectedAgentCoreId)
         {
-            return !string.IsNullOrWhiteSpace(observedRunId) &&
-                string.Equals(observedRunId, expectedRunId, StringComparison.Ordinal) &&
-                observedTick >= expectedTick &&
-                (observedTick != expectedTick || string.Equals(observedFingerprint,
-                    expectedFingerprint, StringComparison.Ordinal)) &&
-                observedGridId == expectedGridId && observedControllerId == expectedControllerId &&
-                observedAgentCoreId == expectedAgentCoreId;
+            return string.IsNullOrEmpty(FreshDiscoveryAdvanceFailure(observedRunId, observedTick,
+                observedFingerprint, observedGridId, observedControllerId, observedAgentCoreId,
+                expectedRunId, expectedTick, expectedFingerprint, expectedGridId, expectedControllerId,
+                expectedAgentCoreId));
+        }
+
+        public static string FreshDiscoveryAdvanceFailure(string observedRunId, long observedTick,
+            string observedFingerprint, long observedGridId, long observedControllerId,
+            long observedAgentCoreId, string expectedRunId, long expectedTick,
+            string expectedFingerprint, long expectedGridId, long expectedControllerId,
+            long expectedAgentCoreId)
+        {
+            if (string.IsNullOrWhiteSpace(observedRunId)) return "discovery.exporterRunId_missing";
+            if (!string.Equals(observedRunId, expectedRunId, StringComparison.Ordinal))
+                return "discovery.exporterRunId_mismatch";
+            if (observedTick < expectedTick) return "discovery.simulationTick_regressed";
+            if (observedTick == expectedTick && !string.Equals(observedFingerprint,
+                    expectedFingerprint, StringComparison.Ordinal))
+                return "discovery.fingerprint_changed_without_tick_advance";
+            if (observedGridId != expectedGridId) return "discovery.gridId_mismatch";
+            if (observedControllerId != expectedControllerId) return "discovery.controllerId_mismatch";
+            if (observedAgentCoreId != expectedAgentCoreId) return "discovery.agentCoreId_mismatch";
+            return string.Empty;
         }
     }
 }

@@ -9,9 +9,6 @@ namespace Voidwright.ServerPlugin
     /// </summary>
     internal static class DepthStartupSettlePolicy
     {
-        private const double MaximumReportedSpeedWithFreshPositionSample = 0.08;
-        private const double MaximumStableSpeed = 0.05;
-
         public static bool IsStable(
             double reportedSpeed,
             bool positionVelocityFresh,
@@ -24,6 +21,9 @@ namespace Voidwright.ServerPlugin
                    positionDerivedSpeed <= MaximumStableSpeed &&
                    reportedSpeed <= MaximumReportedSpeedWithFreshPositionSample;
         }
+
+        private const double MaximumReportedSpeedWithFreshPositionSample = 0.08;
+        private const double MaximumStableSpeed = 0.05;
 
         private static bool Finite(double value)
         {

@@ -100,29 +100,90 @@ namespace Voidwright.ServerPlugin
         private string modSessionId;
         private VoidwrightPreflightHeartbeat modHeartbeat;
         private bool modHeartbeatFresh;
+        private long latestBoundModHeartbeatTick = -1;
         private VoidwrightSessionLiveness modSessionLiveness;
         private bool modSessionLivenessFresh;
         private string modSessionLivenessFailure = "not-read";
         private long directManeuverHostSampleSequence;
         private string modHandshakeReason = "waiting for Voidwright mod heartbeat";
+        private string lastModOwnedDepthDiagnostic = string.Empty;
+        private string lastArrivalSettleHandoffDiagnostic = string.Empty;
+        private string lastTerrainHoldHandoffDiagnostic = string.Empty;
+        private long reverseBrakeTransitionFirstTick = -1;
         private bool discoveryBootstrapReady;
         private DateTime lastDiscoveryBootstrapRefreshUtc = DateTime.MinValue;
         private bool modActivationFailureLogged;
         private DateTime lastStageTwoActivationAttemptUtc = DateTime.MinValue;
+        private string lastStageTwoActivationDiagnostic = string.Empty;
         private DateTime lastModActivationAttemptUtc = DateTime.MinValue;
         private DateTime lastModApprovalWriteAttemptUtc = DateTime.MinValue;
         private DateTime lastModApprovalRevokeAttemptUtc = DateTime.MinValue;
         private string lastModApprovalHeartbeatKey;
         private bool modApprovalStateKnown;
+        private string lastCalibrationHostGateBlockReason;
+        private bool calibrationBrakeStabilizationLogged;
+        private Vector3D calibrationHostPreviousPosition, calibrationHostPreviousForward, calibrationHostPreviousUp;
+        private DateTime calibrationHostPreviousUtc = DateTime.MinValue;
+        private int calibrationHostStationarySamples;
+        private double calibrationHostPoseSpeed, calibrationHostPoseAngularSpeed;
         private bool modApprovalFilePresent;
         private long modPreflightUpdateTicks;
         private int modPreflightElapsedTicks;
+        private int modMovementStartElapsedTicks = -1;
+        private int modArrivalVerificationStartElapsedTicks = -1;
+        private int modArrivalSettleStartElapsedTicks = -1;
+        private int modOwnedBrakePreparationStableSamples;
+        private int modOwnedBrakePreparationPendingTicks;
+        private long modOwnedBrakePreparationLastSampleTick = -1;
+        private long modOwnedBrakePreparationLastCountedTick = -1;
+        private bool modOwnedBrakePreparationHasPose;
+        private bool modOwnedBrakePreparationPoseSampleStable;
+        private Vector3D modOwnedBrakePreparationLastPose;
+        private Vector3D modOwnedBrakePreparationBaselinePose;
+        private double modOwnedBrakePreparationPositionSpeed = double.NaN;
+        private double modOwnedBrakePreparationPositionDrift = double.NaN;
+        private double modOwnedBrakePreparationPoseAngularSpeed = double.NaN;
+        private double modOwnedBrakePreparationOrientationDrift = double.NaN;
+        private sealed class WBrakePreparationGridPose
+        {
+            public double[] Position, Right, Up, Forward;
+            public double[] BaselinePosition, BaselineRight, BaselineUp, BaselineForward;
+            public long Tick = -1;
+            public int StableSamples;
+            public bool Stable;
+            public double PositionSpeed = double.NaN, PositionDrift = double.NaN;
+            public double AngularSpeed = double.NaN, OrientationDrift = double.NaN;
+        }
+        private readonly Dictionary<long, WBrakePreparationGridPose> modOwnedBrakePreparationWheelGridPoses =
+            new Dictionary<long, WBrakePreparationGridPose>();
+        private WBrakePreparationGridPose modOwnedBrakePreparationControllerPose = new WBrakePreparationGridPose();
+        private string modOwnedBrakePreparationIdentity = string.Empty;
+        private bool modOwnedBrakeReleasePending;
+        private bool modOwnedNavigationBrakeReleased;
+        private bool modOwnedArrivalSettleBrakeLatched;
         private long lastPersistedModHeartbeatTick = long.MinValue;
         private bool lastPersistedModPreflightPass;
         private bool modPreflightPersisted;
         private bool preflightWheelPowerLogged;
         private long lastModArrivalHostSampleTick = long.MinValue;
         private int modArrivalStableHeartbeatCount;
+        private bool modArrivalPoseWindowReady;
+        private long modArrivalPoseWindowStartTick = long.MinValue;
+        private Vector3D modArrivalPosePreviousPosition;
+        private Vector3D modArrivalPosePreviousForward;
+        private double modArrivalPosePositionPathMeters;
+        private double modArrivalPoseRotationPathRadians;
+        private bool modArrivalVelocityAnchorReady;
+        private long modArrivalVelocityAnchorTick = long.MinValue;
+        private Vector3D modArrivalVelocityAnchorPosition;
+        private bool modArrivalPositionVelocityReady;
+        private long modArrivalPositionVelocityTick = long.MinValue;
+        private double modArrivalPositionVelocityMetersPerSecond = double.NaN;
+        private bool modArrivalDiagnosticLogged;
+        private bool modArrivalHostBrakeReadbackVerified;
+        private bool modArrivalCriteriaLogged;
+        private bool modArrivalGuardLogged;
+        private int modArrivalSamplesLogged;
         private Vector3D startForward;
         private string commandKind;
         private long recorderId;
@@ -246,6 +307,8 @@ namespace Voidwright.ServerPlugin
         private bool localVehicleTestMode;
         private bool localVehicleTestReadOnlyBaselineMode;
         private bool localVehicleTestBrakeOnly;
+        private bool localVehicleTestBrakePreparationLogged;
+        private bool localVehicleTestBrakePreparationBlockLogged;
         private int localVehicleTestReadOnlyBaselineSamples;
         private long localVehicleTestReadOnlySampleSequence;
         private long localVehicleTestReadOnlyBaselineStartTimestamp;
@@ -262,7 +325,10 @@ namespace Voidwright.ServerPlugin
         private DateTime localVehicleTestLastStopSampleUtc = DateTime.MinValue;
         private string localVehicleTestLastCommandId = string.Empty;
         private string localVehicleTestLastCommandWire = string.Empty;
-        private const string LocalVehicleTestInstance = "land-local-test-v4r1-blue-20261022-a";
+        private string LocalVehicleTestInstance
+        {
+            get { return Environment.GetEnvironmentVariable("VRAGECAGE_LOCAL_VEHICLE_TEST_INSTANCE") ?? string.Empty; }
+        }
         private bool localVehicleTestStationarySteeringOnly;
         private bool localVehicleTestDirectionProofEnabled;
         private const double LocalVehicleTestMaximumRunDisplacementMeters = 25.0;
@@ -326,12 +392,14 @@ namespace Voidwright.ServerPlugin
                 "Voidwright direct capability transport: run-bound WorldStorage; ready=" + directCapabilityStorageReady);
             localVehicleTestMode = string.Equals(
                 Environment.GetEnvironmentVariable("VRAGECAGE_LOCAL_VEHICLE_TEST"), "1", StringComparison.Ordinal) &&
+                Voidwright.Core.LocalVehicleTestBindingPolicy.IsSupportedInstance(LocalVehicleTestInstance) &&
                 string.Equals(Environment.GetEnvironmentVariable("VRAGECAGE_LOCAL_VEHICLE_TEST_INSTANCE"),
                     LocalVehicleTestInstance, StringComparison.Ordinal);
             localVehicleTestReadOnlyBaselineMode = localVehicleTestMode && string.Equals(
                 Environment.GetEnvironmentVariable("VRAGECAGE_LOCAL_VEHICLE_TEST_READ_ONLY_BASELINE"), "true",
                 StringComparison.OrdinalIgnoreCase);
-            if (!localVehicleTestReadOnlyBaselineMode)
+            var startupCommand = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_COMMAND");
+            if (!localVehicleTestReadOnlyBaselineMode || string.Equals(startupCommand, "discovery-only", StringComparison.Ordinal))
             {
                 ReadCommand();
                 EnsurePassiveTelemetryMessageHandler();
@@ -397,19 +465,30 @@ namespace Voidwright.ServerPlugin
         public void Update()
         {
             if (!enabled) return;
-            if (localVehicleTestReadOnlyBaselineMode)
+            var routeSmoothWNavigationToHostReview = Voidwright.Core.LocalVehicleTestBindingPolicy
+                .ShouldRouteSmoothWNavigationToHostReview(localVehicleTestMode, LocalVehicleTestInstance,
+                    modActivationWritten, commandKind,
+                    Environment.GetEnvironmentVariable("VRAGECAGE_LAB_MOTION_OWNER"));
+            if (localVehicleTestReadOnlyBaselineMode && !routeSmoothWNavigationToHostReview)
             {
                 if (terminal) return;
-                UpdateLocalVehicleTestReadOnlyBaseline();
+                if (Voidwright.Core.LocalVehicleTestBindingPolicy.ShouldUpdateDiscoveryBootstrap(
+                    localVehicleTestReadOnlyBaselineMode, commandKind))
+                    UpdateDiscoveryBootstrap();
+                else if (modActivationWritten)
+                    UpdateLocalVehicleTest(DateTime.UtcNow);
+                else
+                    UpdateLocalVehicleTestReadOnlyBaseline();
                 return;
             }
-            if (localVehicleTestMode && !terminal)
+            if (localVehicleTestMode && !routeSmoothWNavigationToHostReview && !terminal)
             {
                 UpdateLocalVehicleTest(DateTime.UtcNow);
                 return;
             }
             if (terminal)
             {
+                ObserveSmoothWTerminalStop();
                 if (DirectManeuverHostSamplingPolicy.ShouldContinue(true,
                     directManeuverExecutor != null && directManeuverExecutor.Outcome == DirectManeuverOutcome.Running,
                     directManeuverBroker != null && directManeuverBroker.SamplingRequired,
@@ -450,18 +529,193 @@ namespace Voidwright.ServerPlugin
             if (IsModOwnedDepthCommand())
             {
                 modPreflightElapsedTicks++;
-                if (timeoutTicks <= 0 || MovementPreflight.HasOperationTimedOut(
-                        modPreflightElapsedTicks, 0, timeoutTicks))
+                if (!EnsureModActivation())
+                {
+                    if (timeoutTicks <= 0 || HostApprovalWaitPolicy.HasOperationTimedOut(
+                            commandKind, modPreflightElapsedTicks, 0,
+                            commandKind == "drive-to-coordinate-depth" ? modMovementStartElapsedTicks : -1,
+                            timeoutTicks))
+                    {
+                        FinishModOwnedPreflightTimeout();
+                        return;
+                    }
+                    ReapplyWNavigationBrakes("mod activation was lost");
+                    return;
+                }
+                ReadModHeartbeat();
+                ReadModSessionLiveness(DateTime.UtcNow);
+                var expectedRunId = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID") ?? string.Empty;
+                var exactArrivalAlreadyReported = commandKind == "drive-to-coordinate-depth" &&
+                    ModOwnedDepthLivenessPolicy.IsExactOperationCompletion(modSessionLiveness,
+                        modSessionLivenessFresh, modSessionId, expectedRunId, operationId,
+                        latestBoundModHeartbeatTick);
+                var exactArrivalSettling = commandKind == "drive-to-coordinate-depth" &&
+                    ModOwnedDepthLivenessPolicy.IsExactOperationArrivalSettling(modSessionLiveness,
+                        modSessionLivenessFresh, modSessionId, expectedRunId, operationId,
+                        latestBoundModHeartbeatTick);
+                var exactTerrainVerificationHold = commandKind == "drive-to-coordinate-depth" &&
+                    ModOwnedDepthLivenessPolicy.IsExactOperationTerrainVerificationHold(modSessionLiveness,
+                        modSessionLivenessFresh, modSessionId, expectedRunId, operationId,
+                        latestBoundModHeartbeatTick);
+                var arrivalSettleBrakeReassertion = commandKind == "drive-to-coordinate-depth" &&
+                    ModOwnedDepthLivenessPolicy.ShouldReapplyNavigationBrakesForArrivalSettle(
+                        modSessionLiveness, modSessionLivenessFresh, modSessionId, expectedRunId,
+                        operationId, latestBoundModHeartbeatTick, modOwnedNavigationBrakeReleased);
+                if (arrivalSettleBrakeReassertion &&
+                    !ReapplyWNavigationBrakes("exact operation entered arrival settling"))
+                {
+                    RevokeModApproval();
+                    FinishModOwnedDepthTerminal("preflight-blocked",
+                        "exact W arrival-settle brake reassertion failed readback");
+                    return;
+                }
+                if (arrivalSettleBrakeReassertion)
+                    modOwnedArrivalSettleBrakeLatched = true;
+                var arrivalSettlePhysicalReason = string.Empty;
+                var exactPathBudgetSettling = exactArrivalSettling &&
+                    (modSessionLiveness.TerminalReason ?? string.Empty).StartsWith(
+                        "path budget settling;", StringComparison.Ordinal);
+                var safeArrivalSettlePhysicalState = exactArrivalSettling &&
+                    IsExactWArrivalSettlePhysicalStateSafe(out arrivalSettlePhysicalReason,
+                        exactPathBudgetSettling);
+                if (exactArrivalSettling && !safeArrivalSettlePhysicalState)
+                {
+                    var diagnostic = "run=" + expectedRunId + ";operation=" + operationId +
+                        ";heartbeatTick=" + latestBoundModHeartbeatTick + ";reason=" +
+                        arrivalSettlePhysicalReason;
+                    if (!string.Equals(diagnostic, lastArrivalSettleHandoffDiagnostic, StringComparison.Ordinal))
+                    {
+                        MyLog.Default.WriteLineAndConsole("[VRageCage][ARRIVAL] host handoff withheld " + diagnostic);
+                        lastArrivalSettleHandoffDiagnostic = diagnostic;
+                    }
+                }
+                else lastArrivalSettleHandoffDiagnostic = string.Empty;
+                if (safeArrivalSettlePhysicalState && modArrivalSettleStartElapsedTicks < 0)
+                    modArrivalSettleStartElapsedTicks = modPreflightElapsedTicks;
+                if (exactArrivalAlreadyReported && modArrivalVerificationStartElapsedTicks < 0)
+                    modArrivalVerificationStartElapsedTicks = modPreflightElapsedTicks;
+                if (modArrivalVerificationStartElapsedTicks >= 0)
+                {
+                    if (DepthArrivalPolicy.HasArrivalVerificationTimedOut(
+                            modPreflightElapsedTicks - modArrivalVerificationStartElapsedTicks))
+                    {
+                        FinishModOwnedPreflightTimeout();
+                        return;
+                    }
+                }
+                else if (timeoutTicks <= 0 ||
+                         (HostApprovalWaitPolicy.HasOperationTimedOut(commandKind, modPreflightElapsedTicks, 0,
+                             commandKind == "drive-to-coordinate-depth" ? modMovementStartElapsedTicks : -1,
+                             timeoutTicks) &&
+                          (!safeArrivalSettlePhysicalState || modArrivalSettleStartElapsedTicks < 0 ||
+                           modPreflightElapsedTicks - modArrivalSettleStartElapsedTicks >=
+                               LandArrivalSettlePolicy.MaximumSettleWindowTicks)))
                 {
                     FinishModOwnedPreflightTimeout();
                     return;
                 }
-                if (!EnsureModActivation()) return;
-                ReadModHeartbeat();
+                string modTerminalStatus;
+                if (ModOwnedDepthLivenessPolicy.TryGetTerminalFailure(modSessionLiveness,
+                    modSessionLivenessFresh, modSessionId, expectedRunId, operationId,
+                    latestBoundModHeartbeatTick, out modTerminalStatus))
+                {
+                    FinishModOwnedDepthTerminal(modTerminalStatus,
+                        modSessionLiveness.TerminalReason);
+                    return;
+                }
                 var modPreflight = BuildMovementPreflight();
-                var hostPass = modPreflight.IsAuthorizing(DateTime.UtcNow,
-                    Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID"), operationId,
-                    CurrentFixtureFingerprint(), CurrentMovementStateFingerprint(), TimeSpan.FromSeconds(1));
+                LogModOwnedDepthDiagnostic(modPreflight);
+                var arrivalSettleHostHandoff = safeArrivalSettlePhysicalState &&
+                    modPreflight.HasOnlyFailedChecks("controller_readiness");
+                var terrainHoldPhysicalReason = "no fresh exact-operation terrain safe-hold attestation";
+                var safeTerrainHoldPhysicalState = exactTerrainVerificationHold &&
+                    IsExactWNavigationTerrainHoldPhysicalStateSafe(out terrainHoldPhysicalReason);
+                var terrainVerificationHostHandoff = safeTerrainHoldPhysicalState &&
+                    ModOwnedDepthLivenessPolicy.CanUseTerrainVerificationHostHandoff(
+                        modSessionLiveness, modSessionLivenessFresh, modSessionId, expectedRunId,
+                        operationId, latestBoundModHeartbeatTick, modPreflight,
+                        safeTerrainHoldPhysicalState);
+                if (exactTerrainVerificationHold && !safeTerrainHoldPhysicalState)
+                {
+                    var diagnostic = "run=" + expectedRunId + ";operation=" + operationId +
+                        ";heartbeatTick=" + latestBoundModHeartbeatTick + ";reason=" +
+                        (terrainHoldPhysicalReason ?? "unknown").Replace(' ', '_');
+                    if (!string.Equals(diagnostic, lastTerrainHoldHandoffDiagnostic, StringComparison.Ordinal))
+                    {
+                        MyLog.Default.WriteLineAndConsole("[VRAGECAGE][LAND-SAFE-HOLD] host handoff withheld " + diagnostic);
+                        lastTerrainHoldHandoffDiagnostic = diagnostic;
+                    }
+                }
+                else lastTerrainHoldHandoffDiagnostic = string.Empty;
+                string calibrationBlockReason = string.Empty;
+                var hostPass = commandKind == "suspension-calibration"
+                    ? SuspensionCalibrationHostReady(out calibrationBlockReason)
+                    : modPreflight.IsAuthorizing(DateTime.UtcNow,
+                        Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID"), operationId,
+                        CurrentFixtureFingerprint(), CurrentMovementStateFingerprint(), TimeSpan.FromSeconds(1));
+                var modReportedExactArrival = ModOwnedDepthLivenessPolicy.IsExactOperationCompletion(
+                    modSessionLiveness, modSessionLivenessFresh, modSessionId, expectedRunId,
+                    operationId, latestBoundModHeartbeatTick);
+                if (commandKind == "drive-to-coordinate-depth" && !modReportedExactArrival &&
+                    !modOwnedArrivalSettleBrakeLatched && !exactArrivalSettling &&
+                    !arrivalSettleHostHandoff && !hostPass &&
+                    !modOwnedNavigationBrakeReleased && modPreflight.HasOnlyFailedChecks("controller_readiness"))
+                {
+                    string brakePreparationEvidence;
+                    if (CanReleaseWNavigationBrakes(modPreflight, out brakePreparationEvidence))
+                    {
+                        if (!SetWNavigationBrakeState(false, out brakePreparationEvidence))
+                        {
+                            SetWNavigationBrakeState(true, out var brakeRestoreEvidence);
+                            FinishModOwnedDepthTerminal("preflight-blocked",
+                                "exact W brake release failed readback; brake restore=" + brakeRestoreEvidence);
+                            return;
+                        }
+                        modOwnedBrakeReleasePending = true;
+                        modOwnedNavigationBrakeReleased = true;
+                        modOwnedBrakePreparationPendingTicks = 0;
+                        MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=brake-preparation run=" + expectedRunId +
+                            " operation=" + operationId + " scope=exact-W propulsionOutput=neutral status=released " +
+                            brakePreparationEvidence.Replace(' ', '_'));
+                        modPreflight = BuildMovementPreflight();
+                        hostPass = modPreflight.IsAuthorizing(DateTime.UtcNow, expectedRunId, operationId,
+                            CurrentFixtureFingerprint(), CurrentMovementStateFingerprint(), TimeSpan.FromSeconds(1));
+                    }
+                    else if (modPreflightElapsedTicks % 60 == 0 && !string.IsNullOrEmpty(brakePreparationEvidence))
+                        MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=brake-preparation run=" + expectedRunId +
+                            " operation=" + operationId + " status=waiting actuatorDispatch=none reason=" +
+                            brakePreparationEvidence.Replace(' ', '_'));
+                }
+                if (modOwnedBrakeReleasePending)
+                {
+                    modOwnedBrakePreparationPendingTicks++;
+                    var releaseStateEvidence = "host preflight did not authorize";
+                    var pendingStillSafe = modPreflight.IsAuthorizing(DateTime.UtcNow, expectedRunId, operationId,
+                        CurrentFixtureFingerprint(), CurrentMovementStateFingerprint(), TimeSpan.FromSeconds(1)) &&
+                        WNavigationBrakeReleaseStateSafe(out releaseStateEvidence);
+                    if (!pendingStillSafe || modOwnedBrakePreparationPendingTicks > 60)
+                    {
+                        RevokeModApproval();
+                        SetWNavigationBrakeState(true, out var brakeRestoreEvidence);
+                        modOwnedBrakeReleasePending = false;
+                        modOwnedNavigationBrakeReleased = false;
+                        FinishModOwnedDepthTerminal("preflight-blocked", !pendingStillSafe
+                            ? "host preflight or stationary brake-release gate changed; brakes reapplied: " + brakeRestoreEvidence +
+                              ";state=" + releaseStateEvidence
+                            : "fresh host approval did not arrive within 60 ticks after brake release; brakes reapplied: " + brakeRestoreEvidence);
+                        return;
+                    }
+                }
+                if (commandKind == "suspension-calibration" && !hostPass)
+                {
+                    modHandshakeReason = "stationary calibration host gate: " + calibrationBlockReason;
+                    if (!string.Equals(lastCalibrationHostGateBlockReason, calibrationBlockReason, StringComparison.Ordinal))
+                    {
+                        MyLog.Default.WriteLineAndConsole("[VRAGECAGE][CALIBRATION] host gate blocked: " + calibrationBlockReason);
+                        lastCalibrationHostGateBlockReason = calibrationBlockReason;
+                    }
+                }
+                else if (commandKind == "suspension-calibration") lastCalibrationHostGateBlockReason = null;
                 modPreflightUpdateTicks++;
                 var heartbeatTick = modHeartbeat == null ? -1 : modHeartbeat.SimulationTick;
                 var persistNow = !modPreflightPersisted || heartbeatTick != lastPersistedModHeartbeatTick ||
@@ -470,6 +724,7 @@ namespace Voidwright.ServerPlugin
                 {
                     modHandshakeReason = "host preflight evidence could not be persisted";
                     RevokeModApproval();
+                    ReapplyWNavigationBrakes("preflight evidence persistence failed");
                     return;
                 }
                 if (persistNow)
@@ -478,12 +733,86 @@ namespace Voidwright.ServerPlugin
                     lastPersistedModHeartbeatTick = heartbeatTick;
                     lastPersistedModPreflightPass = hostPass;
                 }
-                if (hostPass && modHeartbeatFresh)
+                if ((hostPass || arrivalSettleHostHandoff || terrainVerificationHostHandoff) && modHeartbeatFresh)
                 {
                     hostPass = WriteModApproval();
+                    if (arrivalSettleHostHandoff && !hostPass)
+                        arrivalSettleHostHandoff = false;
+                    if (terrainVerificationHostHandoff && !hostPass)
+                        terrainVerificationHostHandoff = false;
                     if (!hostPass) PersistMovementPreflight(BuildMovementPreflight());
                 }
                 else hostPass = false;
+                if (commandKind == "drive-to-coordinate-depth" && hostPass &&
+                    modMovementStartElapsedTicks < 0)
+                    modMovementStartElapsedTicks = modPreflightElapsedTicks;
+                if (commandKind == "drive-to-coordinate-depth" && modReportedExactArrival &&
+                    modOwnedNavigationBrakeReleased)
+                {
+                    RevokeModApproval();
+                    ReapplyWNavigationBrakes("mod-reported arrival; beginning stationary host verification");
+                }
+                if (!modArrivalDiagnosticLogged && modSessionLiveness != null &&
+                    modSessionLiveness.PreflightState == "complete")
+                {
+                    modArrivalDiagnosticLogged = true;
+                    var arrivalRunId = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID") ?? string.Empty;
+                    var exactCompletion = ModOwnedDepthLivenessPolicy.IsExactOperationCompletion(
+                        modSessionLiveness, modSessionLivenessFresh, modSessionId, arrivalRunId,
+                        operationId, latestBoundModHeartbeatTick);
+                    MyLog.Default.WriteLineAndConsole("[VRageCage][ARRIVAL] mod completion observed " +
+                        "hostApproval=" + hostPass + " heartbeatFresh=" + modHeartbeatFresh +
+                        " livenessFresh=" + modSessionLivenessFresh + " exactCompletion=" + exactCompletion +
+                        " heartbeatTick=" + latestBoundModHeartbeatTick +
+                        " livenessTick=" + modSessionLiveness.SimulationTick +
+                        " elapsedTicks=" + modPreflightElapsedTicks);
+                }
+                if (modOwnedBrakeReleasePending && hostPass)
+                {
+                    modOwnedBrakeReleasePending = false;
+                    MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=brake-preparation run=" + expectedRunId +
+                        " operation=" + operationId + " status=host-approved actuatorDispatch=none; ordinary mod preflight remains required");
+                }
+                if (modOwnedNavigationBrakeReleased && !modOwnedBrakeReleasePending && !hostPass &&
+                    !arrivalSettleHostHandoff && !terrainVerificationHostHandoff)
+                {
+                    var holdDiagnosticReason = string.Empty;
+                    var physicalHoldNow = IsExactWNavigationTerrainHoldPhysicalStateSafe(
+                        out holdDiagnosticReason);
+                    MyLog.Default.WriteLineAndConsole("[VRageCage][LAND-SAFE-HOLD] approval-gap diagnostic" +
+                        " exactReason=" + exactTerrainVerificationHold +
+                        " physicalHold=" + physicalHoldNow +
+                        " livenessFresh=" + modSessionLivenessFresh +
+                        " livenessTick=" + (modSessionLiveness == null ? -1 : modSessionLiveness.SimulationTick) +
+                        " heartbeatTick=" + latestBoundModHeartbeatTick +
+                        " livenessState=" + (modSessionLiveness == null ? "unavailable" : modSessionLiveness.PreflightState) +
+                        " livenessReason=" + (modSessionLiveness == null ? "unavailable" :
+                            (modSessionLiveness.TerminalReason ?? string.Empty).Replace(' ', '_')) +
+                        " physicalReason=" + (holdDiagnosticReason ?? string.Empty).Replace(' ', '_'));
+                    var brakeReadback = new StringBuilder();
+                    if (controller != null && controller.GridWheels != null)
+                    {
+                        brakeReadback.Append("gridBrake=").Append(controller.GridWheels.Brake)
+                            .Append(";gridHandBrake=").Append(controller.GridWheels.HandBrake);
+                        foreach (var wheel in controller.GridWheels.Wheels)
+                            if (wheel != null)
+                                brakeReadback.Append(';').Append(wheel.EntityId)
+                                    .Append(":brake=").Append(wheel.Brake)
+                                    .Append(":handbrake=").Append(wheel.Handbrake)
+                                    .Append(":steer=").Append(F(wheel.SteeringOverride))
+                                    .Append(":propulsion=").Append(F(wheel.PropulsionOverride));
+                    }
+                    MyLog.Default.WriteLineAndConsole(
+                        "[VRageCage][PREFLIGHT] W post-release failure run=" + expectedRunId +
+                        " operation=" + operationId + " brakeReadback=" + brakeReadback +
+                        " decision=" + DescribePreflightDecision(modPreflight));
+                    RevokeModApproval();
+                    ReapplyWNavigationBrakes("host approval became invalid during navigation");
+                    FinishModOwnedDepthTerminal("preflight-blocked",
+                        "host preflight approval became invalid after brake release; latestHostPreflight=" +
+                        DescribePreflightDecision(modPreflight));
+                    return;
+                }
                 if (commandKind == "preflight-only" && !preflightWheelPowerLogged)
                 {
                     LogPreflightWheelPowerSnapshot();
@@ -492,9 +821,14 @@ namespace Voidwright.ServerPlugin
                 if (!hostPass) RevokeModApproval();
                 if (hostPass)
                 {
-                    if (!preflightSuccessLogged)
+                    if (!preflightSuccessLogged && commandKind != "suspension-calibration")
                     {
                         LogMovementPreflight(modPreflight);
+                        preflightSuccessLogged = true;
+                    }
+                    else if (!preflightSuccessLogged && commandKind == "suspension-calibration")
+                    {
+                        MyLog.Default.WriteLineAndConsole("[VRAGECAGE][CALIBRATION] exact W stationary host gate passed; propulsion and isolated-clear remain disabled; movement preflight is not approved.");
                         preflightSuccessLogged = true;
                     }
                     if (commandKind == "preflight-only")
@@ -505,8 +839,11 @@ namespace Voidwright.ServerPlugin
                             " status=complete elapsedTicks=" + modPreflightElapsedTicks +
                             " actuatorDispatch=none reason=host_approved_run_bound_preflight");
                     }
+                    if (commandKind == "suspension-calibration") return;
                     if (commandKind != "preflight-only" && CompleteModOwnedDepthArrivalIfStable()) return;
                 }
+                else if (commandKind == "drive-to-coordinate-depth" && modReportedExactArrival &&
+                    CompleteModOwnedDepthArrivalIfStable()) return;
                 return; // The ordinary mod adapter owns locomotion; this plugin remains a passive reviewer.
             }
 
@@ -1708,10 +2045,9 @@ namespace Voidwright.ServerPlugin
             var gridId = LocalVehicleTestExpectedId("VRAGECAGE_LOCAL_VEHICLE_TEST_GRID_ID");
             var controllerId = LocalVehicleTestExpectedId("VRAGECAGE_LOCAL_VEHICLE_TEST_CONTROLLER_ID");
             var cameraId = LocalVehicleTestExpectedId("VRAGECAGE_LOCAL_VEHICLE_TEST_CAMERA_ID");
-            if (!string.Equals(LocalVehicleTestInstance, Voidwright.Core.LocalVehicleTestBindingPolicy.FreshInstance,
-                    StringComparison.Ordinal) ||
-                gridId != Voidwright.Core.LocalVehicleTestBindingPolicy.GridId ||
-                controllerId != Voidwright.Core.LocalVehicleTestBindingPolicy.ControllerId ||
+            if (!Voidwright.Core.LocalVehicleTestBindingPolicy.IsSupportedInstance(LocalVehicleTestInstance) ||
+                gridId != Voidwright.Core.LocalVehicleTestBindingPolicy.GridIdFor(LocalVehicleTestInstance) ||
+                controllerId != Voidwright.Core.LocalVehicleTestBindingPolicy.ControllerIdFor(LocalVehicleTestInstance) ||
                 cameraId != Voidwright.Core.LocalVehicleTestBindingPolicy.CameraIdFor(LocalVehicleTestInstance) ||
                 !IsHexIdentity(runId) || !IsHexIdentity(fixtureId) ||
                 MySession.Static == null || MyAPIGateway.Physics == null)
@@ -1749,7 +2085,7 @@ namespace Voidwright.ServerPlugin
             var wheels = new List<Sandbox.Game.Entities.Cube.MyMotorSuspension>();
             var wheelIds = new List<long>();
             var wheelGridIds = new List<long>();
-            foreach (var expectedWheelId in Voidwright.Core.LocalVehicleTestBindingPolicy.WheelIds)
+            foreach (var expectedWheelId in Voidwright.Core.LocalVehicleTestBindingPolicy.WheelIdsFor(LocalVehicleTestInstance))
             {
                 MyEntity wheelEntity;
                 if (!MyEntities.TryGetEntityById(expectedWheelId, out wheelEntity) || wheelEntity == null || wheelEntity.Closed)
@@ -1773,7 +2109,7 @@ namespace Voidwright.ServerPlugin
                 wheelGridIds.Add(wheel.RotorGrid.EntityId);
             }
 
-            if (!Voidwright.Core.LocalVehicleTestBindingPolicy.HasExactWheelMap(wheelIds, wheelGridIds) ||
+            if (!Voidwright.Core.LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestInstance, wheelIds, wheelGridIds) ||
                 wheels.Count != controller.GridWheels.Wheels.Count)
             {
                 localVehicleTestReadOnlyBaselineSamples = 0;
@@ -1785,7 +2121,8 @@ namespace Voidwright.ServerPlugin
             localVehicleTestController = controller;
             localVehicleTestWheels = wheels;
             localVehicleTestCameraId = cameraId;
-            var writerAuditPassed = AuditLocalVehicleTestAssemblyWriters(controller, wheels, out var writerEvidence);
+            var writerAuditPassed = AuditLocalVehicleTestAssemblyWriters(controller, wheels,
+                LocalVehicleTestInstance, out var writerEvidence);
             var physics = controller.CubeGrid.Physics;
             if (physics == null)
             {
@@ -1977,6 +2314,8 @@ namespace Voidwright.ServerPlugin
                 localVehicleTestLastTerminalCommandId = string.Empty;
                 localVehicleTestLastStopConfirmationCommandId = string.Empty;
                 localVehicleTestPreflightLogged = false;
+                localVehicleTestBrakePreparationLogged = false;
+                localVehicleTestBrakePreparationBlockLogged = false;
                 MyLog.Default.WriteLineAndConsole("Voidwright local test authorization accepted: run=" + runId +
                     " fixture=" + fixtureId + " grid=" + authorization.GridId +
                     " controller=" + authorization.ControllerId + " camera=" + authorization.CameraId +
@@ -2029,7 +2368,7 @@ namespace Voidwright.ServerPlugin
                 return;
             }
             localVehicleTestWheels = observedWheels;
-            if (!LocalVehicleTestBindingPolicy.HasExactWheelMap(wheelIds, wheelGridIds))
+            if (!LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestInstance, wheelIds, wheelGridIds))
             {
                 LocalVehicleTestStop(nowUtc, "runtime_wheel_or_rotor_grid_pairs_differ_from_pinned_fixture", "blocked");
                 return;
@@ -2048,7 +2387,7 @@ namespace Voidwright.ServerPlugin
                 forward.LengthSquared() > 0.9 && gridForward.LengthSquared() > 0.9 &&
                 Math.Abs(Vector3D.Dot(Vector3D.Normalize(forward), Vector3D.Normalize(gridForward))) >= 0.5;
             var writerAuditPassed = AuditLocalVehicleTestAssemblyWriters(localVehicleTestController,
-                observedWheels, out var writerEvidence);
+                observedWheels, LocalVehicleTestInstance, out var writerEvidence);
 
             var maximumRunDisplacement = LocalVehicleTestMaximumRunDisplacement();
             if (!Finite(maximumRunDisplacement) || maximumRunDisplacement <= 0 ||
@@ -2079,6 +2418,12 @@ namespace Voidwright.ServerPlugin
             var gravityVerified = Finite(totalGravity.Length()) && totalGravity.Length() >= 0.1;
             var groundContactVerified = LocalVehicleTestGroundSupport(observedWheels, totalGravity,
                 out var groundEvidence);
+            var exactRunIdentity = LocalVehicleTestBindingPolicy.IsExactRun(LocalVehicleTestInstance,
+                runId, authorization.RunId, authorization.GridId, authorization.ControllerId,
+                authorization.CameraId);
+            var brakePathAvailable = localVehicleTestController.GridWheels != null;
+            foreach (var wheel in observedWheels)
+                brakePathAvailable &= wheel != null && wheel.BrakingEnabled;
             // This game build exposes the parking-brake state while reporting
             // the service-brake state as false. Accept a consistent engaged
             // brake/handbrake readback across the controller and all wheels.
@@ -2091,6 +2436,64 @@ namespace Voidwright.ServerPlugin
                 ? brakesFullyApplied
                 : brakesFullyApplied || brakesFullyReleased;
             var controlsSafe = LocalVehicleTestActuatorsNeutral(observedWheels) && controllerBrakeStateSafe;
+            var brakePreparationRequired = LocalVehicleTestBrakePreparationPolicy.RequiresBrakeReapplication(
+                localVehicleTestBrakeOnly, brakesFullyApplied, linearSpeed, angularSpeed);
+            var brakePreparationAdmitted = LocalVehicleTestBrakePreparationPolicy.CanApply(
+                    localVehicleTestBrakeOnly, exactRunIdentity,
+                    localVehicleTestController.CubeGrid.EntityId == authorization.GridId &&
+                        localVehicleTestController.EntityId == authorization.ControllerId,
+                    inventoryComplete && LocalVehicleTestBindingPolicy.HasExactWheelMap(
+                        LocalVehicleTestInstance, wheelIds, wheelGridIds),
+                    LocalVehicleTestActuatorsNeutral(observedWheels), writerAuditPassed,
+                    groundContactVerified, gravityVerified, brakePathAvailable);
+            if (brakePreparationRequired && !brakePreparationAdmitted &&
+                !localVehicleTestBrakePreparationBlockLogged)
+            {
+                MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=brake-preparation run=" + runId +
+                    " fixture=" + fixtureId + " grid=" + authorization.GridId +
+                    " controller=" + authorization.ControllerId + " status=blocked actuatorDispatch=none" +
+                    " exactRunIdentity=" + exactRunIdentity + " exactAssembly=" +
+                    (localVehicleTestController.CubeGrid.EntityId == authorization.GridId &&
+                     localVehicleTestController.EntityId == authorization.ControllerId) +
+                    " inventoryComplete=" + (inventoryComplete && LocalVehicleTestBindingPolicy.HasExactWheelMap(
+                        LocalVehicleTestInstance, wheelIds, wheelGridIds)) +
+                    " actuatorChannelsNeutral=" + LocalVehicleTestActuatorsNeutral(observedWheels) +
+                    " writerAuditPassed=" + writerAuditPassed + " writerAudit=" +
+                    writerEvidence.Replace(' ', '_') + " groundSupport=" + groundContactVerified +
+                    " gravityVerified=" + gravityVerified + " brakePathAvailable=" + brakePathAvailable +
+                    " linearSpeed=" + linearSpeed.ToString("R", CultureInfo.InvariantCulture) +
+                    " angularSpeed=" + angularSpeed.ToString("R", CultureInfo.InvariantCulture));
+                localVehicleTestBrakePreparationBlockLogged = true;
+            }
+            if (brakePreparationRequired && brakePreparationAdmitted)
+            {
+                if (!LocalVehicleTestApplyStopAndVerify())
+                {
+                    MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=brake-preparation run=" + runId +
+                        " fixture=" + fixtureId + " grid=" + authorization.GridId +
+                        " controller=" + authorization.ControllerId +
+                        " status=blocked actuatorDispatch=brake-only reason=brake_write_or_readback_failed");
+                    LocalVehicleTestStop(nowUtc, "brake_preparation_write_or_readback_failed", "blocked",
+                        linearSpeed: linearSpeed, angularSpeed: angularSpeed);
+                    return;
+                }
+                brakesFullyApplied = (localVehicleTestController.GridWheels.Brake ||
+                    localVehicleTestController.GridWheels.HandBrake) &&
+                    LocalVehicleTestWheelBrakesActive(observedWheels);
+                controllerBrakeStateSafe = brakesFullyApplied;
+                controlsSafe = LocalVehicleTestActuatorsNeutral(observedWheels) && controllerBrakeStateSafe;
+                if (!localVehicleTestBrakePreparationLogged)
+                {
+                    MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=brake-preparation run=" + runId +
+                        " fixture=" + fixtureId + " grid=" + authorization.GridId +
+                        " controller=" + authorization.ControllerId +
+                        " status=engaged actuatorDispatch=brake-only propulsionEnabled=false isolatedClear=false " +
+                        "groundSupport=" + groundContactVerified + " gravityVerified=" + gravityVerified +
+                        " writerAuditPassed=" + writerAuditPassed + " wheelOverridesNeutral=" +
+                        LocalVehicleTestActuatorsNeutral(observedWheels));
+                    localVehicleTestBrakePreparationLogged = true;
+                }
+            }
             if (!localVehicleTestBaselinePassed &&
                 LocalVehicleTestBindingPolicy.ShouldSample(localVehicleTestUpdateTicks))
             {
@@ -2100,9 +2503,7 @@ namespace Voidwright.ServerPlugin
                     allWheelPhysics &= wheel.RotorGrid != null && wheel.RotorGrid.Physics != null;
                 var subgridsStationary = LocalVehicleTestSubgridsStationary(observedWheels,
                     localVehicleTestBaselineRotorPositions, true, true, out var subgridMotionEvidence);
-                var exactIdentity = LocalVehicleTestBindingPolicy.IsExactRun(LocalVehicleTestInstance,
-                    runId, authorization.RunId, authorization.GridId, authorization.ControllerId,
-                    authorization.CameraId);
+                var exactIdentity = exactRunIdentity;
                 var stationary = controlsSafe && linearSpeed <= 0.02 && angularSpeed <= 0.02 &&
                     subgridsStationary && groundContactVerified && gravityVerified;
                 if (!localVehicleTestBaselinePositionReady)
@@ -2127,7 +2528,7 @@ namespace Voidwright.ServerPlugin
                     (sampleNow - localVehicleTestBaselineStartTimestamp) /
                     (double)System.Diagnostics.Stopwatch.Frequency;
                 localVehicleTestBaselinePassed = LocalVehicleTestBindingPolicy.CanAcceptBaseline(
-                    exactIdentity && LocalVehicleTestBindingPolicy.HasExactWheelMap(wheelIds, wheelGridIds),
+                    exactIdentity && LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestInstance, wheelIds, wheelGridIds),
                     physics != null, allWheelPhysics, localVehicleTestCameraId > 0 && cameraReady,
                     cameraReady, cameraReady, stationary && positionStable,
                     groundContactVerified, gravityVerified,
@@ -2305,8 +2706,8 @@ namespace Voidwright.ServerPlugin
             if (!LocalVehicleTestControlPolicy.CanDispatch(authorization, readiness, command,
                     LocalVehicleTestInstance, runId, fixtureId, authorization.GridId,
                     authorization.ControllerId, authorization.CameraId,
-                    LocalVehicleTestBindingPolicy.WheelIds,
-                    LocalVehicleTestBindingPolicy.WheelGridIds, nowUtc, out var denial))
+                    LocalVehicleTestBindingPolicy.WheelIdsFor(LocalVehicleTestInstance),
+                    LocalVehicleTestBindingPolicy.WheelGridIdsFor(LocalVehicleTestInstance), nowUtc, out var denial))
             {
                 var failedState = command.ExpiresUtc <= nowUtc ? "expired" : "blocked";
                 LocalVehicleTestStop(nowUtc, denial, failedState, command.CommandId, linearSpeed, angularSpeed);
@@ -2909,7 +3310,7 @@ namespace Voidwright.ServerPlugin
             return string.Join(";", values.ToArray());
         }
 
-        private static bool LocalVehicleTestDirectionProofMatchesWheels(
+        private bool LocalVehicleTestDirectionProofMatchesWheels(
             IList<Sandbox.Game.Entities.Cube.MyMotorSuspension> wheels)
         {
             if (wheels == null || wheels.Count != 4) return false;
@@ -2921,7 +3322,7 @@ namespace Voidwright.ServerPlugin
                 wheelIds.Add(wheel.EntityId);
                 wheelGridIds.Add(wheel.RotorGrid.EntityId);
             }
-            return LocalVehicleTestBindingPolicy.HasExactWheelMap(wheelIds, wheelGridIds);
+            return LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestInstance, wheelIds, wheelGridIds);
         }
 
         private static bool LocalVehicleTestActuatorsNeutral(
@@ -2983,9 +3384,22 @@ namespace Voidwright.ServerPlugin
         private void FinishModOwnedPreflightTimeout()
         {
             if (terminal) return;
+            ReadModSessionLiveness(DateTime.UtcNow);
+            var expectedRunId = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID") ?? string.Empty;
+            var arrivalUnverified = commandKind != "preflight-only" &&
+                ModOwnedDepthLivenessPolicy.IsExactOperationCompletion(modSessionLiveness,
+                    modSessionLivenessFresh, modSessionId, expectedRunId, operationId,
+                    latestBoundModHeartbeatTick);
             terminal = true;
-            modHandshakeReason = "host and mod preflight did not pass before the configured command deadline";
+            var commandPhaseStarted = commandKind == "drive-to-coordinate-depth" &&
+                modMovementStartElapsedTicks >= 0;
+            modHandshakeReason = arrivalUnverified
+                ? "mod reported arrival but host did not verify three stable exact-bound arrival samples"
+                : commandPhaseStarted
+                    ? "bounded navigation command reached its movement deadline before host-verified arrival"
+                    : "host and mod preflight did not pass before the bounded readiness deadline";
             RevokeModApproval();
+            ReapplyWNavigationBrakes("navigation timeout");
 
             try
             {
@@ -3000,31 +3414,118 @@ namespace Voidwright.ServerPlugin
             }
 
             var eventType = commandKind == "preflight-only" ? "preflight-only" : "depth-controller";
+            var readinessTicks = commandPhaseStarted
+                ? modMovementStartElapsedTicks : modPreflightElapsedTicks;
+            var commandElapsedTicks = commandPhaseStarted
+                ? Math.Max(0, modPreflightElapsedTicks - modMovementStartElapsedTicks) : 0;
             MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=" + eventType + " operation=" + operationId +
                 " controllerId=" + controllerId + " cameraId=" + navigationDepthCameraId +
-                " status=timeout elapsedTicks=" + modPreflightElapsedTicks +
-                " timeoutTicks=" + timeoutTicks + " actuatorDispatch=none reason=preflight_deadline_expired");
+                " status=" + (arrivalUnverified ? "arrival-unverified" : "timeout") +
+                " elapsedTicks=" + modPreflightElapsedTicks +
+                " preflightWaitTicks=" + readinessTicks + " commandElapsedTicks=" + commandElapsedTicks +
+                " timeoutTicks=" + timeoutTicks +
+                " actuatorDispatch=" + (commandKind == "preflight-only" ? "none" : "stopped-by-mod") +
+                (arrivalUnverified ? " modTerminalState=complete stableHostSamples=" + modArrivalStableHeartbeatCount :
+                    commandPhaseStarted ? " reason=command_deadline_expired" : " reason=preflight_deadline_expired"));
+        }
+
+        private void FinishModOwnedDepthTerminal(string status, string reason)
+        {
+            if (terminal) return;
+            terminal = true;
+            modHandshakeReason = "mod-owned depth command terminated: " + status;
+            RevokeModApproval();
+            ReapplyWNavigationBrakes("navigation terminal: " + status);
+            var safeReason = (reason ?? "unknown").Replace('\r', ' ').Replace('\n', ' ').Replace('|', '_');
+            MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=depth-controller operation=" + operationId +
+                " controllerId=" + controllerId + " cameraId=" + navigationDepthCameraId +
+                " status=" + status + " elapsedTicks=" + modPreflightElapsedTicks +
+                " actuatorDispatch=stopped-by-mod terminalSource=exact-session-liveness reason=" + safeReason);
         }
 
         private bool CompleteModOwnedDepthArrivalIfStable()
         {
+            var expectedRunId = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID") ?? string.Empty;
+            var exactOperationCompletion = ModOwnedDepthLivenessPolicy.IsExactOperationCompletion(
+                modSessionLiveness, modSessionLivenessFresh, modSessionId, expectedRunId,
+                operationId, latestBoundModHeartbeatTick);
+            // A fresh ordinary navigation heartbeat is not an arrival signal.
+            // The host brake lane must not engage while the mod is still
+            // driving toward a distant destination.
+            if (!exactOperationCompletion) return false;
+            var freshBoundArrivalHeartbeat = modHeartbeatFresh && modHeartbeat != null &&
+                modHeartbeat.SensorValid && modHeartbeat.ActuatorReady;
+            var arrivalEvidenceCurrent = DepthArrivalPolicy.HasCurrentArrivalEvidence(
+                freshBoundArrivalHeartbeat, exactOperationCompletion);
+            MyEntity exactControllerEntity = null;
+            var exactControllerFound = controllerId > 0 && expectedGridId > 0 &&
+                MyEntities.TryGetEntityById(controllerId, out exactControllerEntity);
+            controller = exactControllerFound ? exactControllerEntity as MyShipController : null;
+            if (controller != null && (controller.MarkedForClose || controller.EntityId != controllerId ||
+                controller.CubeGrid == null || controller.CubeGrid.EntityId != expectedGridId))
+                controller = null;
             var physics = controller == null || controller.CubeGrid == null
                 ? null : controller.CubeGrid.Physics;
-            if (!modActivationWritten || !modHeartbeatFresh || modHeartbeat == null ||
-                controller == null || controller.GridWheels == null || physics == null)
+            var controlApi = controller as Sandbox.ModAPI.Ingame.IMyShipController;
+            if (!modActivationWritten || !arrivalEvidenceCurrent ||
+                controller == null || controller.GridWheels == null || physics == null ||
+                controlApi == null || controlApi.IsUnderControl)
             {
+                if (!modArrivalGuardLogged && modSessionLiveness != null &&
+                    modSessionLiveness.PreflightState == "complete")
+                {
+                    modArrivalGuardLogged = true;
+                    MyLog.Default.WriteLineAndConsole("[VRageCage][ARRIVAL] host sample unavailable " +
+                        "activationWritten=" + modActivationWritten +
+                        " heartbeatFresh=" + modHeartbeatFresh +
+                        " heartbeatPresent=" + (modHeartbeat != null) +
+                        " controllerPresent=" + (controller != null) +
+                        " wheelInterfacePresent=" + (controller != null && controller.GridWheels != null) +
+                        " physicsPresent=" + (physics != null));
+                }
                 modArrivalStableHeartbeatCount = 0;
                 lastModArrivalHostSampleTick = long.MinValue;
+                modArrivalPoseWindowReady = false;
+                modArrivalPoseWindowStartTick = long.MinValue;
+                modArrivalPosePositionPathMeters = 0;
+                modArrivalPoseRotationPathRadians = 0;
+                modArrivalVelocityAnchorReady = false;
+                modArrivalPositionVelocityReady = false;
+                modArrivalVelocityAnchorTick = long.MinValue;
+                modArrivalPositionVelocityTick = long.MinValue;
                 return false;
+            }
+
+            if (!modArrivalHostBrakeReadbackVerified)
+            {
+                string brakeEvidence;
+                modArrivalHostBrakeReadbackVerified = SetWNavigationBrakeState(true, out brakeEvidence);
+                MyLog.Default.WriteLineAndConsole("[VRageCage][ARRIVAL] exact W brake-only host verification " +
+                    "run=" + expectedRunId + " operation=" + operationId +
+                    " verified=" + modArrivalHostBrakeReadbackVerified +
+                    " evidence=" + (brakeEvidence ?? "unavailable").Replace(' ', '_'));
+                if (!modArrivalHostBrakeReadbackVerified) return false;
             }
 
             var position = controller.PositionComp.GetPosition();
             var distance = Vector3D.Distance(position, navigationTarget);
             var speed = new Vector3D(physics.LinearVelocity).Length();
             var wheelsNeutral = true;
+            var brakesActive = controller.GridWheels.Brake && controller.GridWheels.HandBrake;
+            var wheelIds = new List<long>();
+            var wheelGridIds = new List<long>();
             foreach (var wheel in controller.GridWheels.Wheels)
             {
-                if (wheel == null || wheel.Closed ||
+                if (wheel == null || wheel.Closed || wheel.CubeGrid == null || wheel.RotorGrid == null)
+                {
+                    wheelsNeutral = false;
+                    brakesActive = false;
+                    continue;
+                }
+                wheelIds.Add(wheel.EntityId);
+                wheelGridIds.Add(wheel.RotorGrid.EntityId);
+                brakesActive &= wheel.Brake && wheel.Handbrake;
+                if (
                     !Finite(wheel.SteeringOverride) || !Finite(wheel.PropulsionOverride) ||
                     Math.Abs(wheel.SteeringOverride) > 0.001 ||
                     Math.Abs(wheel.PropulsionOverride) > 0.001)
@@ -3033,10 +3534,96 @@ namespace Voidwright.ServerPlugin
                     break;
                 }
             }
-            var stable = DepthArrivalPolicy.IsStableArrival(distance, speed, arrivalRadius,
-                maxSpeed, wheelsNeutral, modHeartbeat.SensorValid && modHeartbeat.ActuatorReady);
+            brakesActive &= LocalVehicleTestBindingPolicy.HasExactWheelMap(
+                LocalVehicleTestInstance, wheelIds, wheelGridIds);
+            wheelsNeutral &= brakesActive;
+            var hostTick = modPreflightElapsedTicks;
+            var positionVelocityFresh = TryGetArrivalPositionVelocity(hostTick,
+                physics.CenterOfMassWorld, out var positionDerivedSpeed);
+            var stable = DepthArrivalPolicy.IsStableArrival(distance, speed,
+                positionVelocityFresh, positionDerivedSpeed, arrivalRadius,
+                maxSpeed, wheelsNeutral, arrivalEvidenceCurrent);
+            var controllerForward = controller.WorldMatrix.Forward;
+            if (controllerForward.LengthSquared() > 0.0001) controllerForward.Normalize();
+            if (controllerForward.LengthSquared() < 0.0001) stable = false;
             if (!stable)
             {
+                modArrivalPoseWindowReady = false;
+                modArrivalPoseWindowStartTick = long.MinValue;
+                modArrivalPosePositionPathMeters = 0;
+                modArrivalPoseRotationPathRadians = 0;
+            }
+            else if (!modArrivalPoseWindowReady)
+            {
+                ResetModArrivalPoseWindow(position, controllerForward, hostTick);
+            }
+            else
+            {
+                modArrivalPosePositionPathMeters += Vector3D.Distance(
+                    modArrivalPosePreviousPosition, position);
+                var forwardDot = Math.Max(-1.0, Math.Min(1.0,
+                    Vector3D.Dot(modArrivalPosePreviousForward, controllerForward)));
+                modArrivalPoseRotationPathRadians += Math.Acos(forwardDot);
+                modArrivalPosePreviousPosition = position;
+                modArrivalPosePreviousForward = controllerForward;
+                if (!DepthArrivalPolicy.IsStationaryPosePathWithinBounds(
+                        hostTick - modArrivalPoseWindowStartTick,
+                        modArrivalPosePositionPathMeters, modArrivalPoseRotationPathRadians))
+                {
+                    ResetModArrivalPoseWindow(position, controllerForward, hostTick);
+                    return false;
+                }
+            }
+            var stationaryWindowTicks = modArrivalPoseWindowReady && modArrivalPoseWindowStartTick >= 0
+                ? hostTick - modArrivalPoseWindowStartTick : 0;
+            var stationaryPose = modArrivalPoseWindowReady && DepthArrivalPolicy.HasStationaryPoseWindow(
+                stationaryWindowTicks, modArrivalPosePositionPathMeters,
+                modArrivalPoseRotationPathRadians);
+            if (modArrivalSamplesLogged < 5 && ModOwnedDepthLivenessPolicy.IsExactOperationCompletion(
+                    modSessionLiveness, modSessionLivenessFresh, modSessionId,
+                    Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID") ?? string.Empty,
+                    operationId, latestBoundModHeartbeatTick))
+            {
+                modArrivalSamplesLogged++;
+                MyLog.Default.WriteLineAndConsole("[VRageCage][ARRIVAL] stable sample " +
+                    "sample=" + modArrivalStableHeartbeatCount +
+                    " hostTick=" + modPreflightElapsedTicks +
+                    " stable=" + stable +
+                    " distanceMeters=" + distance.ToString("R", CultureInfo.InvariantCulture) +
+                    " speedMps=" + speed.ToString("R", CultureInfo.InvariantCulture) +
+                    " positionDerivedSpeedMps=" + (positionVelocityFresh
+                        ? positionDerivedSpeed.ToString("R", CultureInfo.InvariantCulture) : "unavailable") +
+                    " positionVelocityFresh=" + positionVelocityFresh +
+                    " stationaryWindowTicks=" + stationaryWindowTicks +
+                    " stationaryPathMeters=" + modArrivalPosePositionPathMeters.ToString("R", CultureInfo.InvariantCulture) +
+                    " stationaryRotationRadians=" + modArrivalPoseRotationPathRadians.ToString("R", CultureInfo.InvariantCulture) +
+                    " wheelsNeutral=" + wheelsNeutral +
+                    " sensorValid=" + modHeartbeat.SensorValid +
+                    " sensorRays=" + modHeartbeat.ValidRayCount + "/" + VoidwrightPreflightHeartbeat.RayCount +
+                    " actuatorReady=" + modHeartbeat.ActuatorReady);
+            }
+            if (!stable)
+            {
+                if (!modArrivalCriteriaLogged && ModOwnedDepthLivenessPolicy.IsExactOperationCompletion(
+                        modSessionLiveness, modSessionLivenessFresh, modSessionId,
+                        Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID") ?? string.Empty,
+                        operationId, latestBoundModHeartbeatTick))
+                {
+                    modArrivalCriteriaLogged = true;
+                    MyLog.Default.WriteLineAndConsole("[VRageCage][ARRIVAL] host verification pending " +
+                        "distanceMeters=" + distance.ToString("R", CultureInfo.InvariantCulture) +
+                        " radiusMeters=" + arrivalRadius.ToString("R", CultureInfo.InvariantCulture) +
+                        " speedMps=" + speed.ToString("R", CultureInfo.InvariantCulture) +
+                        " positionDerivedSpeedMps=" + (positionVelocityFresh
+                            ? positionDerivedSpeed.ToString("R", CultureInfo.InvariantCulture) : "unavailable") +
+                        " positionVelocityFresh=" + positionVelocityFresh +
+                        " speedLimitMps=" + Math.Min(DepthArrivalPolicy.StationarySpeedLimitMetersPerSecond,
+                            maxSpeed).ToString("R", CultureInfo.InvariantCulture) +
+                        " wheelsNeutral=" + wheelsNeutral +
+                        " sensorValid=" + modHeartbeat.SensorValid +
+                        " sensorRays=" + modHeartbeat.ValidRayCount + "/" + VoidwrightPreflightHeartbeat.RayCount +
+                        " actuatorReady=" + modHeartbeat.ActuatorReady);
+                }
                 modArrivalStableHeartbeatCount = 0;
                 lastModArrivalHostSampleTick = long.MinValue;
                 return false;
@@ -3050,25 +3637,89 @@ namespace Voidwright.ServerPlugin
                 return false;
             lastModArrivalHostSampleTick = modPreflightElapsedTicks;
             modArrivalStableHeartbeatCount++;
-            if (modArrivalStableHeartbeatCount < 3) return false;
+            if (!stationaryPose || modArrivalStableHeartbeatCount < 3) return false;
 
             terminal = true;
-            modHandshakeReason = "host confirmed three fresh bound arrival samples with neutral wheel overrides";
+            modHandshakeReason = "host confirmed a fresh stationary pose window and three bound arrival samples";
             RevokeModApproval();
+            ReapplyWNavigationBrakes("verified navigation arrival");
             MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=depth-controller operation=" + operationId +
                 " controllerId=" + controllerId + " cameraId=" + navigationDepthCameraId +
                 " status=complete elapsedTicks=" + modPreflightElapsedTicks +
                 " position=" + V(position) + " distanceToTargetMeters=" + F(distance) +
-                " speedMps=" + F(speed) + " stableHostSamples=" + modArrivalStableHeartbeatCount +
+                " speedMps=" + F(speed) + " positionDerivedSpeedMps=" + F(positionDerivedSpeed) +
+                " stableHostSamples=" + modArrivalStableHeartbeatCount +
+                " stationaryWindowTicks=" + stationaryWindowTicks +
+                " stationaryPathMeters=" + F(modArrivalPosePositionPathMeters) +
+                " stationaryRotationRadians=" + F(modArrivalPoseRotationPathRadians) +
                 " actuatorDispatch=none wheelsNeutral=true" +
                 " sensorValidRays=" + modHeartbeat.ValidRayCount + "/" + VoidwrightPreflightHeartbeat.RayCount +
-                " reason=stable_arrival_confirmed_by_host");
+                " reason=stationary_pose_and_arrival_confirmed_by_host");
             return true;
+        }
+
+        private bool TryGetArrivalPositionVelocity(long hostTick, Vector3D position,
+            out double speedMetersPerSecond)
+        {
+            speedMetersPerSecond = double.NaN;
+            if (!Finite(position.X) || !Finite(position.Y) || !Finite(position.Z) || hostTick < 0)
+                return false;
+
+            if (!modArrivalVelocityAnchorReady || hostTick <= modArrivalVelocityAnchorTick)
+            {
+                modArrivalVelocityAnchorReady = true;
+                modArrivalVelocityAnchorTick = hostTick;
+                modArrivalVelocityAnchorPosition = position;
+            }
+            else
+            {
+                var elapsedTicks = hostTick - modArrivalVelocityAnchorTick;
+                if (elapsedTicks >= 20)
+                {
+                    if (elapsedTicks <= 40)
+                    {
+                        var measured = Vector3D.Distance(modArrivalVelocityAnchorPosition, position) /
+                            (elapsedTicks / 60.0);
+                        if (Finite(measured) && measured >= 0)
+                        {
+                            modArrivalPositionVelocityMetersPerSecond = measured;
+                            modArrivalPositionVelocityTick = hostTick;
+                            modArrivalPositionVelocityReady = true;
+                        }
+                    }
+                    else
+                    {
+                        modArrivalPositionVelocityReady = false;
+                        modArrivalPositionVelocityTick = long.MinValue;
+                    }
+                    modArrivalVelocityAnchorTick = hostTick;
+                    modArrivalVelocityAnchorPosition = position;
+                }
+            }
+
+            if (!modArrivalPositionVelocityReady || hostTick < modArrivalPositionVelocityTick ||
+                hostTick - modArrivalPositionVelocityTick > 20)
+                return false;
+            speedMetersPerSecond = modArrivalPositionVelocityMetersPerSecond;
+            return Finite(speedMetersPerSecond);
+        }
+
+        private void ResetModArrivalPoseWindow(Vector3D position, Vector3D forward, long hostTick)
+        {
+            modArrivalPoseWindowReady = true;
+            modArrivalPoseWindowStartTick = hostTick;
+            modArrivalPosePreviousPosition = position;
+            modArrivalPosePreviousForward = forward;
+            modArrivalPosePositionPathMeters = 0;
+            modArrivalPoseRotationPathRadians = 0;
+            modArrivalStableHeartbeatCount = 0;
+            lastModArrivalHostSampleTick = long.MinValue;
         }
 
         private void UpdateDiscoveryBootstrap()
         {
             if (MyAPIGateway.Utilities == null || MyAPIGateway.Entities == null) return;
+            ObserveSmoothWDiscoveryStop();
             var nowUtc = DateTime.UtcNow;
             if (discoveryBootstrapReady)
             {
@@ -3143,6 +3794,104 @@ namespace Voidwright.ServerPlugin
             }
         }
 
+        private long smoothWDiscoveryStopTick;
+        private long smoothWTerminalStopTick;
+
+        // Read-only terminal samples belong to the same run and follow the
+        // host brake readback. They make a later physical-stop audit possible.
+        private void ObserveSmoothWTerminalStop()
+        {
+            if (!localVehicleTestMode || commandKind != "drive-to-coordinate-depth" ||
+                Environment.GetEnvironmentVariable("VRAGECAGE_LOCAL_VEHICLE_TEST_INSTANCE") != LocalVehicleTestInstance)
+                return;
+            smoothWTerminalStopTick++;
+            if (smoothWTerminalStopTick % 10 != 0) return;
+            MyEntity entity;
+            if (!MyEntities.TryGetEntityById(LocalVehicleTestBindingPolicy.SmoothWControllerId, out entity)) return;
+            var controller = entity as MyShipController;
+            if (controller == null || controller.CubeGrid == null ||
+                controller.CubeGrid.EntityId != LocalVehicleTestBindingPolicy.SmoothWGridId ||
+                controller.CubeGrid.Physics == null || controller.GridWheels == null ||
+                controller.GridWheels.Wheels == null || controller.GridWheels.Wheels.Count != 4) return;
+            var wheels = new List<Sandbox.Game.Entities.Cube.MyMotorSuspension>();
+            foreach (var wheel in controller.GridWheels.Wheels)
+            {
+                if (wheel == null || wheel.Closed || wheel.CubeGrid == null ||
+                    wheel.CubeGrid.EntityId != LocalVehicleTestBindingPolicy.SmoothWGridId) return;
+                wheels.Add(wheel);
+            }
+            var runId = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID") ?? string.Empty;
+            if (!VoidwrightDiscoveryReceipt.Hex(runId, 32)) return;
+            var wheelState = new List<string>();
+            foreach (var wheel in wheels)
+                wheelState.Add(wheel.EntityId.ToString(CultureInfo.InvariantCulture) +
+                    ":prop=" + wheel.PropulsionOverride.ToString("R", CultureInfo.InvariantCulture) +
+                    ":steer=" + wheel.SteeringOverride.ToString("R", CultureInfo.InvariantCulture) +
+                    ":brake=" + wheel.Brake + ":handbrake=" + wheel.Handbrake);
+            MyLog.Default.WriteLineAndConsole("Voidwright terminal stop sample: run=" + runId +
+                " operation=" + operationId +
+                " tick=" + smoothWTerminalStopTick.ToString(CultureInfo.InvariantCulture) +
+                " grid=" + controller.CubeGrid.EntityId.ToString(CultureInfo.InvariantCulture) +
+                " controller=" + controller.EntityId.ToString(CultureInfo.InvariantCulture) +
+                " position=" + LocalVehicleTestVector(controller.CubeGrid.WorldMatrix.Translation) +
+                " gridPosition=" + LocalVehicleTestVector(controller.CubeGrid.WorldMatrix.Translation) +
+                " controllerPosition=" + LocalVehicleTestVector(controller.WorldMatrix.Translation) +
+                " linearVelocity=" + LocalVehicleTestVector(controller.CubeGrid.Physics.LinearVelocity) +
+                " angularVelocity=" + LocalVehicleTestVector(controller.CubeGrid.Physics.AngularVelocity) +
+                " controllerBrake=" + controller.GridWheels.Brake +
+                " controllerHandbrake=" + controller.GridWheels.HandBrake +
+                " wheels=" + string.Join(";", wheelState.ToArray()) +
+                " actuatorWrites=none");
+        }
+
+        // Read-only samples let a stopped discovery run prove a fresh physical
+        // hold after an interrupted navigation operation. Never touch controls.
+        private void ObserveSmoothWDiscoveryStop()
+        {
+            if (!localVehicleTestMode || commandKind != "discovery-only" ||
+                Environment.GetEnvironmentVariable("VRAGECAGE_LOCAL_VEHICLE_TEST_INSTANCE") != LocalVehicleTestInstance)
+                return;
+            smoothWDiscoveryStopTick++;
+            if (smoothWDiscoveryStopTick % 30 != 0) return;
+            MyEntity entity;
+            if (!MyEntities.TryGetEntityById(LocalVehicleTestBindingPolicy.SmoothWControllerId, out entity)) return;
+            var controller = entity as MyShipController;
+            if (controller == null || controller.CubeGrid == null ||
+                controller.CubeGrid.EntityId != LocalVehicleTestBindingPolicy.SmoothWGridId ||
+                controller.CubeGrid.Physics == null || controller.GridWheels == null ||
+                controller.GridWheels.Wheels == null || controller.GridWheels.Wheels.Count != 4) return;
+            var wheels = new List<Sandbox.Game.Entities.Cube.MyMotorSuspension>();
+            foreach (var wheel in controller.GridWheels.Wheels)
+            {
+                if (wheel == null || wheel.Closed || wheel.CubeGrid == null ||
+                    wheel.CubeGrid.EntityId != LocalVehicleTestBindingPolicy.SmoothWGridId) return;
+                wheels.Add(wheel);
+            }
+            var physics = controller.CubeGrid.Physics;
+            var runId = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID") ?? string.Empty;
+            var fixtureId = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_FIXTURE_ID") ?? string.Empty;
+            if (!VoidwrightDiscoveryReceipt.Hex(runId, 32) || !VoidwrightDiscoveryReceipt.Hex(fixtureId, 32)) return;
+            var wheelState = new List<string>();
+            foreach (var wheel in wheels)
+                wheelState.Add(wheel.EntityId.ToString(CultureInfo.InvariantCulture) +
+                    ":prop=" + wheel.PropulsionOverride.ToString("R", CultureInfo.InvariantCulture) +
+                    ":steer=" + wheel.SteeringOverride.ToString("R", CultureInfo.InvariantCulture) +
+                    ":brake=" + wheel.Brake + ":handbrake=" + wheel.Handbrake);
+            MyLog.Default.WriteLineAndConsole("Voidwright discovery stop sample: run=" + runId +
+                " fixture=" + fixtureId + " tick=" + smoothWDiscoveryStopTick.ToString(CultureInfo.InvariantCulture) +
+                " grid=" + controller.CubeGrid.EntityId.ToString(CultureInfo.InvariantCulture) +
+                " controller=" + controller.EntityId.ToString(CultureInfo.InvariantCulture) +
+                " position=" + LocalVehicleTestVector(controller.CubeGrid.WorldMatrix.Translation) +
+                " gridPosition=" + LocalVehicleTestVector(controller.CubeGrid.WorldMatrix.Translation) +
+                " controllerPosition=" + LocalVehicleTestVector(controller.WorldMatrix.Translation) +
+                " linearVelocity=" + LocalVehicleTestVector(physics.LinearVelocity) +
+                " angularVelocity=" + LocalVehicleTestVector(physics.AngularVelocity) +
+                " controllerBrake=" + controller.GridWheels.Brake +
+                " controllerHandbrake=" + controller.GridWheels.HandBrake +
+                " wheels=" + string.Join(";", wheelState.ToArray()) +
+                " actuatorWrites=none");
+        }
+
         private void TryAcceptStageTwoActivation()
         {
             var nowUtc = DateTime.UtcNow;
@@ -3158,13 +3907,21 @@ namespace Voidwright.ServerPlugin
                 string text;
                 using (var reader = MyAPIGateway.Utilities.ReadFileInWorldStorage(filename, typeof(MySessionComponentBase))) text = reader.ReadToEnd();
                 VoidwrightStageTwoActivation activation;
-                if (!VoidwrightStageTwoActivation.TryParse(text, DateTime.UtcNow, out activation) ||
-                    activation.RunId != runId || activation.FixtureId != fixtureId || activation.BootstrapNonce != nonce) return;
+                string activationReason;
+                if (!VoidwrightStageTwoActivation.TryParse(text, DateTime.UtcNow, out activation, out activationReason))
+                { LogStageTwoActivationDiagnostic("activation_parse", activationReason); return; }
+                if (activation.RunId != runId)
+                { LogStageTwoActivationDiagnostic("run_binding", "activation run does not match the active server run"); return; }
+                if (activation.FixtureId != fixtureId)
+                { LogStageTwoActivationDiagnostic("fixture_binding", "activation fixture does not match the active fixture"); return; }
+                if (activation.BootstrapNonce != nonce)
+                { LogStageTwoActivationDiagnostic("bootstrap_nonce", "activation nonce does not match this discovery session"); return; }
                 VoidwrightDiscoveryReceipt hostReceipt;
                 using (var reader = MyAPIGateway.Utilities.ReadFileInWorldStorage(
                            "voidwright-host-ready-" + runId + ".receipt", typeof(MySessionComponentBase))) text = reader.ReadToEnd();
                 if (!VoidwrightDiscoveryReceipt.TryParse(text, out hostReceipt) ||
-                    !activation.MatchesCurrentDiscovery(hostReceipt, DateTime.UtcNow, "host-ready")) return;
+                    !activation.MatchesCurrentDiscovery(hostReceipt, DateTime.UtcNow, "host-ready"))
+                { LogStageTwoActivationDiagnostic("host_ready_receipt", "host-ready receipt is missing, stale, or differs from the activation discovery binding"); return; }
                 PreflightRunContext context;
                 string reason;
                 if (!PreflightRunContext.TryLoad(activation.ContextPath, activation.ContextSha256, runId,
@@ -3174,7 +3931,8 @@ namespace Voidwright.ServerPlugin
                     context.DiscoveryRunId != activation.ExporterRunId || context.DiscoveryTick != activation.Tick ||
                     context.DiscoveryFingerprint != activation.Fingerprint ||
                     !HostDiscoveryMatches(context, activation.SessionId, activation.BootstrapNonce,
-                        activation.SuspensionIds)) return;
+                        activation.SuspensionIds))
+                { LogStageTwoActivationDiagnostic("context_or_discovery_binding", string.IsNullOrEmpty(reason) ? "context identity or current discovery differs from the pinned activation" : reason); return; }
                 DirectManeuverPlan zeroHoldPlan;
                 if (activation.Action == "direct-maneuver" &&
                     (!DirectManeuverPlan.TryParseCompactSegments(context.DirectManeuverSegments,
@@ -3183,7 +3941,8 @@ namespace Voidwright.ServerPlugin
                      !DirectManeuverCommandAcceptancePolicy.IsZeroOnlyStationaryHold(zeroHoldPlan,
                         context.RunId, context.FixtureId, context.OperationId, context.GridId,
                         context.ControllerId, context.AgentCoreId, context.DirectManeuverSegments,
-                        context.TimeoutTicks))) return;
+                        context.TimeoutTicks)))
+                { LogStageTwoActivationDiagnostic("direct_maneuver_zero_hold", "direct-maneuver stage-two plan is not the required zero-only stationary hold"); return; }
                 Environment.SetEnvironmentVariable("VRAGECAGE_LAB_COMMAND", activation.Action);
                 Environment.SetEnvironmentVariable("VRAGECAGE_LAB_SESSION_ID", activation.SessionId);
                 Environment.SetEnvironmentVariable("VRAGECAGE_LAB_DISCOVERY_NONCE", activation.BootstrapNonce);
@@ -3204,21 +3963,39 @@ namespace Voidwright.ServerPlugin
                 Environment.SetEnvironmentVariable("VRAGECAGE_LAB_START_DELAY_TICKS", context.StartDelayTicks.ToString(CultureInfo.InvariantCulture));
                 Environment.SetEnvironmentVariable("VRAGECAGE_LAB_REVERSE", context.Reverse ? "true" : "false");
                 Environment.SetEnvironmentVariable("VRAGECAGE_LAB_MANEUVER_SEGMENTS", context.DirectManeuverSegments ?? string.Empty);
-                if (activation.Action == "direct-maneuver")
-                    Environment.SetEnvironmentVariable("VRAGECAGE_LAB_MOTION_OWNER", "voidwright-plugin");
+                if (activation.Action == "drive-to-coordinate-depth")
+                {
+                    Environment.SetEnvironmentVariable("VRAGECAGE_LAB_ZONE", context.NavigationZone);
+                    Environment.SetEnvironmentVariable("VRAGECAGE_LAB_TARGET_X", context.TargetX.ToString("R", CultureInfo.InvariantCulture));
+                    Environment.SetEnvironmentVariable("VRAGECAGE_LAB_TARGET_Y", context.TargetY.ToString("R", CultureInfo.InvariantCulture));
+                    Environment.SetEnvironmentVariable("VRAGECAGE_LAB_TARGET_Z", context.TargetZ.ToString("R", CultureInfo.InvariantCulture));
+                    Environment.SetEnvironmentVariable("VRAGECAGE_LAB_TARGET_OFFSET_LEFT",
+                        context.TargetOffsetLeftMeters.ToString("R", CultureInfo.InvariantCulture));
+                }
+                var stageTwoMotionOwner = ModOwnedCommandRoutingPolicy.StageTwoMotionOwner(activation.Action);
+                if (stageTwoMotionOwner != null)
+                    Environment.SetEnvironmentVariable("VRAGECAGE_LAB_MOTION_OWNER", stageTwoMotionOwner);
                 ReadCommand();
-                if (commandKind != activation.Action || !EnsureModActivation(context, true)) return;
+                if (commandKind != activation.Action)
+                { LogStageTwoActivationDiagnostic("command_configuration", "reloaded command does not match the stage-two action"); return; }
+                if (!EnsureModActivation(context, true))
+                { LogStageTwoActivationDiagnostic("host_mod_activation", modHandshakeReason); return; }
                 WriteStageTwoAcknowledgement(activation, "host-accepted");
+                LogStageTwoActivationDiagnostic("accepted", "stage-two activation accepted by the host");
                 MyLog.Default.WriteLineAndConsole("[VRageCage][DISCOVERY] Stage-two " + activation.Action + " activation accepted.");
             }
             catch (Exception error)
             {
-                if (!modActivationFailureLogged)
-                {
-                    modActivationFailureLogged = true;
-                    MyLog.Default.WriteLineAndConsole("[VRageCage][DISCOVERY] Stage-two activation rejected or still pending: " + error.GetType().Name);
-                }
+                LogStageTwoActivationDiagnostic("io_or_unexpected_failure", error.GetType().Name);
             }
+        }
+
+        private void LogStageTwoActivationDiagnostic(string predicate, string detail)
+        {
+            var value = predicate + ": " + (detail ?? string.Empty);
+            if (string.Equals(lastStageTwoActivationDiagnostic, value, StringComparison.Ordinal)) return;
+            lastStageTwoActivationDiagnostic = value;
+            MyLog.Default.WriteLineAndConsole("[VRageCage][DISCOVERY] Stage-two activation " + value + ".");
         }
 
         private void WriteStageTwoAcknowledgement(VoidwrightStageTwoActivation activation, string status)
@@ -3263,7 +4040,8 @@ namespace Voidwright.ServerPlugin
                     LogModActivationFailure(modHandshakeReason);
                     return false;
                 }
-                var expectedAction = commandKind == "direct-maneuver" || commandKind == "preflight-only"
+                var expectedAction = commandKind == "direct-maneuver" || commandKind == "preflight-only" ||
+                    commandKind == "suspension-calibration"
                     ? commandKind : "drive-to-coordinate-depth";
                 if (context == null && !PreflightRunContext.TryLoad(contextPath, contextSha, runId, fixtureId, operationId,
                         expectedAction, out context, out reason))
@@ -3274,12 +4052,15 @@ namespace Voidwright.ServerPlugin
                 }
                 var direct = expectedAction == "direct-maneuver";
                 var preflightOnly = expectedAction == "preflight-only";
+                var suspensionCalibration = expectedAction == "suspension-calibration";
                 if (context.ControllerId != controllerId || context.DepthCameraId != navigationDepthCameraId ||
                     context.MaximumSpeed != maxSpeed || context.TimeoutTicks != timeoutTicks ||
                     (!direct && (context.TargetX != navigationTarget.X || context.TargetY != navigationTarget.Y ||
                     context.TargetZ != navigationTarget.Z || context.ArrivalRadius != arrivalRadius ||
                     context.StartDelayTicks != navigationStartDelayTicks || context.Reverse != driveReverse)) ||
-                    ((direct || preflightOnly) && (context.GridId != expectedGridId || context.DepthCameraId != navigationDepthCameraId ||
+                    (expectedAction == "drive-to-coordinate-depth" &&
+                     (context.NavigationZone != navigationZone || context.TargetOffsetLeftMeters != navigationOffsetLeft)) ||
+                    ((direct || preflightOnly || suspensionCalibration) && (context.GridId != expectedGridId || context.DepthCameraId != navigationDepthCameraId ||
                     context.AgentCoreId != expectedAgentCoreId ||
                     context.DiscoveryRunId != expectedDiscoveryRunId || context.DiscoveryTick != expectedDiscoveryTick ||
                     context.DiscoveryFingerprint != expectedDiscoveryFingerprint ||
@@ -3290,7 +4071,7 @@ namespace Voidwright.ServerPlugin
                     LogModActivationFailure(modHandshakeReason);
                     return false;
                 }
-                if ((direct || preflightOnly) && !discoveryWasValidated && !HostDiscoveryMatches(context))
+                if ((direct || preflightOnly || suspensionCalibration) && !discoveryWasValidated && !HostDiscoveryMatches(context))
                 {
                 modHandshakeReason = "host rejected activation: exact Agent Core discovery is stale, cross-session, or no longer matches the pinned fixture entities";
                     LogModActivationFailure(modHandshakeReason);
@@ -3459,11 +4240,13 @@ namespace Voidwright.ServerPlugin
                     activation.FixtureId != Environment.GetEnvironmentVariable("VRAGECAGE_LAB_FIXTURE_ID") ||
                     activation.OperationId != operationId || activation.ControllerId != controllerId ||
                     activation.CameraId != navigationDepthCameraId ||
-                    ((commandKind == "direct-maneuver" || commandKind == "preflight-only") &&
+                    ((commandKind == "direct-maneuver" || commandKind == "preflight-only" ||
+                      commandKind == "suspension-calibration") &&
                     (activation.Action != commandKind || activation.GridId != expectedGridId ||
                      activation.AgentCoreId != expectedAgentCoreId || activation.DiscoveryRunId != expectedDiscoveryRunId ||
                      activation.DiscoveryTick != expectedDiscoveryTick || activation.DiscoveryFingerprint != expectedDiscoveryFingerprint)) ||
-                    (commandKind != "direct-maneuver" && commandKind != "preflight-only" && activation.Action != "drive-to-coordinate-depth"))
+                    (commandKind != "direct-maneuver" && commandKind != "preflight-only" &&
+                     commandKind != "suspension-calibration" && activation.Action != "drive-to-coordinate-depth"))
                 { modHandshakeReason = "host activation expired or no longer matches this command"; return; }
                 string serialized;
                 using (var reader = MyAPIGateway.Utilities.ReadFileInWorldStorage(
@@ -3478,26 +4261,44 @@ namespace Voidwright.ServerPlugin
                 var foundCamera = MyEntities.TryGetEntityById(navigationDepthCameraId, out cameraEntity);
                 var observedController = foundController ? controllerEntity as MyShipController : null;
                 var observedCamera = foundCamera ? cameraEntity as IMyCameraBlock : null;
+                var stationaryCalibration = commandKind == "suspension-calibration";
+                var heartbeatBound = observedController != null && observedController.CubeGrid != null &&
+                    (stationaryCalibration
+                        ? heartbeat.IsFreshAndBoundForStationaryCalibration(DateTime.UtcNow,
+                            DirectModHeartbeatMaximumAge,
+                            Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID"),
+                            Environment.GetEnvironmentVariable("VRAGECAGE_LAB_FIXTURE_ID"), operationId,
+                            Environment.GetEnvironmentVariable("VRAGECAGE_LAB_PREFLIGHT_CONTEXT_SHA256"),
+                            Environment.GetEnvironmentVariable("VRAGECAGE_LAB_PREFLIGHT_CHALLENGE"),
+                            heartbeat.SessionId, controllerId, observedController.CubeGrid.EntityId,
+                            navigationDepthCameraId, expectedAgentCoreId, expectedDiscoveryRunId,
+                            expectedDiscoveryTick, expectedDiscoveryFingerprint)
+                        : heartbeat.IsFreshAndBound(DateTime.UtcNow, DirectModHeartbeatMaximumAge,
+                            Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID"),
+                            Environment.GetEnvironmentVariable("VRAGECAGE_LAB_FIXTURE_ID"), operationId,
+                            Environment.GetEnvironmentVariable("VRAGECAGE_LAB_PREFLIGHT_CONTEXT_SHA256"),
+                            Environment.GetEnvironmentVariable("VRAGECAGE_LAB_PREFLIGHT_CHALLENGE"),
+                            heartbeat.SessionId, controllerId, observedController.CubeGrid.EntityId,
+                            navigationDepthCameraId, expectedAgentCoreId, expectedDiscoveryRunId,
+                            expectedDiscoveryTick, expectedDiscoveryFingerprint));
+                var modalityReady = stationaryCalibration
+                    ? heartbeat.WheelCount == Voidwright.Core.SuspensionCalibrationPolicy.RequiredSuspensionCount
+                    : DateTime.UtcNow - heartbeat.SensorScanUtc <= TimeSpan.FromSeconds(1) &&
+                      heartbeat.SimulationTick - heartbeat.SensorScanTick <= 20 && heartbeat.ActuatorReady &&
+                      heartbeat.SensorValid && heartbeat.WheelCount > 0 && heartbeat.SteeringWheelCount > 0 &&
+                      heartbeat.PropulsionWheelCount > 0;
                 if (observedController == null || observedController.CubeGrid == null ||
                     observedCamera == null || observedCamera.CubeGrid == null ||
                     observedController.CubeGrid.EntityId != observedCamera.CubeGrid.EntityId ||
                     (modSessionId != null && modSessionId != heartbeat.SessionId) ||
-                    !heartbeat.IsFreshAndBound(DateTime.UtcNow, DirectModHeartbeatMaximumAge,
-                        Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID"),
-                        Environment.GetEnvironmentVariable("VRAGECAGE_LAB_FIXTURE_ID"), operationId,
-                        Environment.GetEnvironmentVariable("VRAGECAGE_LAB_PREFLIGHT_CONTEXT_SHA256"),
-                        Environment.GetEnvironmentVariable("VRAGECAGE_LAB_PREFLIGHT_CHALLENGE"),
-                        heartbeat.SessionId, controllerId, observedController.CubeGrid.EntityId,
-                        navigationDepthCameraId,
-                        expectedAgentCoreId, expectedDiscoveryRunId, expectedDiscoveryTick, expectedDiscoveryFingerprint) ||
-                    DateTime.UtcNow - heartbeat.SensorScanUtc > TimeSpan.FromSeconds(1) ||
-                    heartbeat.SimulationTick - heartbeat.SensorScanTick > 20 ||
-                    !heartbeat.ActuatorReady || !heartbeat.SensorValid ||
-                    heartbeat.WheelCount == 0 || heartbeat.SteeringWheelCount == 0 || heartbeat.PropulsionWheelCount == 0)
-                { modHandshakeReason = "mod heartbeat failed freshness, sensor, wheel, session, or exact entity binding"; return; }
+                    !heartbeatBound || !modalityReady)
+                { modHandshakeReason = stationaryCalibration
+                    ? "calibration heartbeat failed exact run, discovery, session, controller, camera, or four-suspension binding"
+                    : "mod heartbeat failed freshness, sensor, wheel, session, or exact entity binding"; return; }
                 modSessionId = heartbeat.SessionId;
                 modHeartbeat = heartbeat;
                 modHeartbeatFresh = true;
+                latestBoundModHeartbeatTick = heartbeat.SimulationTick;
                 modHandshakeReason = commandKind == "direct-maneuver" && directManeuverBroker != null &&
                     directManeuverIdentity != null && !string.Equals(heartbeat.OperationCapabilityToken,
                         directManeuverBroker.GetMovementCapabilityToken(directManeuverIdentity, DateTime.UtcNow),
@@ -3509,6 +4310,18 @@ namespace Voidwright.ServerPlugin
             {
                 modHandshakeReason = "host heartbeat validation failed: " + error.GetType().Name;
             }
+        }
+
+        private void LogModOwnedDepthDiagnostic(MovementPreflight preflight)
+        {
+            if (preflight == null) return;
+            var diagnostic = "heartbeatFresh=" + modHeartbeatFresh +
+                ";heartbeatTick=" + (modHeartbeat == null ? -1 : modHeartbeat.SimulationTick) +
+                ";checks=" + preflight.PassingCount + "/" + preflight.TotalCount +
+                ";reason=" + (modHandshakeReason ?? string.Empty);
+            if (string.Equals(diagnostic, lastModOwnedDepthDiagnostic, StringComparison.Ordinal)) return;
+            MyLog.Default.WriteLineAndConsole("[VRageCage][PREFLIGHT] mod-owned-depth " + diagnostic);
+            lastModOwnedDepthDiagnostic = diagnostic;
         }
 
         private bool DirectManeuverControllerStateReady(MyShipController target, out string evidence)
@@ -3713,7 +4526,7 @@ namespace Voidwright.ServerPlugin
             if (modApprovalStateKnown && modApprovalFilePresent &&
                 lastModApprovalHeartbeatKey == heartbeatKey) return true;
             var nowUtc = DateTime.UtcNow;
-            if (nowUtc - lastModApprovalWriteAttemptUtc < TimeSpan.FromMilliseconds(250)) return false;
+            if (HostApprovalWritePolicy.IsRateLimited(nowUtc, lastModApprovalWriteAttemptUtc)) return false;
             lastModApprovalWriteAttemptUtc = nowUtc;
             try
             {
@@ -3736,7 +4549,9 @@ namespace Voidwright.ServerPlugin
                            VoidwrightPreflightApproval.FileName, typeof(MySessionComponentBase)))
                     if (!string.Equals(serialized, reader.ReadToEnd(), StringComparison.Ordinal))
                         throw new InvalidOperationException("approval readback mismatch");
-                modHandshakeReason = "all host preflight checks passed; exact heartbeat was acknowledged";
+                modHandshakeReason = commandKind == "suspension-calibration"
+                    ? "stationary calibration admission checks passed; ordinary movement preflight remains unapproved"
+                    : "all host preflight checks passed; exact heartbeat was acknowledged";
                 modApprovalStateKnown = true;
                 modApprovalFilePresent = true;
                 lastModApprovalHeartbeatKey = heartbeatKey;
@@ -3933,7 +4748,8 @@ namespace Voidwright.ServerPlugin
 
         private bool IsMovementCommand()
         {
-            return commandKind == "direct-maneuver" || commandKind == "preflight-only" || commandKind == "rotate-stator" || commandKind == "play-recorded-route" ||
+            return commandKind == "direct-maneuver" || commandKind == "preflight-only" ||
+                commandKind == "suspension-calibration" || commandKind == "rotate-stator" || commandKind == "play-recorded-route" ||
                 commandKind == "drive-recorded-route" || commandKind == "drive-distance" ||
                 IsCoordinateNavigation();
         }
@@ -3984,7 +4800,8 @@ namespace Voidwright.ServerPlugin
         }
 
         private static bool AuditLocalVehicleTestAssemblyWriters(MyShipController target,
-            IList<Sandbox.Game.Entities.Cube.MyMotorSuspension> wheels, out string evidence)
+            IList<Sandbox.Game.Entities.Cube.MyMotorSuspension> wheels, string instance,
+            out string evidence)
         {
             if (target == null || target.CubeGrid == null || wheels == null || wheels.Count != 4)
             { evidence = "assembly=incomplete;externalWriters=not_excluded"; return false; }
@@ -4001,7 +4818,7 @@ namespace Voidwright.ServerPlugin
             }
             if (grids.Count != 5)
             { evidence = "assemblyGridCount=" + grids.Count + ";externalWriters=not_excluded"; return false; }
-            var modsMatch = LocalVehicleTestModsMatchAllowlist(out var modEvidence);
+            var modsMatch = LocalVehicleTestModsMatchAllowlist(instance, out var modEvidence);
             var programmableBlocks = 0;
             var runningProgrammableBlocks = 0;
             var movementBlocks = 0;
@@ -4062,7 +4879,7 @@ namespace Voidwright.ServerPlugin
                 activeAiBehaviors == 0 && controlledSeats == 0 && remoteControls == 0;
         }
 
-        private static bool LocalVehicleTestModsMatchAllowlist(out string evidence)
+        private static bool LocalVehicleTestModsMatchAllowlist(string instance, out string evidence)
         {
             try
             {
@@ -4076,9 +4893,10 @@ namespace Voidwright.ServerPlugin
                     // GetWorld accessor. For this exact disposable fixture,
                     // VRageCage supplies the allowlist from its verified import
                     // receipt; compare it to the compiled fixture allowlist.
-                    if (!string.Equals(Environment.GetEnvironmentVariable(
-                            "VRAGECAGE_LOCAL_VEHICLE_TEST_INSTANCE"),
-                            LocalVehicleTestBindingPolicy.FreshInstance, StringComparison.Ordinal))
+                    var pinnedInstance = Environment.GetEnvironmentVariable(
+                        "VRAGECAGE_LOCAL_VEHICLE_TEST_INSTANCE");
+                    if (!LocalVehicleTestBindingPolicy.IsSupportedInstance(instance) ||
+                        !string.Equals(pinnedInstance, instance, StringComparison.Ordinal))
                     { evidence = "unavailable_world_accessor_and_unpinned_instance"; return false; }
                     var configured = Environment.GetEnvironmentVariable(
                         "VRAGECAGE_LOCAL_VEHICLE_TEST_MOD_IDS");
@@ -4089,8 +4907,10 @@ namespace Voidwright.ServerPlugin
                         { evidence = "invalid_host_pinned_mod_allowlist"; return false; }
                         pinned.Add(id);
                     }
-                    var pinnedMatches = LocalVehicleTestBindingPolicy.HasExactModAllowlist(pinned);
-                    evidence = "host_pinned:" + (configured ?? "missing");
+                    var pinnedMatches = LocalVehicleTestBindingPolicy.HasExactModAllowlistForInstance(
+                        instance, pinned);
+                    evidence = "host_pinned_instance=" + pinnedInstance + ":" +
+                        (configured ?? "missing");
                     return pinnedMatches;
                 }
                 if (worldAccessors.Length != 1)
@@ -4117,6 +4937,785 @@ namespace Voidwright.ServerPlugin
                 evidence = "unavailable_" + error.GetType().Name;
                 return false;
             }
+        }
+
+        private bool SuspensionCalibrationHostReady(out string reason)
+        {
+            reason = "exact host observations are not yet complete";
+            if (commandKind != "suspension-calibration" || !modActivationWritten || !modHeartbeatFresh ||
+                modHeartbeat == null || controllerId != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWControllerId ||
+                expectedGridId != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWGridId ||
+                navigationDepthCameraId != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWCameraId ||
+                expectedAgentCoreId != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWAgentCoreId ||
+                modHeartbeat.AgentCoreId != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWAgentCoreId ||
+                modHeartbeat.WheelCount != Voidwright.Core.SuspensionCalibrationPolicy.RequiredSuspensionCount)
+            { reason = "run, source, or exact W identity is incomplete"; return false; }
+
+            MyEntity controllerEntity;
+            MyEntity cameraEntity;
+            if (!MyEntities.TryGetEntityById(controllerId, out controllerEntity) ||
+                !MyEntities.TryGetEntityById(navigationDepthCameraId, out cameraEntity))
+            { reason = "pinned controller or camera is not currently resolvable"; return false; }
+            var observedController = controllerEntity as MyShipController;
+            var observedCamera = cameraEntity as IMyCameraBlock;
+            var root = observedController == null ? null : observedController.CubeGrid;
+            if (observedController == null || observedController.MarkedForClose || root == null ||
+                root.EntityId != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWGridId ||
+                root.Physics == null || observedController.GridWheels == null ||
+                observedController.GridWheels.WheelCount != Voidwright.Core.SuspensionCalibrationPolicy.RequiredSuspensionCount ||
+                observedCamera == null || observedCamera.MarkedForClose || observedCamera.CubeGrid == null ||
+                observedCamera.CubeGrid.EntityId != root.EntityId)
+            { reason = "pinned controller, same-grid camera, physics, or four-wheel assembly is unavailable"; return false; }
+
+            var observedControl = observedController as Sandbox.ModAPI.Ingame.IMyShipController;
+            var flightMovement = observedController as Sandbox.ModAPI.Ingame.IMyFlightMovementBlock;
+            if (observedControl == null || observedControl.IsUnderControl ||
+                (flightMovement != null && flightMovement.IsAutoPilotEnabled))
+            { reason = "operator or autopilot has control of the rover"; return false; }
+
+            var wheels = observedController.GridWheels.Wheels;
+            if (wheels == null || wheels.Count != Voidwright.Core.SuspensionCalibrationPolicy.RequiredSuspensionCount)
+            { reason = "host wheel inventory does not contain exactly four suspensions"; return false; }
+            var ids = new List<long>();
+            var tops = new List<long>();
+            var brakesActive = true;
+            var controlsNeutral = true;
+            foreach (var wheel in wheels)
+            {
+                if (wheel == null || wheel.CubeGrid == null || wheel.CubeGrid.EntityId != root.EntityId)
+                { reason = "a suspension is missing or is not on the pinned root grid"; return false; }
+                var mechanical = wheel as Sandbox.ModAPI.Ingame.IMyMechanicalConnectionBlock;
+                if (mechanical == null || mechanical.TopGrid == null)
+                { reason = "a suspension has no live attached wheel grid"; return false; }
+                ids.Add(wheel.EntityId);
+                tops.Add(mechanical.TopGrid.EntityId);
+                // The host API separates the brake capability flag from the
+                // transient active-brake input. W can remain at rest with the
+                // suspension brake input neutral, so admission also requires a
+                // strict speed bound and the mod's own three-sample brake check.
+                brakesActive &= wheel.BrakingEnabled;
+                controlsNeutral &= Math.Abs(wheel.PropulsionOverride) <= 0.000001 &&
+                    Math.Abs(wheel.SteeringOverride) <= 0.000001;
+            }
+            if (!Voidwright.Core.SuspensionCalibrationPolicy.HasExactBindings(
+                    Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWGridId, root.EntityId,
+                    Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWControllerId, observedController.EntityId,
+                    Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWSuspensionIds, ids))
+            { reason = "host suspension IDs do not match the four pinned W suspensions"; return false; }
+            for (var index = 0; index < ids.Count; index++)
+            {
+                var expectedIndex = Array.IndexOf(Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWSuspensionIds, ids[index]);
+                if (expectedIndex < 0 || tops[index] != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWWheelGridIds[expectedIndex])
+                { reason = "a suspension is attached to an unexpected wheel subgrid"; return false; }
+            }
+
+            // The disposable W truck can slowly roll under gravity while all
+            // wheel command channels remain neutral. Once exact identity,
+            // operator-free control, and neutral overrides are established,
+            // engage only the grid brake and handbrake to create a stationary
+            // calibration baseline. Never change propulsion or steering here.
+            try
+            {
+                var gridWheels = observedController.GridWheels;
+                var brakeWasActive = gridWheels.Brake;
+                var handbrakeWasActive = gridWheels.HandBrake;
+                gridWheels.Brake = true;
+                gridWheels.HandBrake = true;
+                if (!gridWheels.Brake || !gridWheels.HandBrake)
+                { reason = "exact W brake-only stabilization did not read back active"; return false; }
+                if (!calibrationBrakeStabilizationLogged)
+                {
+                    MyLog.Default.WriteLineAndConsole("[VRAGECAGE][CALIBRATION] exact W brake-only stabilization asserted and read back; propulsion and steering overrides remain neutral; previousGridBrake=" + brakeWasActive + ";previousHandBrake=" + handbrakeWasActive + ";currentGridBrake=" + gridWheels.Brake + ";currentHandBrake=" + gridWheels.HandBrake);
+                    calibrationBrakeStabilizationLogged = true;
+                }
+            }
+            catch (Exception error)
+            { reason = "exact W brake-only stabilization failed: " + error.GetType().Name; return false; }
+
+            // Match the mod's stationary calibration predicate. Raw grid
+            // linear velocity includes suspension-axis oscillation while the
+            // ship controller's speed is the vehicle motion signal used by
+            // the three-sample mod gate. Keep raw velocity for diagnostics.
+            var rawLinearVelocity = new Vector3D(root.Physics.LinearVelocity).Length();
+            var controllerSpeed = observedControl.GetShipSpeed();
+            var position = observedController.WorldMatrix.Translation;
+            var forward = observedController.WorldMatrix.Forward;
+            var up = observedController.WorldMatrix.Up;
+            var sampleUtc = DateTime.UtcNow;
+            if (!Finite(position.X) || !Finite(position.Y) || !Finite(position.Z) ||
+                !Finite(forward.X) || !Finite(forward.Y) || !Finite(forward.Z) ||
+                !Finite(up.X) || !Finite(up.Y) || !Finite(up.Z) ||
+                forward.LengthSquared() < 0.0001 || up.LengthSquared() < 0.0001)
+            { reason = "exact W stationary pose sample is unavailable"; return false; }
+            forward.Normalize();
+            up.Normalize();
+            if (calibrationHostPreviousUtc == DateTime.MinValue)
+            {
+                calibrationHostPreviousPosition = position;
+                calibrationHostPreviousForward = forward;
+                calibrationHostPreviousUp = up;
+                calibrationHostPreviousUtc = sampleUtc;
+                calibrationHostStationarySamples = 0;
+                reason = "collecting exact W stationary pose samples";
+                return false;
+            }
+            var elapsedSeconds = (sampleUtc - calibrationHostPreviousUtc).TotalSeconds;
+            if (!Finite(elapsedSeconds) || elapsedSeconds < 0 ||
+                elapsedSeconds > Voidwright.Core.SuspensionCalibrationPolicy.MaximumHostStationarySampleSeconds)
+            {
+                calibrationHostPreviousPosition = position;
+                calibrationHostPreviousForward = forward;
+                calibrationHostPreviousUp = up;
+                calibrationHostPreviousUtc = sampleUtc;
+                calibrationHostStationarySamples = 0;
+                calibrationHostPoseSpeed = double.PositiveInfinity;
+                calibrationHostPoseAngularSpeed = double.PositiveInfinity;
+                reason = "exact W stationary pose sample interval was discontinuous";
+                return false;
+            }
+            var poseSpeed = calibrationHostPoseSpeed;
+            var poseAngularSpeed = calibrationHostPoseAngularSpeed;
+            if (elapsedSeconds < Voidwright.Core.SuspensionCalibrationPolicy.MinimumHostStationarySampleSeconds)
+            {
+                if (calibrationHostStationarySamples < Voidwright.Core.SuspensionCalibrationPolicy.RequiredStationaryStartSamples)
+                { reason = "collecting exact W stationary pose samples"; return false; }
+            }
+            else
+            {
+                var displacement = Vector3D.Distance(calibrationHostPreviousPosition, position);
+                var forwardChange = Math.Acos(Math.Max(-1.0, Math.Min(1.0, Vector3D.Dot(calibrationHostPreviousForward, forward))));
+                var upChange = Math.Acos(Math.Max(-1.0, Math.Min(1.0, Vector3D.Dot(calibrationHostPreviousUp, up))));
+                var orientationChange = Math.Max(forwardChange, upChange);
+                calibrationHostPreviousPosition = position;
+                calibrationHostPreviousForward = forward;
+                calibrationHostPreviousUp = up;
+                calibrationHostPreviousUtc = sampleUtc;
+                if (Voidwright.Core.SuspensionCalibrationPolicy.IsHostStationaryPoseSample(
+                        displacement, orientationChange, elapsedSeconds))
+                {
+                    calibrationHostStationarySamples++;
+                    calibrationHostPoseSpeed = poseSpeed = displacement / elapsedSeconds;
+                    calibrationHostPoseAngularSpeed = poseAngularSpeed = orientationChange / elapsedSeconds;
+                }
+                else
+                {
+                    calibrationHostStationarySamples = 0;
+                    calibrationHostPoseSpeed = poseSpeed = double.PositiveInfinity;
+                    calibrationHostPoseAngularSpeed = poseAngularSpeed = double.PositiveInfinity;
+                }
+                if (calibrationHostStationarySamples < Voidwright.Core.SuspensionCalibrationPolicy.RequiredStationaryStartSamples)
+                {
+                    reason = "exact W stationary pose samples are not yet stable: displacementM=" + F(displacement) +
+                        ";orientationChangeRadians=" + F(orientationChange) + ";elapsedSeconds=" + F(elapsedSeconds) +
+                        ";stableSamples=" + calibrationHostStationarySamples;
+                    return false;
+                }
+            }
+            if (!Voidwright.Core.SuspensionCalibrationPolicy.CanHostApprove(
+                    true, true, true, root.Physics != null, true, true, brakesActive, controlsNeutral,
+                    poseSpeed, poseAngularSpeed))
+            {
+                reason = "stationary calibration pose sample outside bounds: poseSpeedMps=" + F(poseSpeed) +
+                    ";controllerSpeedMps=" + F(controllerSpeed) + ";rawGridLinearSpeedMps=" + F(rawLinearVelocity) +
+                    ";poseAngularSpeedRadPerSecond=" + F(poseAngularSpeed) +
+                    ";suspensionBrakeCapability=" + brakesActive + ";wheelOverridesNeutral=" + controlsNeutral;
+                return false;
+            }
+            reason = "exact W controller, camera, four suspension-to-wheel bindings, brake capability, neutral overrides, and three stationary pose samples verified;poseSpeedMps=" + F(poseSpeed) +
+                ";controllerSpeedMps=" + F(controllerSpeed) + ";rawGridLinearSpeedMps=" + F(rawLinearVelocity);
+            return true;
+        }
+
+        private bool CanReleaseWNavigationBrakes(MovementPreflight candidate, out string evidence)
+        {
+            evidence = "not-exact-W-navigation";
+            if (candidate == null || commandKind != "drive-to-coordinate-depth" ||
+                !string.Equals(LocalVehicleTestInstance, LocalVehicleTestBindingPolicy.SmoothWInstance, StringComparison.Ordinal) ||
+                !candidate.HasOnlyFailedChecks("controller_readiness"))
+            {
+                modOwnedBrakePreparationStableSamples = 0;
+                modOwnedBrakePreparationLastSampleTick = -1;
+                modOwnedBrakePreparationLastCountedTick = -1;
+                modOwnedBrakePreparationHasPose = false;
+                modOwnedBrakePreparationPoseSampleStable = false;
+                return false;
+            }
+
+            MyEntity entity = null;
+            var found = controllerId == LocalVehicleTestBindingPolicy.SmoothWControllerId &&
+                MyEntities.TryGetEntityById(controllerId, out entity);
+            var exactController = found ? entity as MyShipController : null;
+            var wheels = new List<Sandbox.Game.Entities.Cube.MyMotorSuspension>();
+            if (exactController != null && exactController.GridWheels != null && exactController.GridWheels.Wheels != null)
+                foreach (var wheel in exactController.GridWheels.Wheels) wheels.Add(wheel);
+            if (exactController == null || exactController.Closed || exactController.CubeGrid == null ||
+                exactController.CubeGrid.EntityId != LocalVehicleTestBindingPolicy.SmoothWGridId ||
+                exactController.GridWheels == null || wheels.Count != 4 ||
+                exactController.GridWheels.WheelCount != 4 || exactController.CubeGrid.Physics == null)
+            {
+                modOwnedBrakePreparationStableSamples = 0;
+                modOwnedBrakePreparationLastCountedTick = -1;
+                modOwnedBrakePreparationHasPose = false;
+                modOwnedBrakePreparationPoseSampleStable = false;
+                evidence = "exact-W-controller-or-wheel-inventory-unavailable";
+                return false;
+            }
+
+            var wheelIds = new List<long>();
+            var wheelGridIds = new List<long>();
+            var brakeReadbackAvailable = true;
+            var anyWheelBrakeActive = false;
+            foreach (var wheel in wheels)
+            {
+                if (wheel == null || wheel.Closed || wheel.CubeGrid == null || wheel.RotorGrid == null)
+                { brakeReadbackAvailable = false; break; }
+                wheelIds.Add(wheel.EntityId);
+                wheelGridIds.Add(wheel.RotorGrid.EntityId);
+                anyWheelBrakeActive |= wheel.Brake || wheel.Handbrake;
+            }
+            var exactAssembly = exactController.EntityId == LocalVehicleTestBindingPolicy.SmoothWControllerId &&
+                LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestInstance, wheelIds, wheelGridIds);
+            var exactRun = LocalVehicleTestBindingPolicy.IsExactRun(LocalVehicleTestInstance,
+                Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID"),
+                modHeartbeat == null ? string.Empty : modHeartbeat.RunId,
+                exactController.CubeGrid.EntityId, exactController.EntityId, navigationDepthCameraId) &&
+                operationId == (modHeartbeat == null ? string.Empty : modHeartbeat.OperationId);
+            EnsureWNavigationBrakePreparationIdentity(exactRun && modHeartbeat != null
+                ? modHeartbeat.RunId + ":" + modHeartbeat.OperationId : string.Empty);
+            var controlApi = exactController as Sandbox.ModAPI.Ingame.IMyShipController;
+            var flightMovement = exactController as Sandbox.ModAPI.Ingame.IMyFlightMovementBlock;
+            var operatorFree = controlApi != null && !controlApi.IsUnderControl &&
+                (flightMovement == null || !flightMovement.IsAutoPilotEnabled);
+            var physics = exactController.CubeGrid.Physics;
+            var linearSpeed = new Vector3D(physics.LinearVelocity).Length();
+            var angularSpeed = new Vector3D(physics.AngularVelocity).Length();
+            UpdateWNavigationBrakePreparationPose(new Vector3D(physics.CenterOfMassWorld),
+                new Vector3D(exactController.CubeGrid.WorldMatrix.Right),
+                new Vector3D(exactController.CubeGrid.WorldMatrix.Up),
+                new Vector3D(exactController.CubeGrid.WorldMatrix.Forward),
+                modHeartbeat == null ? -1 : modHeartbeat.SimulationTick, linearSpeed, angularSpeed);
+            var stationary = operatorFree && modOwnedBrakePreparationPoseSampleStable &&
+                linearSpeed <= ModOwnedBrakePreparationPolicy.MaximumReportedSpeedWithPoseMetersPerSecond &&
+                angularSpeed <= ModOwnedBrakePreparationPolicy.MaximumReportedAngularSpeedWithPoseRadiansPerSecond;
+            var gravity = new Vector3D(exactController.GetTotalGravity());
+            var gravityVerified = Finite(gravity.X) && Finite(gravity.Y) && Finite(gravity.Z) && gravity.Length() >= 0.1;
+            var groundEvidence = gravityVerified ? string.Empty : "gravity-unavailable";
+            var groundSupport = gravityVerified && LocalVehicleTestGroundSupport(wheels, gravity, out groundEvidence);
+            var writerAudit = AuditLocalVehicleTestAssemblyWriters(exactController, wheels,
+                LocalVehicleTestInstance, out var writerEvidence);
+            var actuatorsNeutral = LocalVehicleTestActuatorsNeutral(wheels);
+            var sensorClear = modHeartbeatFresh && modHeartbeat != null && modHeartbeat.SensorValid &&
+                modHeartbeat.ValidRayCount == VoidwrightPreflightHeartbeat.RayCount &&
+                modHeartbeat.GridId == LocalVehicleTestBindingPolicy.SmoothWGridId &&
+                modHeartbeat.CameraId == LocalVehicleTestBindingPolicy.SmoothWCameraId &&
+                DateTime.UtcNow >= modHeartbeat.SensorScanUtc &&
+                DateTime.UtcNow - modHeartbeat.SensorScanUtc <= TimeSpan.FromSeconds(1);
+            if (sensorClear)
+                foreach (var clearance in modHeartbeat.Clearances)
+                    if (!Finite(clearance) || clearance < NavigationDepthRequiredClearanceMeters)
+                    { sensorClear = false; break; }
+            var brakeActive = brakeReadbackAvailable &&
+                (exactController.GridWheels.Brake || exactController.GridWheels.HandBrake || anyWheelBrakeActive);
+            if (!brakeActive) brakeReadbackAvailable = false;
+            var boundedSpeed = Finite(maxSpeed) && maxSpeed >= 0.1 && maxSpeed <= 0.25 &&
+                Finite(LocalVehicleTestMaximumRunDisplacement()) &&
+                LocalVehicleTestMaximumRunDisplacement() <= LocalVehicleTestMaximumRunDisplacementMeters;
+            var subgridEvidence = "wheel-grid-readback-unavailable";
+            var subgridsStationary = brakeReadbackAvailable &&
+                UpdateWNavigationWheelGridStationarity(wheels,
+                    modHeartbeat == null ? -1 : modHeartbeat.SimulationTick, out subgridEvidence);
+            stationary &= subgridsStationary;
+            var stableEvidence = exactRun && exactAssembly && modHeartbeatFresh && sensorClear && stationary &&
+                actuatorsNeutral && writerAudit && groundSupport && gravityVerified && brakeReadbackAvailable &&
+                boundedSpeed && subgridsStationary;
+            if (modHeartbeat != null && modHeartbeat.SimulationTick > modOwnedBrakePreparationLastCountedTick)
+            {
+                modOwnedBrakePreparationStableSamples = stableEvidence
+                    ? modOwnedBrakePreparationStableSamples + 1 : 0;
+                modOwnedBrakePreparationLastCountedTick = modHeartbeat.SimulationTick;
+            }
+            evidence = "grid=" + exactController.CubeGrid.EntityId + ";controller=" + exactController.EntityId +
+                ";run=" + exactRun + ";assembly=" + exactAssembly + ";heartbeat=" + modHeartbeatFresh +
+                ";sensorClear=" + sensorClear + ";speed=" + F(linearSpeed) + ";angularSpeed=" + F(angularSpeed) +
+                ";operatorFree=" + operatorFree + ";poseSampleStable=" + modOwnedBrakePreparationPoseSampleStable +
+                ";poseAngularSpeed=" + F(modOwnedBrakePreparationPoseAngularSpeed) +
+                ";orientationDrift=" + F(modOwnedBrakePreparationOrientationDrift) +
+                ";chassisRawSpeedWithinPoseCeiling=" +
+                    (Finite(linearSpeed) && linearSpeed <= ModOwnedBrakePreparationPolicy.MaximumReportedSpeedWithPoseMetersPerSecond) +
+                ";chassisRawAngularWithinPoseCeiling=" +
+                    (Finite(angularSpeed) && angularSpeed <= ModOwnedBrakePreparationPolicy.MaximumReportedAngularSpeedWithPoseRadiansPerSecond) +
+                ";chassisStationary=" + stationary + ";stableEvidence=" + stableEvidence +
+                ";positionSpeed=" + F(modOwnedBrakePreparationPositionSpeed) +
+                ";positionDrift=" + F(modOwnedBrakePreparationPositionDrift) +
+                ";subgridsStationary=" + subgridsStationary + ";wheelGridPose=" + subgridEvidence +
+                ";stableSamples=" + modOwnedBrakePreparationStableSamples + ";neutral=" + actuatorsNeutral +
+                ";writerAudit=" + writerAudit + ";groundSupport=" + groundSupport +
+                ";gravity=" + gravityVerified + ";brakesActive=" + brakeActive +
+                ";boundedSpeed=" + boundedSpeed + ";ground=" + groundEvidence +
+                ";writers=" + writerEvidence;
+            return ModOwnedBrakePreparationPolicy.CanRelease(LocalVehicleTestInstance,
+                LocalVehicleTestBindingPolicy.SmoothWInstance, commandKind, exactRun, exactAssembly,
+                modHeartbeatFresh, sensorClear, stationary, linearSpeed, angularSpeed,
+                modOwnedBrakePreparationStableSamples, actuatorsNeutral, writerAudit, groundSupport,
+                gravityVerified, brakeReadbackAvailable, boundedSpeed, actuatorsNeutral);
+        }
+
+        private bool WNavigationBrakeReleaseStateSafe(out string evidence)
+        {
+            evidence = "exact-W-brake-release-state-unavailable";
+            if (!string.Equals(LocalVehicleTestInstance, LocalVehicleTestBindingPolicy.SmoothWInstance, StringComparison.Ordinal) ||
+                commandKind != "drive-to-coordinate-depth" || !modHeartbeatFresh || modHeartbeat == null ||
+                modHeartbeat.RunId != (Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID") ?? string.Empty) ||
+                modHeartbeat.OperationId != operationId || !modHeartbeat.SensorValid ||
+                modHeartbeat.ValidRayCount != VoidwrightPreflightHeartbeat.RayCount ||
+                modHeartbeat.GridId != LocalVehicleTestBindingPolicy.SmoothWGridId ||
+                modHeartbeat.CameraId != LocalVehicleTestBindingPolicy.SmoothWCameraId ||
+                DateTime.UtcNow < modHeartbeat.SensorScanUtc ||
+                DateTime.UtcNow - modHeartbeat.SensorScanUtc > TimeSpan.FromSeconds(1)) return false;
+            foreach (var clearance in modHeartbeat.Clearances)
+                if (!Finite(clearance) || clearance < NavigationDepthRequiredClearanceMeters) return false;
+            MyEntity entity;
+            if (!MyEntities.TryGetEntityById(LocalVehicleTestBindingPolicy.SmoothWControllerId, out entity)) return false;
+            var target = entity as MyShipController;
+            if (target == null || target.Closed || target.CubeGrid == null ||
+                target.CubeGrid.EntityId != LocalVehicleTestBindingPolicy.SmoothWGridId ||
+                target.GridWheels == null || target.GridWheels.Wheels == null || target.GridWheels.Wheels.Count != 4 ||
+                target.CubeGrid.Physics == null) return false;
+            var ids = new List<long>();
+            var grids = new List<long>();
+            var wheels = new List<Sandbox.Game.Entities.Cube.MyMotorSuspension>();
+            foreach (var wheel in target.GridWheels.Wheels) wheels.Add(wheel);
+            var subgridsStationary = true;
+            var wheelBrakesClear = true;
+            foreach (var wheel in wheels)
+            {
+                if (wheel == null || wheel.Closed || wheel.CubeGrid == null || wheel.RotorGrid == null ||
+                    wheel.RotorGrid.Physics == null) return false;
+                ids.Add(wheel.EntityId);
+                grids.Add(wheel.RotorGrid.EntityId);
+                wheelBrakesClear &= !wheel.Brake && !wheel.Handbrake;
+            }
+            var controlApi = target as Sandbox.ModAPI.Ingame.IMyShipController;
+            var flightMovement = target as Sandbox.ModAPI.Ingame.IMyFlightMovementBlock;
+            var speed = new Vector3D(target.CubeGrid.Physics.LinearVelocity).Length();
+            var angular = new Vector3D(target.CubeGrid.Physics.AngularVelocity).Length();
+            UpdateWNavigationBrakePreparationPose(new Vector3D(target.CubeGrid.Physics.CenterOfMassWorld),
+                new Vector3D(target.CubeGrid.WorldMatrix.Right), new Vector3D(target.CubeGrid.WorldMatrix.Up),
+                new Vector3D(target.CubeGrid.WorldMatrix.Forward), modHeartbeat.SimulationTick, speed, angular);
+            var subgridEvidence = "wheel-grid-readback-unavailable";
+            subgridsStationary &= UpdateWNavigationWheelGridStationarity(wheels,
+                modHeartbeat.SimulationTick, out subgridEvidence);
+            var gravity = new Vector3D(target.GetTotalGravity());
+            string groundEvidence;
+            var ground = LocalVehicleTestGroundSupport(wheels, gravity, out groundEvidence);
+            var writerAudit = AuditLocalVehicleTestAssemblyWriters(target, wheels,
+                LocalVehicleTestInstance, out var writerEvidence);
+            var exactRun = LocalVehicleTestBindingPolicy.IsExactRun(LocalVehicleTestInstance,
+                Environment.GetEnvironmentVariable("VRAGECAGE_LAB_RUN_ID"), modHeartbeat.RunId,
+                target.CubeGrid.EntityId, target.EntityId, navigationDepthCameraId) &&
+                operationId == modHeartbeat.OperationId;
+            var actuatorsNeutral = LocalVehicleTestActuatorsNeutral(wheels);
+            var brakesReadBackClear = !target.GridWheels.Brake && !target.GridWheels.HandBrake && wheelBrakesClear;
+            var safe = target.EntityId == LocalVehicleTestBindingPolicy.SmoothWControllerId &&
+                exactRun &&
+                LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestInstance, ids, grids) &&
+                controlApi != null && !controlApi.IsUnderControl &&
+                (flightMovement == null || !flightMovement.IsAutoPilotEnabled) &&
+                brakesReadBackClear && subgridsStationary &&
+                modOwnedBrakePreparationPoseSampleStable &&
+                angular <= ModOwnedBrakePreparationPolicy.MaximumReportedAngularSpeedWithPoseRadiansPerSecond &&
+                actuatorsNeutral && writerAudit && ground &&
+                Finite(gravity.Length()) && gravity.Length() >= 0.1;
+            safe &= !ModOwnedBrakePreparationPolicy.MustReapply(true, exactRun,
+                LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestInstance, ids, grids),
+                modHeartbeatFresh, true, safe, speed, angular, actuatorsNeutral, writerAudit,
+                ground, Finite(gravity.Length()) && gravity.Length() >= 0.1,
+                brakesReadBackClear, hostApprovalLost: false);
+            evidence = "speed=" + F(speed) + ";angular=" + F(angular) +
+                ";positionSpeed=" + F(modOwnedBrakePreparationPositionSpeed) +
+                ";positionDrift=" + F(modOwnedBrakePreparationPositionDrift) +
+                ";poseAngularSpeed=" + F(modOwnedBrakePreparationPoseAngularSpeed) +
+                ";orientationDrift=" + F(modOwnedBrakePreparationOrientationDrift) + ";support=" + ground +
+                ";writerAudit=" + writerAudit + ";neutral=" + actuatorsNeutral +
+                ";subgridsStationary=" + subgridsStationary + ";wheelGridPose=" + subgridEvidence + ";exactRun=" + exactRun +
+                ";brakesClear=" + brakesReadBackClear + ";ground=" + groundEvidence + ";writers=" + writerEvidence;
+            return safe;
+        }
+
+        private void UpdateWNavigationBrakePreparationPose(Vector3D position, Vector3D right,
+            Vector3D up, Vector3D forward, long tick, double reportedSpeed, double reportedAngularSpeed)
+        {
+            if (!Finite(position.X) || !Finite(position.Y) || !Finite(position.Z) ||
+                !Finite(right.X) || !Finite(right.Y) || !Finite(right.Z) ||
+                !Finite(up.X) || !Finite(up.Y) || !Finite(up.Z) ||
+                !Finite(forward.X) || !Finite(forward.Y) || !Finite(forward.Z) || tick < 0)
+            {
+                modOwnedBrakePreparationPoseSampleStable = false;
+                modOwnedBrakePreparationStableSamples = 0;
+                return;
+            }
+            var state = modOwnedBrakePreparationControllerPose;
+            if (!modOwnedBrakePreparationHasPose)
+            {
+                modOwnedBrakePreparationLastPose = position;
+                modOwnedBrakePreparationBaselinePose = position;
+                modOwnedBrakePreparationLastSampleTick = tick;
+                state.Position = state.BaselinePosition = Vec(position);
+                state.Right = state.BaselineRight = Vec(right);
+                state.Up = state.BaselineUp = Vec(up);
+                state.Forward = state.BaselineForward = Vec(forward);
+                state.Tick = tick;
+                modOwnedBrakePreparationHasPose = true;
+                modOwnedBrakePreparationPoseSampleStable = false;
+                modOwnedBrakePreparationStableSamples = 0;
+                return;
+            }
+            if (tick <= modOwnedBrakePreparationLastSampleTick) return;
+
+            double positionSpeed;
+            double positionDrift;
+            double angularSpeed;
+            double orientationDrift;
+            var stable = ModOwnedBrakePreparationPolicy.IsStationaryTransformSample(
+                state.Position, Vec(position), state.BaselinePosition,
+                state.Right, state.Up, state.Forward, Vec(right), Vec(up), Vec(forward),
+                state.BaselineRight, state.BaselineUp, state.BaselineForward,
+                state.Tick, tick, reportedSpeed,
+                ModOwnedBrakePreparationPolicy.MaximumReportedSpeedWithPoseMetersPerSecond,
+                reportedAngularSpeed, out positionSpeed, out positionDrift,
+                out angularSpeed, out orientationDrift);
+            modOwnedBrakePreparationPositionSpeed = positionSpeed;
+            modOwnedBrakePreparationPositionDrift = positionDrift;
+            modOwnedBrakePreparationPoseAngularSpeed = angularSpeed;
+            modOwnedBrakePreparationOrientationDrift = orientationDrift;
+            modOwnedBrakePreparationPoseSampleStable = stable;
+            modOwnedBrakePreparationLastPose = position;
+            modOwnedBrakePreparationLastSampleTick = tick;
+            state.Position = Vec(position);
+            state.Right = Vec(right); state.Up = Vec(up); state.Forward = Vec(forward);
+            state.Tick = tick;
+            if (!stable)
+            {
+                modOwnedBrakePreparationBaselinePose = position;
+                state.BaselinePosition = Vec(position);
+                state.BaselineRight = Vec(right); state.BaselineUp = Vec(up); state.BaselineForward = Vec(forward);
+            }
+        }
+
+        private void EnsureWNavigationBrakePreparationIdentity(string identity)
+        {
+            identity = identity ?? string.Empty;
+            if (string.Equals(identity, modOwnedBrakePreparationIdentity, StringComparison.Ordinal)) return;
+            modOwnedBrakePreparationIdentity = identity;
+            modOwnedBrakePreparationWheelGridPoses.Clear();
+            modOwnedBrakePreparationStableSamples = 0;
+            modOwnedBrakePreparationLastCountedTick = -1;
+            modOwnedBrakePreparationLastSampleTick = -1;
+            modOwnedBrakePreparationHasPose = false;
+            modOwnedBrakePreparationPoseSampleStable = false;
+            modOwnedBrakePreparationPositionSpeed = double.NaN;
+            modOwnedBrakePreparationPositionDrift = double.NaN;
+            modOwnedBrakePreparationPoseAngularSpeed = double.NaN;
+            modOwnedBrakePreparationOrientationDrift = double.NaN;
+            modOwnedBrakePreparationControllerPose = new WBrakePreparationGridPose();
+        }
+
+        private bool UpdateWNavigationWheelGridStationarity(
+            List<Sandbox.Game.Entities.Cube.MyMotorSuspension> wheels, long tick, out string evidence)
+        {
+            var details = new List<string>();
+            var allStable = wheels != null && wheels.Count == 4 && tick >= 0;
+            var seen = new HashSet<long>();
+            if (wheels != null)
+            {
+                foreach (var wheel in wheels)
+                {
+                    if (wheel == null || wheel.Closed || wheel.RotorGrid == null || wheel.RotorGrid.Physics == null ||
+                        !seen.Add(wheel.RotorGrid.EntityId))
+                    { allStable = false; continue; }
+                    var grid = wheel.RotorGrid;
+                    var physics = grid.Physics;
+                    var position = new Vector3D(grid.WorldMatrix.Translation);
+                    var right = new Vector3D(grid.WorldMatrix.Right);
+                    var up = new Vector3D(grid.WorldMatrix.Up);
+                    var forward = new Vector3D(grid.WorldMatrix.Forward);
+                    var rawSpeed = new Vector3D(physics.LinearVelocity).Length();
+                    var rawAngular = new Vector3D(physics.AngularVelocity).Length();
+                    var state = modOwnedBrakePreparationWheelGridPoses.ContainsKey(grid.EntityId)
+                        ? modOwnedBrakePreparationWheelGridPoses[grid.EntityId] : null;
+                    if (state == null)
+                    {
+                        state = new WBrakePreparationGridPose
+                        {
+                            Position = Vec(position), Right = Vec(right), Up = Vec(up), Forward = Vec(forward),
+                            BaselinePosition = Vec(position), BaselineRight = Vec(right),
+                            BaselineUp = Vec(up), BaselineForward = Vec(forward),
+                            Tick = tick
+                        };
+                        modOwnedBrakePreparationWheelGridPoses[grid.EntityId] = state;
+                    }
+                    else if (tick > state.Tick)
+                    {
+                        double positionSpeed, positionDrift, angularSpeed, orientationDrift;
+                        var stable = ModOwnedBrakePreparationPolicy.IsStationaryTransformSample(
+                            state.Position, Vec(position), state.BaselinePosition,
+                            state.Right, state.Up, state.Forward, Vec(right), Vec(up), Vec(forward),
+                            state.BaselineRight, state.BaselineUp, state.BaselineForward,
+                            state.Tick, tick, rawSpeed,
+                            ModOwnedBrakePreparationPolicy.MaximumWheelGridReportedSpeedWithPoseMetersPerSecond,
+                            rawAngular,
+                            out positionSpeed, out positionDrift, out angularSpeed, out orientationDrift);
+                        state.PositionSpeed = positionSpeed;
+                        state.PositionDrift = positionDrift;
+                        state.AngularSpeed = angularSpeed;
+                        state.OrientationDrift = orientationDrift;
+                        state.StableSamples = stable ? state.StableSamples + 1 : 0;
+                        state.Stable = stable && state.StableSamples >= ModOwnedBrakePreparationPolicy.RequiredStationarySamples;
+                        state.Tick = tick;
+                        state.Position = Vec(position); state.Right = Vec(right); state.Up = Vec(up); state.Forward = Vec(forward);
+                        if (!stable)
+                        {
+                            state.BaselinePosition = Vec(position); state.BaselineRight = Vec(right);
+                            state.BaselineUp = Vec(up); state.BaselineForward = Vec(forward);
+                        }
+                    }
+                    var rawWithinPoseCeiling = Finite(rawSpeed) && rawSpeed <= ModOwnedBrakePreparationPolicy.MaximumWheelGridReportedSpeedWithPoseMetersPerSecond &&
+                        Finite(rawAngular) && rawAngular <= ModOwnedBrakePreparationPolicy.MaximumReportedAngularSpeedWithPoseRadiansPerSecond;
+                    var gridStable = state.Stable && rawWithinPoseCeiling;
+                    allStable &= gridStable;
+                    details.Add(grid.EntityId.ToString(CultureInfo.InvariantCulture) +
+                        ":stable=" + gridStable + ":samples=" + state.StableSamples +
+                        ":poseSpeed=" + F(state.PositionSpeed) + ":drift=" + F(state.PositionDrift) +
+                        ":poseAngular=" + F(state.AngularSpeed) + ":orientationDrift=" + F(state.OrientationDrift) +
+                        ":rawSpeed=" + F(rawSpeed) + ":rawAngular=" + F(rawAngular));
+                }
+            }
+            foreach (var id in new List<long>(modOwnedBrakePreparationWheelGridPoses.Keys))
+                if (!seen.Contains(id)) modOwnedBrakePreparationWheelGridPoses.Remove(id);
+            evidence = string.Join("|", details.ToArray());
+            return allStable && seen.Count == 4;
+        }
+
+        private static double[] Vec(Vector3D value)
+        {
+            return new[] { value.X, value.Y, value.Z };
+        }
+
+        private bool IsExactWArrivalSettlePhysicalStateSafe(out string reason,
+            bool pathBudgetSettling = false)
+        {
+            reason = "arrival-settle physical evidence unavailable";
+            if (!string.Equals(LocalVehicleTestInstance, LocalVehicleTestBindingPolicy.SmoothWInstance,
+                    StringComparison.Ordinal) ||
+                controllerId != LocalVehicleTestBindingPolicy.SmoothWControllerId ||
+                !Finite(maxSpeed) || maxSpeed < 0.1 || !Finite(arrivalRadius) || arrivalRadius <= 0)
+            {
+                reason = "exact W command binding or arrival bounds mismatch";
+                return false;
+            }
+            MyEntity entity;
+            if (!MyEntities.TryGetEntityById(controllerId, out entity))
+            { reason = "exact controller entity unavailable"; return false; }
+            var target = entity as MyShipController;
+            if (target == null || target.Closed || target.CubeGrid == null ||
+                target.CubeGrid.EntityId != LocalVehicleTestBindingPolicy.SmoothWGridId ||
+                target.CubeGrid.Physics == null || target.GridWheels == null ||
+                target.GridWheels.Wheels == null || target.GridWheels.WheelCount != 4 ||
+                !target.GridWheels.HandBrake)
+            {
+                reason = "exact controller, grid physics, four-wheel inventory, or grid handbrake readback failed";
+                return false;
+            }
+            var shipController = target as Sandbox.ModAPI.Ingame.IMyShipController;
+            var flightMovement = target as Sandbox.ModAPI.Ingame.IMyFlightMovementBlock;
+            if (shipController == null || shipController.IsUnderControl ||
+                (flightMovement != null && flightMovement.IsAutoPilotEnabled))
+            {
+                reason = "controller unavailable, piloted, or autopilot enabled";
+                return false;
+            }
+            var position = target.PositionComp.GetPosition();
+            var distance = Vector3D.Distance(position, navigationTarget);
+            var reportedSpeed = shipController.GetShipSpeed();
+            var physicsSpeed = new Vector3D(target.CubeGrid.Physics.LinearVelocity).Length();
+            if (!Finite(position.X) || !Finite(position.Y) || !Finite(position.Z) ||
+                !Finite(distance) || (!pathBudgetSettling && distance > arrivalRadius + 0.05) ||
+                !Finite(reportedSpeed) || !Finite(physicsSpeed) ||
+                reportedSpeed > maxSpeed + 0.02 || physicsSpeed > maxSpeed + 0.02)
+            {
+                reason = "pose or speed outside arrival-settle bound: distance=" + F(distance) +
+                    ";arrivalRadius=" + F(arrivalRadius) + ";reportedSpeed=" + F(reportedSpeed) +
+                    ";physicsSpeed=" + F(physicsSpeed) + ";maxSpeed=" + F(maxSpeed);
+                return false;
+            }
+            var wheelIds = new List<long>();
+            var wheelGridIds = new List<long>();
+            foreach (var wheel in target.GridWheels.Wheels)
+            {
+                if (wheel == null || wheel.Closed || wheel.CubeGrid == null || wheel.RotorGrid == null)
+                { reason = "exact wheel component or mechanical subgrid unavailable"; return false; }
+                if (!wheel.Handbrake)
+                {
+                    reason = "exact wheel handbrake readback is false for wheel " + wheel.EntityId;
+                    return false;
+                }
+                if (!Finite(wheel.SteeringOverride) ||
+                    !Finite(wheel.PropulsionOverride) ||
+                    Math.Abs(wheel.SteeringOverride) > 0.001 ||
+                    Math.Abs(wheel.PropulsionOverride) > 0.001)
+                {
+                    reason = "exact wheel overrides are not neutral for wheel " + wheel.EntityId;
+                    return false;
+                }
+                wheelIds.Add(wheel.EntityId);
+                wheelGridIds.Add(wheel.RotorGrid.EntityId);
+            }
+            if (!LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestInstance,
+                    wheelIds, wheelGridIds))
+            { reason = "exact four-wheel mechanical-grid map mismatch"; return false; }
+            reason = "safe";
+            return true;
+        }
+
+        private bool IsExactWNavigationTerrainHoldPhysicalStateSafe(out string reason)
+        {
+            reason = "terrain safe-hold physical evidence unavailable";
+            var exactWBinding = string.Equals(LocalVehicleTestInstance,
+                    LocalVehicleTestBindingPolicy.SmoothWInstance, StringComparison.Ordinal) &&
+                commandKind == "drive-to-coordinate-depth" &&
+                controllerId == LocalVehicleTestBindingPolicy.SmoothWControllerId &&
+                expectedGridId == LocalVehicleTestBindingPolicy.SmoothWGridId;
+            if (!exactWBinding || !Finite(maxSpeed) || maxSpeed < 0.1 || maxSpeed > 0.8)
+            {
+                reason = "exact W navigation binding or speed cap mismatch";
+                return false;
+            }
+
+            MyEntity entity;
+            if (!MyEntities.TryGetEntityById(controllerId, out entity))
+            { reason = "exact controller entity unavailable"; return false; }
+            var target = entity as MyShipController;
+            if (target == null || target.Closed || target.CubeGrid == null ||
+                target.CubeGrid.EntityId != expectedGridId || target.CubeGrid.Physics == null ||
+                target.GridWheels == null || target.GridWheels.Wheels == null ||
+                target.GridWheels.WheelCount != 4 || !target.GridWheels.HandBrake)
+            {
+                reason = "exact controller, grid physics, four-wheel inventory, or grid handbrake readback failed";
+                return false;
+            }
+
+            var shipController = target as Sandbox.ModAPI.Ingame.IMyShipController;
+            var flightMovement = target as Sandbox.ModAPI.Ingame.IMyFlightMovementBlock;
+            var operatorFree = shipController != null && !shipController.IsUnderControl;
+            var autopilotDisabled = flightMovement == null || !flightMovement.IsAutoPilotEnabled;
+            var reportedSpeed = shipController == null ? double.NaN : shipController.GetShipSpeed();
+            var physicsSpeed = new Vector3D(target.CubeGrid.Physics.LinearVelocity).Length();
+            var livenessReason = modSessionLivenessFresh && modSessionLiveness != null
+                ? modSessionLiveness.TerminalReason ?? string.Empty : string.Empty;
+            var reverseBrakeHold = livenessReason.StartsWith(
+                    "confirmed forward obstacle; neutral brake hold before fresh rear swept-path revalidation",
+                    StringComparison.Ordinal) || livenessReason.StartsWith(
+                    "bounded reverse recovery waiting for stationary brake samples=",
+                    StringComparison.Ordinal);
+            if (reverseBrakeHold && reverseBrakeTransitionFirstTick < 0)
+                reverseBrakeTransitionFirstTick = modSessionLiveness.SimulationTick;
+            if (!reverseBrakeHold) reverseBrakeTransitionFirstTick = -1;
+            var boundedReverseBrakeTransition = reverseBrakeHold &&
+                reverseBrakeTransitionFirstTick >= 0 &&
+                modSessionLiveness.SimulationTick >= reverseBrakeTransitionFirstTick &&
+                modSessionLiveness.SimulationTick - reverseBrakeTransitionFirstTick <= 60;
+            var allWheelHandbrakesActive = true;
+            var wheelOverridesNeutral = true;
+            var wheelIds = new List<long>();
+            var wheelGridIds = new List<long>();
+            foreach (var wheel in target.GridWheels.Wheels)
+            {
+                if (wheel == null || wheel.Closed || wheel.CubeGrid == null || wheel.RotorGrid == null)
+                { reason = "exact wheel component or mechanical subgrid unavailable"; return false; }
+                allWheelHandbrakesActive &= wheel.Handbrake;
+                wheelOverridesNeutral &= Finite(wheel.SteeringOverride) && Finite(wheel.PropulsionOverride) &&
+                    Math.Abs(wheel.SteeringOverride) <= 0.001 && Math.Abs(wheel.PropulsionOverride) <= 0.001;
+                wheelIds.Add(wheel.EntityId);
+                wheelGridIds.Add(wheel.RotorGrid.EntityId);
+            }
+            var exactFourWheelMap = LocalVehicleTestBindingPolicy.HasExactWheelMap(
+                LocalVehicleTestInstance, wheelIds, wheelGridIds);
+            var safe = ModOwnedDepthLivenessPolicy.IsSafeWNavigationTerrainHoldPhysicalState(
+                exactWBinding, target.IsFunctional && target.CubeGrid.Physics != null,
+                exactFourWheelMap, target.GridWheels.HandBrake, allWheelHandbrakesActive,
+                wheelOverridesNeutral, operatorFree, autopilotDisabled, reportedSpeed,
+                physicsSpeed, maxSpeed, boundedReverseBrakeTransition);
+            reason = safe ? "safe; exact W controller and four wheel subgrids are handbraked; overrides neutral; speed bounded" :
+                "terrain safe-hold physical state failed: controllerFunctional=" + target.IsFunctional +
+                ";operatorFree=" + operatorFree + ";autopilotDisabled=" + autopilotDisabled +
+                ";exactWheelMap=" + exactFourWheelMap + ";gridHandBrake=" + target.GridWheels.HandBrake +
+                ";allWheelHandbrakes=" + allWheelHandbrakesActive + ";wheelOverridesNeutral=" +
+                wheelOverridesNeutral + ";reportedSpeedMps=" + F(reportedSpeed) +
+                ";physicsSpeedMps=" + F(physicsSpeed) + ";maxSpeedMps=" + F(maxSpeed) +
+                ";reverseBrakeTransition=" + boundedReverseBrakeTransition;
+            return safe;
+        }
+
+        private bool SetWNavigationBrakeState(bool active, out string evidence)
+        {
+            evidence = "exact-W-brake-controller-unavailable";
+            if (!string.Equals(LocalVehicleTestInstance, LocalVehicleTestBindingPolicy.SmoothWInstance, StringComparison.Ordinal) ||
+                controllerId != LocalVehicleTestBindingPolicy.SmoothWControllerId)
+                return false;
+            MyEntity entity;
+            if (!MyEntities.TryGetEntityById(controllerId, out entity)) return false;
+            var target = entity as MyShipController;
+            if (target == null || target.Closed || target.CubeGrid == null ||
+                target.CubeGrid.EntityId != LocalVehicleTestBindingPolicy.SmoothWGridId ||
+                target.GridWheels == null || target.GridWheels.Wheels == null ||
+                target.GridWheels.Wheels.Count != 4) return false;
+            var wheels = new List<Sandbox.Game.Entities.Cube.MyMotorSuspension>();
+            foreach (var wheel in target.GridWheels.Wheels) wheels.Add(wheel);
+            var ids = new List<long>();
+            var grids = new List<long>();
+            foreach (var wheel in wheels)
+            {
+                if (wheel == null || wheel.Closed || wheel.CubeGrid == null || wheel.RotorGrid == null)
+                    return false;
+                ids.Add(wheel.EntityId);
+                grids.Add(wheel.RotorGrid.EntityId);
+            }
+            if (!LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestInstance, ids, grids)) return false;
+            try
+            {
+                target.GridWheels.Brake = active;
+                target.GridWheels.HandBrake = active;
+                foreach (var wheel in wheels)
+                {
+                    wheel.Brake = active;
+                    wheel.Handbrake = active;
+                }
+                var readback = target.GridWheels.Brake == active && target.GridWheels.HandBrake == active;
+                foreach (var wheel in wheels)
+                    readback &= wheel.Brake == active && wheel.Handbrake == active;
+                evidence = "grid=" + target.CubeGrid.EntityId + ";controller=" + target.EntityId +
+                    ";brake=" + target.GridWheels.Brake + ";handbrake=" + target.GridWheels.HandBrake +
+                    ";wheelState=" + DescribeWheelBrakeState(target) + ";readback=" + readback;
+                return readback;
+            }
+            catch (Exception error)
+            {
+                evidence = "brake-write-error=" + error.GetType().Name;
+                return false;
+            }
+        }
+
+        private bool ReapplyWNavigationBrakes(string reason)
+        {
+            if (!modOwnedNavigationBrakeReleased) return true;
+            var restored = SetWNavigationBrakeState(true, out var evidence);
+            modOwnedNavigationBrakeReleased = false;
+            modOwnedBrakeReleasePending = false;
+            MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=brake-preparation operation=" + operationId +
+                " status=" + (restored ? "reapplied" : "restore-failed") +
+                " actuatorDispatch=brake-only reason=" + (reason ?? "unknown").Replace(' ', '_') +
+                " evidence=" + (evidence ?? "unavailable").Replace(' ', '_'));
+            return restored;
         }
 
         private MovementPreflight BuildMovementPreflight()
@@ -4281,6 +5880,24 @@ namespace Voidwright.ServerPlugin
                 "VRageCage command ownership and WorldStorage handshake", now));
 
             return new MovementPreflight(runId, operationId, fixtureFingerprint, stateFingerprint, now, checks);
+        }
+
+        private string DescribePreflightDecision(MovementPreflight preflight)
+        {
+            if (preflight == null) return "unavailable";
+            var nonPassing = preflight.NonPassingSummary();
+            return "checks=" + preflight.PassingCount + "/" + preflight.TotalCount +
+                ";invalidated=" + preflight.Invalidated +
+                ";run=" + preflight.RunId + ";operation=" + preflight.OperationId +
+                ";nonPassing=" + (string.IsNullOrEmpty(nonPassing) ? "none" : nonPassing) +
+                ";heartbeatFresh=" + modHeartbeatFresh +
+                ";heartbeatTick=" + (modHeartbeat == null ? -1 : modHeartbeat.SimulationTick) +
+                ";approvalFilePresent=" + modApprovalFilePresent +
+                ";approvalWriteAgeMs=" + (lastModApprovalWriteAttemptUtc == DateTime.MinValue
+                    ? "unknown" : Math.Max(0, (DateTime.UtcNow - lastModApprovalWriteAttemptUtc).TotalMilliseconds)
+                        .ToString("0", CultureInfo.InvariantCulture)) +
+                ";handshake=" + (string.IsNullOrEmpty(modHandshakeReason)
+                    ? "unknown" : modHandshakeReason.Replace(' ', '_'));
         }
 
         private PreflightCheck Check(string name, PreflightStatus status, string reason,
@@ -4638,6 +6255,64 @@ namespace Voidwright.ServerPlugin
                 ReadSensorCommand();
                 return;
             }
+            if (commandKind == "suspension-calibration")
+            {
+                operationId = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_OPERATION_ID");
+                var discoveryRun = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_AGENT_DISCOVERY_RUN_ID");
+                var discoveryFingerprint = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_AGENT_DISCOVERY_FINGERPRINT");
+                var segments = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_MANEUVER_SEGMENTS") ?? string.Empty;
+                long calibrationController, calibrationGrid, calibrationCamera, calibrationAgentCore, calibrationDiscoveryTick;
+                double calibrationSpeed;
+                int calibrationTicks;
+                if (!IsHexIdentity(operationId) ||
+                    !long.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_CONTROLLER_ID"), NumberStyles.None, CultureInfo.InvariantCulture, out calibrationController) ||
+                    !long.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_GRID_ID"), NumberStyles.None, CultureInfo.InvariantCulture, out calibrationGrid) ||
+                    !long.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_DEPTH_CAMERA_ID"), NumberStyles.None, CultureInfo.InvariantCulture, out calibrationCamera) ||
+                    !long.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_AGENT_CORE_ID"), NumberStyles.None, CultureInfo.InvariantCulture, out calibrationAgentCore) ||
+                    !IsHexIdentity(discoveryRun) ||
+                    !long.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_AGENT_DISCOVERY_TICK"), NumberStyles.None, CultureInfo.InvariantCulture, out calibrationDiscoveryTick) ||
+                    !IsHexDigest(discoveryFingerprint) ||
+                    !double.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_MAX_SPEED"), NumberStyles.Float, CultureInfo.InvariantCulture, out calibrationSpeed) ||
+                    !int.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_TIMEOUT_TICKS"), NumberStyles.None, CultureInfo.InvariantCulture, out calibrationTicks) ||
+                    calibrationController != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWControllerId ||
+                    calibrationGrid != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWGridId ||
+                    calibrationCamera != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWCameraId ||
+                    calibrationAgentCore != Voidwright.Core.LocalVehicleTestBindingPolicy.SmoothWAgentCoreId ||
+                    calibrationDiscoveryTick < 0 || calibrationSpeed != 0.1 || calibrationTicks != 1800 ||
+                    segments.Length != 0 ||
+                    Environment.GetEnvironmentVariable("VRAGECAGE_LAB_REVERSE") != "false")
+                    throw new InvalidOperationException("Invalid exact W zero-motion suspension-calibration command.");
+                controllerId = calibrationController;
+                expectedGridId = calibrationGrid;
+                expectedAgentCoreId = calibrationAgentCore;
+                expectedDiscoveryRunId = discoveryRun;
+                expectedDiscoveryTick = calibrationDiscoveryTick;
+                expectedDiscoveryFingerprint = discoveryFingerprint;
+                navigationDepthCameraId = calibrationCamera;
+                maxSpeed = calibrationSpeed;
+                timeoutTicks = calibrationTicks;
+                navigationTarget = Vector3D.Zero;
+                arrivalRadius = 0.5;
+                navigationStartDelayTicks = 0;
+                navigationStartDelayRemaining = 0;
+                driveReverse = false;
+                directManeuverPlan = null;
+                directWriterAuditAttempted = false;
+                directWriterAuditPassed = false;
+                directWriterAuditEvidence = "not-audited";
+                modPreflightPersisted = false;
+                calibrationBrakeStabilizationLogged = false;
+                calibrationHostPreviousUtc = DateTime.MinValue;
+                calibrationHostStationarySamples = 0;
+                calibrationHostPoseSpeed = double.PositiveInfinity;
+                calibrationHostPoseAngularSpeed = double.PositiveInfinity;
+                lastPersistedModHeartbeatTick = long.MinValue;
+                lastPersistedModPreflightPass = false;
+                MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=suspension-calibration operation=" + operationId +
+                    " controllerId=" + controllerId + " gridId=" + expectedGridId + " cameraId=" + navigationDepthCameraId +
+                    " maxSpeedMps=" + F(maxSpeed) + " timeoutTicks=" + timeoutTicks + " actuatorDispatch=none status=accepted");
+                return;
+            }
             if (commandKind == "direct-maneuver" || commandKind == "preflight-only")
             {
                 operationId = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_OPERATION_ID");
@@ -4809,8 +6484,19 @@ namespace Voidwright.ServerPlugin
             var rawStartDelay = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_START_DELAY_TICKS");
             var parsedStartDelay = 0;
             var depthMode = commandKind == "drive-to-coordinate-depth";
+            var reverseSetting = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_REVERSE");
+            var parsedReverse = false;
+            if (!string.IsNullOrEmpty(reverseSetting) &&
+                !bool.TryParse(reverseSetting, out parsedReverse))
+                throw new InvalidOperationException("Invalid bounded VRageCage navigation reverse setting.");
             expectedGridId = 0;
             expectedAgentCoreId = 0;
+            var rawGrid = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_GRID_ID");
+            var rawAgentCore = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_AGENT_CORE_ID");
+            var rawDiscoveryRun = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_AGENT_DISCOVERY_RUN_ID");
+            var rawDiscoveryTick = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_AGENT_DISCOVERY_TICK");
+            var rawDiscoveryFingerprint = Environment.GetEnvironmentVariable("VRAGECAGE_LAB_AGENT_DISCOVERY_FINGERPRINT");
+            long parsedGrid = 0, parsedAgentCore = 0, parsedDiscoveryTick = 0;
             if (!string.IsNullOrEmpty(rawStartDelay) &&
                 !int.TryParse(rawStartDelay, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedStartDelay))
                 throw new InvalidOperationException("Invalid bounded VRageCage navigation start delay.");
@@ -4823,10 +6509,21 @@ namespace Voidwright.ServerPlugin
                 !double.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_MAX_SPEED"), NumberStyles.Float, CultureInfo.InvariantCulture, out parsedSpeed) ||
                 !double.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_ARRIVAL_RADIUS"), NumberStyles.Float, CultureInfo.InvariantCulture, out parsedRadius) ||
                 !double.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_TARGET_OFFSET_LEFT"), NumberStyles.Float, CultureInfo.InvariantCulture, out parsedOffsetLeft) ||
-                (depthMode && !long.TryParse(rawDepthCamera, out parsedDepthCamera)) ||
+                (depthMode && (!long.TryParse(rawDepthCamera, out parsedDepthCamera) ||
+                    !long.TryParse(rawGrid, NumberStyles.None, CultureInfo.InvariantCulture, out parsedGrid) || parsedGrid <= 0 ||
+                    !long.TryParse(rawAgentCore, NumberStyles.None, CultureInfo.InvariantCulture, out parsedAgentCore) || parsedAgentCore <= 0 ||
+                    !IsHexIdentity(rawDiscoveryRun) ||
+                    !long.TryParse(rawDiscoveryTick, NumberStyles.None, CultureInfo.InvariantCulture, out parsedDiscoveryTick) || parsedDiscoveryTick < 0 ||
+                    !IsHexDigest(rawDiscoveryFingerprint))) ||
                 !int.TryParse(Environment.GetEnvironmentVariable("VRAGECAGE_LAB_TIMEOUT_TICKS"), out parsedTicks) ||
                 parsedController <= 0 || parsedSpeed < 0.1 || parsedSpeed > 5 ||
-                (depthMode && (parsedDepthCamera <= 0 || parsedSpeed > 0.8 || parsedTicks > 1800)) ||
+                (parsedReverse && (!depthMode || !PreflightRunContext.IsExtendedWZoneCommand(
+                    Environment.GetEnvironmentVariable("VRAGECAGE_LAB_FIXTURE_ID"), navigationZone,
+                    x, y, z, parsedSpeed, parsedTicks))) ||
+                (depthMode && (parsedDepthCamera <= 0 || parsedSpeed > 0.8 ||
+                    (parsedTicks > 1800 && !PreflightRunContext.IsExtendedWZoneCommand(
+                        Environment.GetEnvironmentVariable("VRAGECAGE_LAB_FIXTURE_ID"), navigationZone,
+                        x, y, z, parsedSpeed, parsedTicks)))) ||
                 (parsedStartDelay < 0 || parsedStartDelay > 3600 || (!depthMode && parsedStartDelay != 0)) ||
                 (!depthMode && !string.IsNullOrEmpty(rawDepthCamera)) ||
                 parsedRadius < 0.5 || parsedRadius > 10 || Math.Abs(parsedOffsetLeft) > 10 ||
@@ -4841,6 +6538,14 @@ namespace Voidwright.ServerPlugin
             arrivalRadius = parsedRadius;
             navigationOffsetLeft = parsedOffsetLeft;
             navigationDepthCameraId = parsedDepthCamera;
+            if (depthMode)
+            {
+                expectedGridId = parsedGrid;
+                expectedAgentCoreId = parsedAgentCore;
+                expectedDiscoveryRunId = rawDiscoveryRun;
+                expectedDiscoveryTick = parsedDiscoveryTick;
+                expectedDiscoveryFingerprint = rawDiscoveryFingerprint;
+            }
             navigationDepthDirectClearFrames = 0;
             navigationDepthChosenHeading = 0;
             navigationDepthMinimumClearance = 0;
@@ -4850,6 +6555,7 @@ namespace Voidwright.ServerPlugin
             navigationStartDelayTicks = parsedStartDelay;
             navigationStartDelayRemaining = parsedStartDelay;
             timeoutTicks = parsedTicks + parsedStartDelay;
+            driveReverse = parsedReverse;
             MyLog.Default.WriteLineAndConsole(
                 "Voidwright evidence: type=server-control operation=" + operationId +
                 " controllerId=" + controllerId + " action=" + commandKind + " zone=" + navigationZone +
@@ -6080,6 +7786,12 @@ namespace Voidwright.ServerPlugin
             var planarVelocity = controlVelocity - up * Vector3D.Dot(controlVelocity, up);
             var speed = planarVelocity.Length();
             var safetySpeed = Math.Max(velocity.Length(), controlVelocity.Length());
+            var arrivalPositionVelocityFresh = depthMode && navigationDepthPositionVelocityReady &&
+                elapsedTicks - navigationDepthVelocityAnchorTick <= 20;
+            var arrivalPositionSpeed = navigationDepthPositionVelocity.Length();
+            var keepBrakingForArrival = DepthArrivalPolicy.ShouldContinueBrakingForArrival(
+                depthMode, speed, velocity.Length(), arrivalPositionVelocityFresh,
+                arrivalPositionSpeed);
             if (navigationDepthCameraId > 0 && !navigationDepthStartupSettled)
             {
                 controller.GridWheels.AngularVelocity = Vector3.Zero;
@@ -6198,7 +7910,7 @@ namespace Voidwright.ServerPlugin
             // claiming arrival.
             if (depthMode && distance <= arrivalRadius && !verticalWithinArrivalRadius)
             {
-                if (speed > 0.05)
+                if (keepBrakingForArrival)
                 {
                     controller.GridWheels.Brake = true;
                     controller.GridWheels.AngularVelocity = Vector3.Zero;
@@ -6209,7 +7921,10 @@ namespace Voidwright.ServerPlugin
                             "Voidwright evidence: type=server-control operation=" + operationId +
                             " controllerId=" + controllerId + " action=drive-to-coordinate" +
                             " status=settling zone=" + navigationZone +
-                            " targetDistance=" + F(distance) + " speed=" + F(speed) + " brake=true");
+                            " targetDistance=" + F(distance) + " planarSpeed=" + F(speed) +
+                            " reportedSpeed=" + F(velocity.Length()) +
+                            " positionSpeed=" + (arrivalPositionVelocityFresh
+                                ? F(arrivalPositionSpeed) : "unavailable") + " brake=true");
                     return;
                 }
                 FinishNavigation("depth-arrival-vertical-offset", distance, spatialDistance,
@@ -6227,7 +7942,7 @@ namespace Voidwright.ServerPlugin
                         verticalError, 0);
                     return;
                 }
-                if (speed > 0.05)
+                if (keepBrakingForArrival)
                 {
                     controller.GridWheels.Brake = true;
                     controller.GridWheels.AngularVelocity = Vector3.Zero;
@@ -6239,7 +7954,10 @@ namespace Voidwright.ServerPlugin
                             " controllerId=" + controllerId + " action=drive-to-coordinate" +
                             " status=settling zone=" + navigationZone +
                             " targetDistance=" + F(distance) + " spatialDistance=" + F(spatialDistance) +
-                            " worldArrivalRadius=" + F(arrivalRadius) + " speed=" + F(speed) + " brake=true");
+                            " worldArrivalRadius=" + F(arrivalRadius) +
+                            " planarSpeed=" + F(speed) + " reportedSpeed=" + F(velocity.Length()) +
+                            " positionSpeed=" + (arrivalPositionVelocityFresh
+                                ? F(arrivalPositionSpeed) : "unavailable") + " brake=true");
                     return;
                 }
                 if (commandKind == "drive-recorded-route" && routeWaypoints != null &&
@@ -6256,6 +7974,19 @@ namespace Voidwright.ServerPlugin
                     return;
                 }
                 FinishNavigation("complete", distance, spatialDistance, verticalError, 0);
+                return;
+            }
+            if (depthMode && NavigationPathBudgetPolicy.ShouldBeginStopping(
+                    navigationPathLengthMeters, NavigationPathBudgetPolicy.MaximumPathMeters,
+                    NavigationPathBudgetPolicy.StoppingReserveMeters))
+            {
+                MyLog.Default.WriteLineAndConsole(
+                    "Voidwright evidence: type=depth-controller operation=" + operationId +
+                    " status=path-budget-stop pathLengthMeters=" + F(navigationPathLengthMeters) +
+                    " maximumPathMeters=" + F(NavigationPathBudgetPolicy.MaximumPathMeters) +
+                    " stoppingReserveMeters=" + F(NavigationPathBudgetPolicy.StoppingReserveMeters));
+                FinishNavigation("depth-path-budget", distance, spatialDistance, verticalError,
+                    lastNavigationHeadingError);
                 return;
             }
             // Use the truck Remote Control's physical nose as its navigation
@@ -6623,6 +8354,24 @@ namespace Voidwright.ServerPlugin
         private void FinishNavigation(string status, double distance, double spatialDistance,
                                       double verticalError, double heading)
         {
+            var latchDepthParkingBrake = LandArrivalSettlePolicy.ShouldLatchParkingBrake(
+                navigationDepthCameraId > 0, string.Equals(status, "complete", StringComparison.Ordinal));
+            if (latchDepthParkingBrake && controller != null && !controller.MarkedForClose &&
+                controller.GridWheels != null)
+            {
+                // A timed-out/failed depth operation can leave the rover on a
+                // grade with residual velocity. Keep the exact vehicle parked
+                // after actuator neutralization instead of restoring a
+                // handbrake-off state and allowing uncommanded drift.
+                controller.GridWheels.Brake = true;
+                controller.GridWheels.HandBrake = true;
+                originalHandBrake = true;
+                MyLog.Default.WriteLineAndConsole(
+                    "Voidwright evidence: type=server-control operation=" + operationId +
+                    " controllerId=" + controllerId + " action=depth-terminal-brake-hold" +
+                    " status=" + status + " brake=" + controller.GridWheels.Brake +
+                    " handBrake=" + controller.GridWheels.HandBrake);
+            }
             Neutralize();
             terminal = true;
             if (navigationDepthCameraId > 0 && navigationDepthScanReady &&

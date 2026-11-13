@@ -8,6 +8,9 @@
     <LangVersion>7.3</LangVersion>
     <SpaceEngineersBin64 Condition="'$(SpaceEngineersBin64)' == ''">References</SpaceEngineersBin64>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(VoidwrightLabBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);VOIDWRIGHT_ENABLE_LAB_PREFLIGHT</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <Reference Include="Sandbox.Game" HintPath="$(SpaceEngineersBin64)/Sandbox.Game.dll" Private="false" />
     <Reference Include="Sandbox.Common" HintPath="$(SpaceEngineersBin64)/Sandbox.Common.dll" Private="false" />

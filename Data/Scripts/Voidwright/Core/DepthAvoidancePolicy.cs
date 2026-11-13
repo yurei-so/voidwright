@@ -28,11 +28,22 @@ namespace Voidwright.Core
     {
         private const float MaximumWheelPower = 0.15f;
         private const double MaximumDriveDuty = 0.4;
+        // Leave enough room for the controller to apply reverse wheel torque
+        // before measured speed reaches the configured hard cap.
+        private const double SpeedControlHeadroomFraction = 0.5;
         private const double DetourReleaseClearanceMarginMeters = 1.2;
         private const int DetourReleaseClearFramesRequired = 3;
 
         public static bool IsNavigationPermitted(DepthAvoidanceStatus status)
             => status == DepthAvoidanceStatus.Clear || status == DepthAvoidanceStatus.Avoid;
+
+        /// <summary>
+        /// A clear point-ray corridor may suggest a heading, but motion also requires
+        /// an independent vehicle-envelope and support evaluation.
+        /// </summary>
+        public static bool IsNavigationPermitted(DepthAvoidanceStatus status,
+            VehicleClearanceResult vehicleClearance)
+            => IsNavigationPermitted(status) && VehicleAwareClearancePolicy.IsMotionPermitted(vehicleClearance);
 
         public static float LimitWheelPower(float savedPower)
         {
@@ -43,12 +54,21 @@ namespace Voidwright.Core
 
         public static double LimitDriveDuty(double requestedDuty)
         {
-            if (!Finite(requestedDuty) || requestedDuty <= 0) return 0;
-            return Math.Min(requestedDuty, MaximumDriveDuty);
+            if (!Finite(requestedDuty)) return 0;
+            return Math.Max(-MaximumDriveDuty, Math.Min(requestedDuty, MaximumDriveDuty));
+        }
+
+        public static double ControlSpeedTarget(double maximumSpeed)
+        {
+            if (!Finite(maximumSpeed) || maximumSpeed <= 0) return 0;
+            return maximumSpeed * (1.0 - SpeedControlHeadroomFraction);
         }
 
         public static double SignedDriveDuty(double requestedDuty, bool reversing)
         {
+            // Negative LAND throttle is an active deceleration request from the
+            // follower. Keep it signed so the adapter can apply bounded reverse
+            // wheel torque when forward speed exceeds its control target.
             var duty = LimitDriveDuty(requestedDuty);
             return reversing ? -duty : duty;
         }
@@ -56,12 +76,17 @@ namespace Voidwright.Core
         public static double SteeringCommand(double headingRadians, bool reversing)
         {
             if (!Finite(headingRadians)) return 0;
-            var command = headingRadians / (Math.PI / 6.0);
+            // W's measured LAND yaw response requires an inverted heading map;
+            // the command is then adapted per suspension's InvertSteer setting.
+            var command = -headingRadians / (Math.PI / 12.0);
             command = Math.Max(-1.0, Math.Min(1.0, command));
             // In the V4 Red Truck's measured forward response, the signed
-            // heading command reduces heading error; reversing swaps the map.
+            // propulsion command reduces heading error; reversing swaps steering.
             return reversing ? -command : command;
         }
+
+        public static double ResolveSteeringOverride(double requestedHeadingCommand, bool invertSteer)
+            => WheelSteeringMapping.ResolveDirectOverride(requestedHeadingCommand, invertSteer);
 
         public static DepthAvoidanceDecision SelectHeading(
             double targetHeadingRadians,
@@ -162,31 +187,39 @@ namespace Voidwright.Core
                 };
             }
 
-            var bestIndex = -1;
-            var bestScore = double.MaxValue;
-            var bestClearance = 0.0;
             var preferredTurnSign = Math.Abs(previousHeadingRadians) > 0.08
                 ? (previousHeadingRadians > 0 ? 1 : -1)
                 : Math.Abs(targetHeadingRadians) > 0.08
                     ? (targetHeadingRadians > 0 ? -1 : 1) : 0;
-            for (var index = 1; index < beamAnglesRadians.Length - 1; index++)
+            var bestIndex = -1;
+            var bestScore = double.MaxValue;
+            var bestClearance = 0.0;
+            // Preserve the normal preference for steering away from a blocked
+            // target. If that side has no valid corridor, allow the opposite
+            // side only when its complete three-ray clearance also passes.
+            for (var pass = 0; pass < 2 && bestIndex < 0; pass++)
             {
-                var clearance = Math.Min(beamClearancesMeters[index - 1],
-                    Math.Min(beamClearancesMeters[index], beamClearancesMeters[index + 1]));
-                if (clearance < requiredClearanceMeters) continue;
-
-                var angle = beamAnglesRadians[index];
-                if ((preferredTurnSign > 0 && angle <= 0) ||
-                    (preferredTurnSign < 0 && angle >= 0)) continue;
-                var score = Math.Abs(angle - targetHeadingRadians) +
-                            0.15 * Math.Abs(angle) +
-                            0.20 * Math.Abs(angle - previousHeadingRadians) -
-                            0.50 * (clearance - requiredClearanceMeters);
-                if (score < bestScore)
+                var enforcePreferredSide = pass == 0 && preferredTurnSign != 0;
+                for (var index = 1; index < beamAnglesRadians.Length - 1; index++)
                 {
-                    bestIndex = index;
-                    bestScore = score;
-                    bestClearance = clearance;
+                    var clearance = Math.Min(beamClearancesMeters[index - 1],
+                        Math.Min(beamClearancesMeters[index], beamClearancesMeters[index + 1]));
+                    if (clearance < requiredClearanceMeters) continue;
+
+                    var angle = beamAnglesRadians[index];
+                    if (enforcePreferredSide &&
+                        ((preferredTurnSign > 0 && angle <= 0) ||
+                         (preferredTurnSign < 0 && angle >= 0))) continue;
+                    var score = Math.Abs(angle - targetHeadingRadians) +
+                                0.15 * Math.Abs(angle) +
+                                0.20 * Math.Abs(angle - previousHeadingRadians) -
+                                0.50 * (clearance - requiredClearanceMeters);
+                    if (score < bestScore)
+                    {
+                        bestIndex = index;
+                        bestScore = score;
+                        bestClearance = clearance;
+                    }
                 }
             }
 

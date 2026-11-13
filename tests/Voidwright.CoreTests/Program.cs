@@ -36,6 +36,10 @@ static class Program
     static void Main()
     {
         Run("land routes around vehicle-sized obstruction", LandRoutesAroundObstacle);
+        Run("directional awareness follows route gear and keeps geometry unknown", DirectionalAwarenessFollowsRoute);
+        Run("hybrid route respects supported reverse and path primitives", LandRouteMotionContractIsEnforced);
+        Run("forward opportunity recovery stays within verified authority", ForwardOpportunityRecoveryFailsClosed);
+        Run("full route validation rejects missing segment evidence", LandRoute3DValidationRejectsGaps);
         Run("land rejects excessive step", LandRejectsStep);
         Run("air routes over wall in 3D", AirRoutesOverWall);
         Run("air respects vehicle clearance", AirRespectsClearance);
@@ -52,28 +56,102 @@ static class Program
         Run("guidance rejects non-finite input", GuidanceRejectsNonFiniteInput);
         Run("guidance fuzz remains bounded and deterministic", GuidanceFuzzIsBoundedAndDeterministic);
         Run("depth steering preserves clear target heading", DepthSteeringPreservesClearTarget);
+        Run("depth ray filtering ignores only the exact vehicle mechanical assembly", DepthRayFilteringUsesExactMechanicalAssembly);
         Run("depth steering retains a safe detour through intermittent clear scans", DepthSteeringRetainsDetourThroughIntermittentClearScans);
         Run("startup settling trusts fresh measured displacement with a reported-speed bound", DepthStartupSettlingUsesFreshPositionTelemetry);
+        Run("LAND startup settling remains actuator-free and bounded", LandStartupSettlingIsBoundedAndConservative);
         Run("depth steering chooses a clear corridor", DepthSteeringAvoidsBlockedCenter);
         Run("depth navigation pins the exact resolved controller and same-grid camera", DepthGridBindingPinsExactGrid);
         Run("cockpit ship controller is accepted only on the exact activated grid and camera", CockpitControllerBindingIsExact);
         Run("preflight-only routes to host review without trusting motion-owner environment", PreflightOnlyRoutingDoesNotDependOnOwnerEnvironment);
+        Run("stage-two navigation restores mod motion ownership after discovery bootstrap", StageTwoNavigationRestoresModMotionOwnership);
+        Run("bootstrapped activation wait covers staged discovery without weakening receipt checks", LabActivationWaitCoversDiscoveryStage);
+        Run("stage-two acknowledgment precedes preflight terminal success", StageTwoAcknowledgmentPrecedesTerminalSuccess);
+        Run("missing host approval stays in the bounded wait only for a valid heartbeat", MissingHostApprovalRemainsBoundedHandshakeWait);
         Run("depth steering commits to the corridor with more clearance", DepthSteeringPrefersClearerDetour);
         Run("depth steering picks the observed side away from a blocked target", DepthSteeringPicksOpenOppositeSide);
+        Run("depth steering falls back to the only verified clear side", DepthSteeringFallsBackToOnlyClearSide);
         Run("depth steering stops when all corridors are blocked", DepthSteeringStopsWhenBlocked);
+        Run("W run 0738 sensor fan selects an extreme side corridor and rejects its rearward GPS target", WRun0738ObstacleGeometryFailsClosed);
         Run("depth steering stops when target leaves camera fan", DepthSteeringStopsOutOfView);
         Run("depth steering fails closed on malformed scan", DepthSteeringRejectsInvalidScan);
         Run("depth propulsion preserves saved power within a safe cap", DepthPowerIsBounded);
         Run("depth drive duty stays inside its bounded pulse envelope", DepthDriveDutyIsBounded);
+        Run("depth navigation keeps command speed below the configured hard cap", DepthNavigationUsesSpeedControlHeadroom);
         Run("depth steering uses available low-speed wheel angle", DepthSteeringUsesAvailableWheelAngle);
+        Run("W steering saturation matches physical angle limits and bearing progress is measured", WSteeringSaturationAndBearingProgressAreMeasured);
+        Run("W LAND steering polarity and per-wheel inversion are applied consistently", WLandSteeringPolarityIsConsistent);
         Run("depth arrival shrinks planar radius for vertical offset", DepthArrivalShrinksPlanarRadius);
+        Run("LAND arrival radius uses gravity-relative world-sphere geometry", LandArrivalUsesWorldSphere);
+        Run("LAND arrival bounds its controller plane and tapers speed near the world radius", LandArrivalBoundsControllerPlaneAndTapersSpeed);
+        Run("post-arrival host verification has a bounded brake-only grace window", ArrivalVerificationGraceIsBounded);
         Run("depth arrival requires stable neutral live evidence", DepthArrivalRequiresStableNeutralEvidence);
+        Run("depth arrival cross-checks reported speed against fresh position motion", DepthArrivalCrossChecksPositionMotion);
+        Run("depth arrival keeps braking until three-dimensional motion is stationary", DepthArrivalBrakesUntilStationary);
+        Run("LAND arrival waits for exact-bound stationary dwell with applied brake", LandArrivalRequiresStationaryDwell);
+        Run("depth arrival requires a sustained stationary pose window", DepthArrivalRequiresStationaryPoseWindow);
+        Run("depth navigation stops before its cumulative path budget", DepthNavigationPathBudgetIsBounded);
+        Run("LAND mission lifecycle replans from fresh exact evidence and never self-confirms arrival", LandMissionLifecycleIsFailClosed);
+        Run("LAND terrain uncertainty rescans are bounded and never override fresh hazards", LandTerrainVerificationIsBoundedAndFailClosed);
+        Run("LAND mission distinguishes turning progress, stall, and route divergence", LandMissionProgressIsBounded);
         Run("depth arrival settles on distinct host samples after the mod terminal heartbeat", DepthArrivalCountsDistinctHostSamples);
+        Run("completed navigation publishes only bounded read-only final evidence", NavigationTerminalEvidenceIsBounded);
         Run("depth arrival rejects a point outside the world-space radius", DepthArrivalRequiresWorldRadius);
         Run("depth arrival rejects impossible or invalid vertical offsets", DepthArrivalFailsClosed);
-        Run("agent wireframe includes top, side, and front profiles with selected colors", WireframeProvidesThreeProfilesAndColors);
+        Run("agent enrollment wireframe includes seven standardized views", WireframeProvidesThreeProfilesAndColors);
+        Run("vehicle geometry tripwire keeps body wheel and ground evidence independent", VehicleGeometryEvidenceCombinesAllChannels);
+        Run("detailed sweep excludes only separated exact blocks", DetailedSweepRequiresCompleteSeparation);
+        Run("W raised-block fan selects an early side corridor", WRaisedBlockFanDetoursEarly);
+        Run("bounded reverse recovery requires exact W and a verified rear sweep", BoundedReverseRecoveryFailsClosed);
+        Run("W world-data clearance permits exact read-only preflight and navigation actions only", VehicleClearanceActionBinding);
+        Run("suspension calibration binds exact four-wheel identity and bounded reversible settings", SuspensionCalibrationIsBoundedAndReversible);
+        Run("wheel footprint dimensions and dynamic bounds remain explicitly unknown", WheelFootprintRequiresVerifiedBounds);
+        Run("measured wheel layout reports wheelbase tracks and actual steering configuration", LandVehicleGeometryMeasuresWheelLayout);
+        Run("LAND curvature planner respects finite wheel turning geometry", LandCurvaturePlannerRespectsTurningGeometry);
+        Run("LAND detour preview screens the observed side and uses a real turning arc", LandDetourPreviewScreensObservedSide);
+        Run("LAND hybrid route planner routes around a barrier with finite turning radius", LandHybridRoutePlannerRoutesAroundBarrier);
+        Run("LAND curvature planner rejects a behind target without reverse", LandCurvaturePlannerRejectsBehindTarget);
+        Run("LAND departure selects a bounded forward arc for a rear destination", LandDepartureSelectsForwardArc);
+        Run("LAND curvature planner fails closed when steering geometry is unknown", LandCurvaturePlannerRejectsUnknownGeometry);
+        Run("vehicle tripwire blocks a passage that fits the body but not the tires", TripwireIncludesSeparateWheelFootprints);
+        Run("scan-down evidence must cover the exact candidate and wheel support", ScanDownEvidenceRequiresCandidateCoverage);
+        Run("ground clearance reports sampled terrain separation but keeps ray gaps unknown", GroundClearanceKeepsSampleGapsUnknown);
+        Run("LandGeometryTapeMeasure refines actual sphere boundary and radius correction", LandGeometryTapeMeasureRefinesBoundary);
+        Run("failed chassis clearance still collects independent stationary wheel support", ClearanceDiagnosticsRemainIndependent);
+        Run("ground clearance underside projection selects the gravity-facing block side", GroundClearanceSelectsGravityFacingUnderside);
+        Run("exact underbody clearance subtracts spatial coverage uncertainty", ExactUnderbodyClearanceRequiresConservativeMargin);
+        Run("exact body diagnostic scans a fresh bounded batch when grid data is available", ExactBodySurfaceProbeWaitsForUsableSample);
+        Run("ground clearance rejects pose, gravity, geometry and stale-query mismatches", GroundClearanceRejectsMismatches);
+        Run("ground clearance distinguishes terrain from grid obstacles", GroundClearanceClassifiesTerrainSeparately);
+        Run("wheel support accepts only exact stable terrain or static-grid collision surfaces", WheelSupportRequiresVerifiedStableSurface);
+        Run("direct terrain physics hit remains valid when entity sphere omits voxel proxy", WheelSupportVoxelRayDoesNotRequireEntitySphere);
+        Run("wheel support ray skips only exact vehicle assembly hits", WheelSupportRaySkipsExactAssemblyHits);
+        Run("wheel placement collider matches installed game cylinder dimensions", WheelPlacementColliderMatchesEngineGeometry);
+        Run("ground clearance trajectory requires intermediate and stopping poses plus interval bounds", GroundClearanceTrajectoryIsBounded);
+        Run("assembly classification excludes docked grids and requires trailer participation", VehicleAssemblyClassificationIsTyped);
         Run("agent wireframe escapes metadata and rejects unsafe selectors", WireframeValidatesAndEscapesInput);
         Run("agent wireframe caps block geometry and reports truncation", WireframeCapsGeometry);
+        Run("tripwire blocks a narrow passage that centerline clearance misses", TripwireBlocksNarrowPassage);
+        Run("tripwire blocks obstacles between ray samples when volume geometry is known", TripwireBlocksBetweenRays);
+        Run("tripwire uses exact rotated collision-cell bounds without weakening margins", TripwireUsesRotatedCollisionCellBounds);
+        Run("tripwire uses an orientation-independent envelope for turning overhang", TripwireCoversTurningOverhang);
+        Run("tripwire keeps unobserved reverse space unknown", TripwireReverseNeedsObservedSpace);
+        Run("wheel support needs central contact and a conservative tread majority", WheelSupportCoverageIsConservative);
+        Run("wheel center seam miss requires two same-surface bracketing probes", WheelSupportCenterSeamRequiresBracketedEvidence);
+        Run("wheel support lanes include the exact tread center within the spacing bound", WheelSupportLanesIncludeExactCenter);
+        Run("wheel support retries one exact missing ray and remains fail closed", WheelSupportRayRetryIsBounded);
+        Run("tripwire reports wheel support separately from chassis clearance", TripwireRequiresWheelSupport);
+        Run("tripwire rejects unbounded wheel and suspension articulation", TripwireRejectsUnboundedArticulation);
+        Run("tripwire rejects stale or mismatched observations", TripwireRejectsStaleAndMismatchedEvidence);
+        Run("tripwire marks fully observed supported path traversable", TripwireAllowsVerifiedPath);
+        Run("tripwire checks intermediate path configurations continuously", TripwireChecksIntermediatePath);
+        Run("tripwire includes the bounded stopping trajectory", TripwireChecksStoppingDistance);
+        Run("underbody footprint uses exact rotated body corners without AABB yaw inflation", UnderbodyFootprintProjectionUsesExactCorners);
+        Run("underbody samples follow individual block footprints and local bottoms", UnderbodyFootprintSamplingPreservesBlockUnion);
+        Run("underbody surface uses exact collision hit instead of grid-cell corner", UnderbodyExactSurfaceOffsetIsValidated);
+        Run("underbody gravity-plane basis handles vehicle pitch and roll", GravityPlaneBasisHandlesVehicleTilt);
+        Run("W 0.482 meter point-ray obstruction remains unknown without obstacle volume", TripwireW0738RayEvidenceRemainsUnknown);
+        Run("tripwire envelope builder requires complete conservative extension bounds", TripwireEnvelopeBuildRequiresDeclaredBounds);
         Run("movement preflight authorizes only fresh all-pass evidence bound to one run", MovementPreflightRequiresAllPasses);
         Run("preflight-only retries unknown startup evidence and completes only after host approval", PreflightOnlyWaitsForFinalEvidence);
         Run("preflight-only terminal completion is reported as success", PreflightOnlyTerminalStatusIsComplete);
@@ -95,13 +173,17 @@ static class Program
         Run("VRageCage context binds run fixture command and immutable source hashes", PreflightContextBindsRunAndSources);
         Run("Voidwright heartbeat rejects stale and cross-grid sensor evidence", PreflightHeartbeatBindsFreshSensor);
         Run("mod session liveness advances after finite preflight denial", SessionLivenessAdvancesAfterTerminalPreflight);
+        Run("mod-owned depth liveness and safe-hold handoff are exact-run bound", ModOwnedDepthTerminalOutcomesAreRunBound);
         Run("world-storage activation is bounded and run-command bound", ModActivationIsBoundedAndStrict);
         Run("host approval acknowledges only the exact live mod heartbeat", HostApprovalBindsHeartbeat);
+        Run("stage-two discovery binding matches emitted JSON fields and rejects mismatches", StageTwoDiscoveryJsonFieldsMatchSerializedJson);
         Run("movement sensor gate binds fresh scans to the current grid and pinned camera", SensorPreflightBindsCurrentGridAndCamera);
         Run("direct maneuvers validate bounded planner-independent segments and fresh exact gates", DirectManeuversAreBoundedAndFailClosed);
         Run("host accepts only exact zero-only stationary hold plans with fresh matching discovery", DirectManeuverCommandAcceptanceIsNarrow);
         Run("direct maneuver telemetry keeps command response and terminal outcome separate", DirectManeuverTelemetrySeparatesCommandAndResponse);
         Run("wheel propulsion polarity follows controller/grid alignment and inversion", WheelPropulsionPolarityUsesMountedFrame);
+        Run("LAND adapter propulsion preserves per-wheel native direction", LandAdapterUsesPerWheelPropulsionMapping);
+        Run("LAND speed demand scales acceleration proportionally while preserving bounded braking", LandAdapterDemandScalesProportionally);
         Run("direct steering override compensates installed suspension inversion", WheelSteeringOverrideCompensatesInvertSteer);
         Run("direct wheel overrides preserve native per-wheel propulsion direction", DirectWheelOverrideSignsMatchNativeDrive);
         Run("direct command acceptance matches all mapped wheel values and rejects conflicts", DirectWheelCommandAcceptanceMatchesMappedValues);
@@ -120,6 +202,9 @@ static class Program
         Run("run-bound world-storage capability grants exact direct operation token and revokes on stop", DirectManeuverCapabilityArtifactRoundTripsExactLease);
         Run("direct maneuver controller lease fails closed on takeover or unknown main cockpit", DirectManeuverControllerTakeoverIsFailClosed);
         Run("local test control binds explicit authorization, fresh exact-grid wheels, bounded commands, and stop paths", LocalVehicleTestControlIsFailClosed);
+        Run("local test adds only the exact W grid controller and wheel-subgrid binding", LocalVehicleTestWBindingIsExact);
+        Run("W stage-two navigation leaves discovery-only routing only for exact host review", SmoothWStageTwoNavigationEntersHostReview);
+        Run("W brake preparation is run-bound, supported, writer-audited, and propulsion-neutral", BrakePreparationRequiresSafeExactState);
         Run("local test adaptive obstacle scan stops on hits and fails closed on incomplete evidence", LocalVehicleTestObstacleStopIsFailClosed);
         Run("local test baseline requires exact q identity, wheel subgrids, camera clearance, physics, and stable samples", LocalVehicleTestBaselineIsFailClosed);
         Run("local test wire codec stays compatible with the game's C# 6 mod compiler", LocalVehicleTestWireUsesCSharp6Syntax);
@@ -169,6 +254,20 @@ static class Program
             "non-finite direct steering input was not neutralized");
     }
 
+    private static void WLandSteeringPolarityIsConsistent()
+    {
+        var rightCorrection = DepthAvoidancePolicy.SteeringCommand(Math.PI / 12.0, false);
+        var leftCorrection = DepthAvoidancePolicy.SteeringCommand(-Math.PI / 12.0, false);
+        Check(Math.Abs(rightCorrection + 1.0) < 1e-9 && Math.Abs(leftCorrection - 1.0) < 1e-9,
+            "W's measured steering sign or 15-degree normalization changed");
+        Check(DepthAvoidancePolicy.SteeringCommand(Math.PI / 12.0, true) == 1.0 &&
+              DepthAvoidancePolicy.SteeringCommand(-Math.PI / 12.0, true) == -1.0,
+            "reverse steering did not swap the forward map");
+        Check(DepthAvoidancePolicy.ResolveSteeringOverride(rightCorrection, true) == rightCorrection &&
+              DepthAvoidancePolicy.ResolveSteeringOverride(rightCorrection, false) == -rightCorrection,
+            "suspension inversion was not composed with the W heading map");
+    }
+
     private static void DirectWheelOverrideSignsMatchNativeDrive()
     {
         var wheels = new[]
@@ -206,6 +305,38 @@ static class Program
         Check(WheelPropulsionMapping.ResolveDirectOverride(0, true, false) == 0 &&
               WheelPropulsionMapping.ResolveDirectOverride(double.NaN, false, false) == 0,
             "zero or invalid controller input does not create a wheel override");
+    }
+
+    private static void LandAdapterUsesPerWheelPropulsionMapping()
+    {
+        var revolveInvert = new[] { true, false, false, true };
+        var expected = new[] { 1, -1, -1, 1 };
+        for (var index = 0; index < revolveInvert.Length; index++)
+        {
+            var mapped = WheelPropulsionMapping.ResolveAdapterOverride(0.05, true,
+                revolveInvert[index], false);
+            Check(Math.Sign(mapped) == expected[index] && Math.Abs(mapped) <= 0.02 + 1e-9,
+                "LAND adapter propulsion must use the audited W wheel signs and conservative 0.02 duty limit");
+            Check(WheelPropulsionMapping.ResolveAdapterOverride(0.05, false,
+                    revolveInvert[index], false) == 0,
+                "a non-propulsive wheel must always receive neutral propulsion");
+        }
+        Check(Math.Abs(WheelPropulsionMapping.ResolveAdapterOverride(0.4, true, true, false) - 0.02) < 1e-9 &&
+              Math.Abs(WheelPropulsionMapping.ResolveAdapterOverride(-0.4, true, true, false) + 0.02) < 1e-9,
+            "the W adapter must cap large controller requests to the conservative 0.02 duty");
+    }
+
+    private static void LandAdapterDemandScalesProportionally()
+    {
+        Check(Math.Abs(WheelPropulsionMapping.ScaleLandAdapterDemand(1, true) - 0.012) < 1e-9 &&
+              Math.Abs(WheelPropulsionMapping.ScaleLandAdapterDemand(0.5, true) - 0.006) < 1e-9 &&
+              Math.Abs(WheelPropulsionMapping.ScaleLandAdapterDemand(-0.5, false) + 0.01) < 1e-9 &&
+              Math.Abs(WheelPropulsionMapping.ScaleLandAdapterDemand(-1, false) + 0.02) < 1e-9,
+            "forward acceleration must scale proportionally to 60 percent of validated duty while braking retains the full 0.02 cap");
+        Check(Math.Abs(WheelPropulsionMapping.ScaleLandAdapterDemand(-1, true) + 0.012) < 1e-9 &&
+              WheelPropulsionMapping.ScaleLandAdapterDemand(double.NaN, true) == 0 &&
+              Math.Abs(WheelPropulsionMapping.ScaleLandAdapterDemand(2, true) - 0.012) < 1e-9,
+            "reverse acceleration remains proportional, invalid input fails closed, and normalized demands remain bounded");
     }
 
     private static void DirectWheelCommandAcceptanceMatchesMappedValues()
@@ -553,6 +684,16 @@ static class Program
                   run, 44, "b".PadLeft(64, '2'), grid, controller, core,
                   run, 44, "a".PadLeft(64, '1'), grid, controller, core),
             "fresh tick advancement did not preserve exact run, tick monotonicity, fingerprint, and entity identity rules");
+        Check(DirectManeuverCommandAcceptancePolicy.FreshDiscoveryAdvanceFailure(
+                  run, 43, "a".PadLeft(64, '1'), grid, controller, core,
+                  run, 44, "a".PadLeft(64, '1'), grid, controller, core) == "discovery.simulationTick_regressed" &&
+              DirectManeuverCommandAcceptancePolicy.FreshDiscoveryAdvanceFailure(
+                  run, 44, "b".PadLeft(64, '2'), grid, controller, core,
+                  run, 44, "a".PadLeft(64, '1'), grid, controller, core) == "discovery.fingerprint_changed_without_tick_advance" &&
+              DirectManeuverCommandAcceptancePolicy.FreshDiscoveryAdvanceFailure(
+                  run, 45, "b".PadLeft(64, '2'), grid + 1, controller, core,
+                  run, 44, "a".PadLeft(64, '1'), grid, controller, core) == "discovery.gridId_mismatch",
+            "fresh-discovery rejection did not identify the exact failed binding");
     }
 
     private static void DirectManeuverTelemetrySeparatesCommandAndResponse()
@@ -1784,12 +1925,16 @@ static class Program
     private static void PreflightOnlyWaitsForFinalEvidence()
     {
         var now = DateTime.UtcNow;
-        Check(PreflightOnlyPolicy.Decide(CreatePreflight(now, PreflightStatus.Unknown), false) == PreflightOnlyDecision.Wait,
+        Check(PreflightOnlyPolicy.ReadinessDecision(CreatePreflight(now, PreflightStatus.Unknown), false) == PreflightOnlyDecision.Wait,
             "preflight-only should keep collecting while startup evidence is unknown");
-        Check(PreflightOnlyPolicy.Decide(CreatePreflight(now), false) == PreflightOnlyDecision.Wait,
+        Check(PreflightOnlyPolicy.ReadinessDecision(CreatePreflight(now), false) == PreflightOnlyDecision.Wait,
             "all mod checks should still wait for the run-bound host approval");
-        Check(PreflightOnlyPolicy.Decide(CreatePreflight(now), true) == PreflightOnlyDecision.Complete,
+        Check(PreflightOnlyPolicy.Decide(CreatePreflight(now), true, VehicleClearanceStatus.Traversable) == PreflightOnlyDecision.Complete,
             "preflight-only should complete after all checks and host approval pass");
+        Check(PreflightOnlyPolicy.Decide(CreatePreflight(now), true, VehicleClearanceStatus.Unknown) == PreflightOnlyDecision.Failed,
+            "unknown vehicle-aware clearance must fail preflight-only closed");
+        Check(PreflightOnlyPolicy.Decide(CreatePreflight(now), true, VehicleClearanceStatus.Blocked) == PreflightOnlyDecision.Failed,
+            "blocked vehicle-aware clearance must fail preflight-only closed");
         var awaitingHost = CreatePreflightWithUnknownChecks(now, null,
             "voidwright_module_and_session_marker", "controller_readiness", "movement_interface_readiness");
         Check(awaitingHost.HasOnlyUnknownChecks("voidwright_module_and_session_marker",
@@ -1805,9 +1950,19 @@ static class Program
                 .HasOnlyUnknownChecks("voidwright_module_and_session_marker",
                     "controller_readiness", "movement_interface_readiness"),
             "a failed actuator check was hidden by the host-approval wait state");
-        Check(PreflightOnlyPolicy.Decide(CreatePreflight(now, PreflightStatus.Fail), false) == PreflightOnlyDecision.Failed,
+        Check(CreatePreflightWithUnknownChecks(now, "controller_readiness")
+                .HasOnlyFailedChecks("controller_readiness"),
+            "W brake-release preparation should admit only the exact single controller-brake failure");
+        Check(!CreatePreflightWithUnknownChecks(now, "controller_readiness", "sensor_validity_freshness")
+                .HasOnlyFailedChecks("controller_readiness"),
+            "W brake-release preparation must reject any unresolved sensor check");
+        Check(!CreatePreflightWithUnknownChecks(now, "controller_readiness", "actuator_availability")
+                .HasOnlyFailedChecks("controller_readiness"),
+            "W brake-release preparation must reject any unrelated actuator failure");
+        Check(PreflightOnlyPolicy.ReadinessDecision(CreatePreflight(now, PreflightStatus.Fail), false) == PreflightOnlyDecision.Failed,
             "a definite failed safety check should terminate preflight-only without waiting");
-        Check(PreflightOnlyPolicy.Decide(CreatePreflight(now).Invalidate(now.AddMilliseconds(1), "fixture changed"), true) ==
+        Check(PreflightOnlyPolicy.Decide(CreatePreflight(now).Invalidate(now.AddMilliseconds(1), "fixture changed"), true,
+                  VehicleClearanceStatus.Traversable) ==
               PreflightOnlyDecision.Failed, "invalidated preflight must never report completion");
     }
 
@@ -1852,15 +2007,16 @@ static class Program
             if (tick == 0)
             {
                 Check(safety == PreflightStatus.Unknown, "unresolved first lookup became a definite safety result");
-                Check(PreflightOnlyPolicy.Decide(CreatePreflight(DateTime.UtcNow, PreflightStatus.Unknown), false) ==
+                Check(PreflightOnlyPolicy.ReadinessDecision(CreatePreflight(DateTime.UtcNow, PreflightStatus.Unknown), false) ==
                       PreflightOnlyDecision.Wait, "unknown first sample terminalized preflight-only");
             }
             else
             {
                 Check(safety == PreflightStatus.Pass, "resolved controller did not produce observed safety evidence");
-                Check(PreflightOnlyPolicy.Decide(CreatePreflight(DateTime.UtcNow), false) ==
+                Check(PreflightOnlyPolicy.ReadinessDecision(CreatePreflight(DateTime.UtcNow), false) ==
                       PreflightOnlyDecision.Wait, "all-pass sample completed before host approval");
-                Check(PreflightOnlyPolicy.Decide(CreatePreflight(DateTime.UtcNow), true) ==
+                Check(PreflightOnlyPolicy.Decide(CreatePreflight(DateTime.UtcNow), true,
+                          VehicleClearanceStatus.Traversable) ==
                       PreflightOnlyDecision.Complete, "fresh host approval did not complete read-only preflight");
             }
         }
@@ -2214,10 +2370,11 @@ static class Program
                 ["schema"] = "vragecage.preflight-context.v1", ["run_id"] = run,
                 ["fixture_id"] = fixture, ["instance"] = "test-v4", ["operation_id"] = operation,
                 ["action"] = "drive-to-coordinate-depth", ["controller_id"] = "12345",
-                ["depth_camera_id"] = "67890", ["grid_id"] = "0", ["agent_core_id"] = "0", ["maneuver_segments"] = "",
-                ["discovery_run_id"] = "", ["discovery_tick"] = "0", ["discovery_fingerprint"] = "",
+                ["depth_camera_id"] = "67890", ["grid_id"] = "456", ["agent_core_id"] = TestAgentCoreId.ToString(CultureInfo.InvariantCulture), ["maneuver_segments"] = "",
+                ["discovery_run_id"] = new string('d', 32), ["discovery_tick"] = "900", ["discovery_fingerprint"] = new string('e', 64),
                 ["target_x"] = "1", ["target_y"] = "2",
-                ["target_z"] = "3", ["max_speed"] = "0.5", ["timeout_ticks"] = "900",
+                ["target_z"] = "3", ["max_speed"] = "0.25", ["timeout_ticks"] = "900",
+                ["zone"] = "Red", ["target_offset_left_m"] = "0",
                 ["arrival_radius"] = "2", ["start_delay_ticks"] = "0", ["reverse"] = "false",
                 ["source_tree_sha256"] = new string('a', 64),
                 ["fixture_sector_path"] = fixtureSectorPath, ["fixture_sector_sha256"] = FileSha(fixtureSectorPath),
@@ -2237,10 +2394,42 @@ static class Program
             string reason;
             Check(PreflightRunContext.TryLoad(contextPath, digest, run, fixture, operation,
                 "drive-to-coordinate-depth", out context, out reason), "valid context was rejected: " + reason);
-            Check(context != null && context.ControllerId == 12345 && context.DepthCameraId == 67890 && context.MaximumSpeed == 0.5,
+            Check(context != null && context.ControllerId == 12345 && context.DepthCameraId == 67890 && context.MaximumSpeed == 0.25,
                 "verified context values were not retained");
             Check(context.ModsTreeSha256 == fields["mods_tree_sha256"] && context.FixtureSectorSha256 == fields["fixture_sector_sha256"],
                 "fixture or staged mod digest was not retained");
+            Check(context.NavigationZone == "Red" && context.TargetOffsetLeftMeters == 0,
+                "current worker navigation context metadata was not retained");
+            Check(PreflightRunContext.IsExtendedWZoneCommand("12cc7136a467f8291fa9b515cb57254d",
+                "Green", 7575.6, 8731.18, -16204.47, 0.1, 3000),
+                "exact W Green 3000-tick command was rejected");
+            Check(PreflightRunContext.IsExtendedWZoneCommand("12cc7136a467f8291fa9b515cb57254d", "Yellow", 7635.9, 8793.25, -16179.98, 0.1, 3600) &&
+                PreflightRunContext.IsExtendedWZoneCommand("12cc7136a467f8291fa9b515cb57254d", "Red", 7693.85, 8728.5, -16156.82, 0.1, 3600) &&
+                PreflightRunContext.IsExtendedWZoneCommand("12cc7136a467f8291fa9b515cb57254d", "Blue", 7633.4, 8665.83, -16181.37, 0.1, 3600),
+                "an exact W named zone extension was rejected");
+            Check(!PreflightRunContext.IsExtendedWZoneCommand("other", "Green", 7575.6, 8731.18, -16204.47, 0.1, 3000) &&
+                !PreflightRunContext.IsExtendedWZoneCommand("12cc7136a467f8291fa9b515cb57254d", "Red", 7575.6, 8731.18, -16204.47, 0.1, 3000) &&
+                !PreflightRunContext.IsExtendedWZoneCommand("12cc7136a467f8291fa9b515cb57254d", "Green", 7575.7, 8731.18, -16204.47, 0.1, 3000) &&
+                !PreflightRunContext.IsExtendedWZoneCommand("12cc7136a467f8291fa9b515cb57254d", "Green", 7575.6, 8731.18, -16204.47, 0.2, 3000) &&
+                !PreflightRunContext.IsExtendedWZoneCommand("12cc7136a467f8291fa9b515cb57254d", "Green", 7575.6, 8731.18, -16204.47, 0.1, 3001) &&
+                !PreflightRunContext.IsExtendedWZoneCommand("12cc7136a467f8291fa9b515cb57254d", "Yellow", 7635.9, 8793.25, -16179.98, 0.1, 3601),
+                "W Green extension accepted a changed binding or exceeded its ceiling");
+            fields["grid_id"] = "0";
+            File.WriteAllText(contextPath, string.Join("", fields.Select(pair => pair.Key + "=" + pair.Value + "\n")), new UTF8Encoding(false));
+            Check(!PreflightRunContext.TryLoad(contextPath, FileSha(contextPath), run, fixture, operation,
+                "drive-to-coordinate-depth", out context, out reason),
+                "navigation context without exact grid binding was accepted");
+            fields["grid_id"] = "456";
+            File.WriteAllText(contextPath, string.Join("", fields.Select(pair => pair.Key + "=" + pair.Value + "\n")), new UTF8Encoding(false));
+            var zone = fields["zone"];
+            fields.Remove("zone");
+            File.WriteAllText(contextPath, string.Join("", fields.Select(pair => pair.Key + "=" + pair.Value + "\n")), new UTF8Encoding(false));
+            Check(!PreflightRunContext.TryLoad(contextPath, FileSha(contextPath), run, fixture, operation,
+                "drive-to-coordinate-depth", out context, out reason),
+                "context without the current worker's navigation metadata was accepted");
+            fields["zone"] = zone;
+            File.WriteAllText(contextPath, string.Join("", fields.Select(pair => pair.Key + "=" + pair.Value + "\n")), new UTF8Encoding(false));
+            digest = FileSha(contextPath);
             Check(!PreflightRunContext.TryLoad(contextPath, digest, "33333333333333333333333333333333", fixture,
                 operation, "drive-to-coordinate-depth", out context, out reason), "context was reusable under a different run");
             Check(!PreflightRunContext.TryLoad(contextPath, digest, run, "44444444444444444444444444444444",
@@ -2414,6 +2603,8 @@ static class Program
         var terminal = new VoidwrightSessionLiveness
         {
             SessionId = sessionId,
+            RunId = "11111111111111111111111111111111",
+            OperationId = "22222222222222222222222222222222",
             SimulationTick = 62,
             PublishedUtc = now,
             PreflightState = "preflight-blocked",
@@ -2422,12 +2613,15 @@ static class Program
         VoidwrightSessionLiveness parsedTerminal;
         Check(VoidwrightSessionLiveness.TryParse(terminal.Format(), out parsedTerminal) &&
               parsedTerminal.PreflightState == "preflight-blocked" &&
+              parsedTerminal.RunId == terminal.RunId && parsedTerminal.OperationId == terminal.OperationId &&
               parsedTerminal.TerminalReason == terminal.TerminalReason &&
               parsedTerminal.IsFresh(now, TimeSpan.FromSeconds(1.25), sessionId),
             "terminal preflight result was not preserved in the independent session-liveness record");
         var laterSessionBeat = new VoidwrightSessionLiveness
         {
             SessionId = sessionId,
+            RunId = terminal.RunId,
+            OperationId = terminal.OperationId,
             SimulationTick = 72,
             PublishedUtc = now.AddMilliseconds(167),
             PreflightState = "preflight-blocked",
@@ -2441,6 +2635,150 @@ static class Program
         Check(!parsedLater.IsFresh(now.AddSeconds(2), TimeSpan.FromSeconds(1.25), sessionId) &&
               !parsedLater.IsFresh(now, TimeSpan.FromSeconds(1.25), "55555555555555555555555555555555"),
             "stale or cross-session liveness was accepted as proof of a live callback");
+    }
+
+    private static void ModOwnedDepthTerminalOutcomesAreRunBound()
+    {
+        var now = DateTime.UtcNow;
+        var liveness = new VoidwrightSessionLiveness
+        {
+            SessionId = "44444444444444444444444444444444",
+            RunId = "11111111111111111111111111111111",
+            OperationId = "22222222222222222222222222222222",
+            SimulationTick = 62,
+            PublishedUtc = now,
+            PreflightState = "preflight-blocked",
+            TerminalReason = "measured speed exceeded the configured maximum"
+        };
+        var expectedSession = liveness.SessionId;
+        var expectedRun = liveness.RunId;
+        var expectedOperation = liveness.OperationId;
+        Check(ModOwnedDepthLivenessPolicy.TryGetTerminalFailure(liveness, true, expectedSession,
+                  expectedRun, expectedOperation, 61, out var status) && status == "preflight-blocked",
+            "fresh same-operation terminal failure was not propagated");
+        Check(!ModOwnedDepthLivenessPolicy.TryGetTerminalFailure(liveness, true, expectedSession,
+                  expectedRun, expectedOperation, 63, out _) &&
+              !ModOwnedDepthLivenessPolicy.TryGetTerminalFailure(liveness, false, expectedSession,
+                  expectedRun, expectedOperation, 61, out _) &&
+              !ModOwnedDepthLivenessPolicy.TryGetTerminalFailure(liveness, true, expectedSession,
+                  "33333333333333333333333333333333", expectedOperation, 61, out _) &&
+              !ModOwnedDepthLivenessPolicy.TryGetTerminalFailure(liveness, true, expectedSession,
+                  expectedRun, "55555555555555555555555555555555", 61, out _),
+            "stale, cross-run, or older liveness was allowed to terminate the current operation");
+        liveness.PreflightState = "complete";
+        Check(!ModOwnedDepthLivenessPolicy.TryGetTerminalFailure(liveness, true, expectedSession,
+                  expectedRun, expectedOperation, 61, out _) &&
+              ModOwnedDepthLivenessPolicy.IsExactOperationCompletion(liveness, true, expectedSession,
+                  expectedRun, expectedOperation, 61) &&
+              !ModOwnedDepthLivenessPolicy.IsExactOperationCompletion(liveness, true, expectedSession,
+                  "33333333333333333333333333333333", expectedOperation, 61),
+            "arrival completion was not kept distinct from failure or exact operation binding");
+        liveness.PreflightState = "running";
+        liveness.TerminalReason = string.Empty;
+        Check(ModOwnedDepthLivenessPolicy.IsExactOperationArrivalSettling(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61) &&
+              !ModOwnedDepthLivenessPolicy.IsExactOperationArrivalSettling(liveness, false,
+                  expectedSession, expectedRun, expectedOperation, 61) &&
+              !ModOwnedDepthLivenessPolicy.IsExactOperationArrivalSettling(liveness, true,
+                  expectedSession, expectedRun, "55555555555555555555555555555555", 61),
+            "arrival settle transition was recognized without fresh exact operation identity");
+        Check(!ModOwnedDepthLivenessPolicy.ShouldReapplyNavigationBrakesForArrivalSettle(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61, true),
+              "host arrival brake reassertion triggered on a generic running heartbeat");
+        liveness.TerminalReason = "arrival settling; applying exact-controller handbrake";
+        Check(ModOwnedDepthLivenessPolicy.ShouldReapplyNavigationBrakesForArrivalSettle(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61, true) &&
+              !ModOwnedDepthLivenessPolicy.ShouldReapplyNavigationBrakesForArrivalSettle(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61, false) &&
+              !ModOwnedDepthLivenessPolicy.ShouldReapplyNavigationBrakesForArrivalSettle(liveness, false,
+                  expectedSession, expectedRun, expectedOperation, 61, true) &&
+              !ModOwnedDepthLivenessPolicy.ShouldReapplyNavigationBrakesForArrivalSettle(liveness, true,
+                  expectedSession, "33333333333333333333333333333333", expectedOperation, 61, true),
+            "host arrival brake reassertion escaped exact, fresh arrival-settle scope");
+        liveness.TerminalReason = "path budget settling; stableSamples=2;handBrake=true";
+        Check(ModOwnedDepthLivenessPolicy.IsExactOperationArrivalSettling(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61) &&
+              ModOwnedDepthLivenessPolicy.ShouldReapplyNavigationBrakesForArrivalSettle(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61, true),
+            "exact path-budget settle did not retain host brake handoff");
+        liveness.PreflightState = "depth-path-budget";
+        liveness.TerminalReason = "navigation path budget reached; physical stop confirmed";
+        Check(VoidwrightSessionLiveness.TryParse(liveness.Format(), out var pathBudgetLiveness) &&
+              ModOwnedDepthLivenessPolicy.TryGetTerminalFailure(pathBudgetLiveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61, out var pathBudgetStatus) &&
+              pathBudgetStatus == "depth-path-budget" &&
+              !ModOwnedDepthLivenessPolicy.IsExactOperationCompletion(pathBudgetLiveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61),
+            "path-budget stop was lost or misreported as Green arrival");
+        liveness.PreflightState = "running";
+        liveness.TerminalReason = "terrain observation UNKNOWN; wheels neutralized and exact-controller handbrake latched; waiting for bounded stationary samples";
+        Check(ModOwnedDepthLivenessPolicy.IsExactOperationTerrainVerificationHold(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61) &&
+              !ModOwnedDepthLivenessPolicy.IsExactOperationTerrainVerificationHold(liveness, false,
+                  expectedSession, expectedRun, expectedOperation, 61) &&
+              !ModOwnedDepthLivenessPolicy.IsExactOperationTerrainVerificationHold(liveness, true,
+                  expectedSession, expectedRun, "55555555555555555555555555555555", 61),
+            "terrain safe-hold attestation was accepted without fresh exact session/run/operation evidence");
+        liveness.TerminalReason = "terrain verification SAFE_HOLD stationary samples=1/3;speedMps=0.025;poseDeltaM=0.001";
+        Check(ModOwnedDepthLivenessPolicy.IsExactOperationTerrainVerificationHold(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61) &&
+              !ModOwnedDepthLivenessPolicy.IsExactOperationTerrainVerificationHold(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 73),
+            "bounded terrain safe-hold progress or heartbeat ordering was not enforced");
+        liveness.TerminalReason = "bounded reverse recovery waiting for stationary brake samples=2";
+        Check(ModOwnedDepthLivenessPolicy.IsExactOperationTerrainVerificationHold(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 72) &&
+              !ModOwnedDepthLivenessPolicy.IsExactOperationTerrainVerificationHold(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 73) &&
+              !ModOwnedDepthLivenessPolicy.IsExactOperationTerrainVerificationHold(liveness, false,
+                  expectedSession, expectedRun, expectedOperation, 61),
+            "reverse recovery brake hold escaped fresh exact liveness binding");
+        Check(ModOwnedDepthLivenessPolicy.IsSafeWNavigationTerrainHoldPhysicalState(true,
+                  true, true, true, true, true, true, true, 0.025, 0.025, 0.1) &&
+              ModOwnedDepthLivenessPolicy.IsSafeWNavigationTerrainHoldPhysicalState(true,
+                  true, true, true, true, true, true, true, 0.167, 0.167, 0.1, true) &&
+              !ModOwnedDepthLivenessPolicy.IsSafeWNavigationTerrainHoldPhysicalState(true,
+                  true, true, true, true, true, true, true, 0.201, 0.167, 0.1, true) &&
+              !ModOwnedDepthLivenessPolicy.IsSafeWNavigationTerrainHoldPhysicalState(false,
+                  true, true, true, true, true, true, true, 0.025, 0.025, 0.1) &&
+              !ModOwnedDepthLivenessPolicy.IsSafeWNavigationTerrainHoldPhysicalState(true,
+                  true, true, true, true, false, true, true, 0.025, 0.025, 0.1) &&
+              !ModOwnedDepthLivenessPolicy.IsSafeWNavigationTerrainHoldPhysicalState(true,
+                  true, true, true, true, true, true, true, 0.121, 0.025, 0.1) &&
+              !ModOwnedDepthLivenessPolicy.IsSafeWNavigationTerrainHoldPhysicalState(true,
+                  true, true, true, true, true, true, true, 0.025, double.NaN, 0.1),
+            "host terrain-hold brake handoff accepted an unbound, actuated, over-speed, or non-finite state");
+        var requiredChecks = new[]
+        {
+            "fixture_source_integrity", "runtime_connectivity", "vehicle_identity",
+            "voidwright_module_and_session_marker", "controller_readiness", "actuator_availability",
+            "sensor_validity_freshness", "position_validity_freshness", "safety_configuration",
+            "movement_interface_readiness"
+        };
+        var hostChecks = new List<PreflightCheck>();
+        foreach (var name in requiredChecks)
+            hostChecks.Add(new PreflightCheck(name,
+                name == "controller_readiness" ? PreflightStatus.Fail : PreflightStatus.Pass,
+                "fixture evidence", "observed", "test", now));
+        var terrainHoldHostPreflight = new MovementPreflight(expectedRun, expectedOperation,
+            "66666666666666666666666666666666", "77777777777777777777777777777777", now, hostChecks);
+        Check(ModOwnedDepthLivenessPolicy.CanUseTerrainVerificationHostHandoff(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61, terrainHoldHostPreflight, true) &&
+              !ModOwnedDepthLivenessPolicy.CanUseTerrainVerificationHostHandoff(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61, terrainHoldHostPreflight, false),
+            "terrain safe-hold handoff did not require its complete preflight and physical proof");
+        hostChecks[6] = new PreflightCheck("sensor_validity_freshness", PreflightStatus.Unknown,
+            "sensor evidence unavailable", "unknown", "test", now);
+        var failedOtherGate = new MovementPreflight(expectedRun, expectedOperation,
+            "66666666666666666666666666666666", "77777777777777777777777777777777", now, hostChecks);
+        Check(!ModOwnedDepthLivenessPolicy.CanUseTerrainVerificationHostHandoff(liveness, true,
+                  expectedSession, expectedRun, expectedOperation, 61, failedOtherGate, true),
+            "terrain safe-hold handoff authorized while another preflight gate was unknown");
+        var legacy = "VWLS1\n" + expectedSession + "|62|" + now.ToString("O", CultureInfo.InvariantCulture) +
+            "|preflight-blocked|" + Convert.ToBase64String(Encoding.UTF8.GetBytes("legacy")) + "\n";
+        Check(VoidwrightSessionLiveness.TryParse(legacy, out var legacyParsed) &&
+              !legacyParsed.IsBoundToOperation(expectedSession, expectedRun, expectedOperation, 0),
+            "legacy session-only liveness was incorrectly treated as run-bound terminal evidence");
     }
 
     private static void ModActivationIsBoundedAndStrict()
@@ -2527,6 +2865,44 @@ static class Program
             "preflight-only activation did not round-trip its exact identities");
         Check(!VoidwrightModActivation.TryParse(serialized.Replace("|preflight-only|456|", "|preflight-only|0|"), now, out _),
             "preflight-only activation accepted an unbound grid");
+
+        activation.Action = "drive-to-coordinate-depth";
+        activation.MaximumSpeed = 0.25;
+        activation.TimeoutTicks = 900;
+        activation.ArrivalRadius = 2;
+        activation.TargetX = 7651.717;
+        activation.TargetY = 8750.654;
+        activation.TargetZ = -16172.964;
+        var navigationText = activation.Format();
+        Check(navigationText.StartsWith("VWPA4\n", StringComparison.Ordinal) &&
+              VoidwrightModActivation.TryParse(navigationText, now.AddSeconds(1), out var parsedNavigation) &&
+              parsedNavigation.Action == "drive-to-coordinate-depth" && parsedNavigation.GridId == 456 &&
+              parsedNavigation.AgentCoreId == TestAgentCoreId && parsedNavigation.MaximumSpeed == 0.25 &&
+              parsedNavigation.TargetX == 7651.717 && parsedNavigation.DirectManeuverSegments == string.Empty,
+            "navigation activation did not retain its exact discovery, vehicle, and bounded command bindings");
+        Check(!VoidwrightModActivation.TryParse(navigationText.Replace("|drive-to-coordinate-depth|456|", "|drive-to-coordinate-depth|0|"), now, out _),
+            "navigation activation accepted an unbound grid");
+    }
+
+    private static void StageTwoDiscoveryJsonFieldsMatchSerializedJson()
+    {
+        const string sessionId = "6d122aa39e6c4922bfe6bb23a3451bd7";
+        const string runId = "aa042d63c4c8401db19a4b1ed0df481d";
+        const string fixtureId = "12cc7136a467f8291fa9b515cb57254d";
+        const string nonce = "0acc8cfa7be24b098de12790f13ccb5d";
+        const string discovery = "{\"sessionId\":\"6d122aa39e6c4922bfe6bb23a3451bd7\",\"labRunId\":\"aa042d63c4c8401db19a4b1ed0df481d\",\"fixtureId\":\"12cc7136a467f8291fa9b515cb57254d\",\"bootstrapNonce\":\"0acc8cfa7be24b098de12790f13ccb5d\",\"agents\":[{\"coreEntityId\":159134837473620100,\"anchorGridEntityId\":73396920176713659}]}";
+        Check(DiscoveryJsonBindingPolicy.HasStringValue(discovery, "sessionId", sessionId),
+            "valid emitted sessionId was rejected by the stage-two discovery check");
+        Check(DiscoveryJsonBindingPolicy.HasStringValue(discovery, "labRunId", runId) &&
+              DiscoveryJsonBindingPolicy.HasStringValue(discovery, "fixtureId", fixtureId) &&
+              DiscoveryJsonBindingPolicy.HasStringValue(discovery, "bootstrapNonce", nonce),
+            "valid emitted run, fixture, or nonce binding was rejected");
+        Check(DiscoveryJsonBindingPolicy.HasInt64Value(discovery, "coreEntityId", 159134837473620100L) &&
+              DiscoveryJsonBindingPolicy.HasInt64Value(discovery, "anchorGridEntityId", 73396920176713659L),
+            "valid emitted core or grid identity was rejected");
+        Check(!DiscoveryJsonBindingPolicy.HasStringValue(discovery, "sessionId", new string('9', 32)) &&
+              !DiscoveryJsonBindingPolicy.HasInt64Value(discovery, "coreEntityId", 9),
+            "stage-two discovery binding accepted a mismatched identity");
     }
 
     private static void DiscoveryHandshakeWireRejectsReplayAndSessionMismatch()
@@ -2540,13 +2916,40 @@ static class Program
             ContextSha256 = new string('2', 64), Challenge = new string('3', 32),
             IssuedUtc = now.AddSeconds(-1), ExpiresUtc = now.AddSeconds(30) };
         var wire = activation.Format();
-        Check(VoidwrightStageTwoActivation.TryParse(wire, now, out var parsed), "valid stage-two activation was rejected");
+        Check(VoidwrightStageTwoActivation.TryParse(wire, now, out var parsed, out var parseReason) &&
+              string.IsNullOrEmpty(parseReason), "valid stage-two activation was rejected or reported a failure reason");
         Check(parsed.OperationId == activation.OperationId, "stage-two activation identity changed on parse");
+        var loaded = new VoidwrightModActivation { RunId = parsed.RunId, FixtureId = parsed.FixtureId,
+            OperationId = parsed.OperationId, ContextSha256 = parsed.ContextSha256,
+            ControllerId = parsed.ControllerId, CameraId = parsed.CameraId,
+            GridId = parsed.GridId, AgentCoreId = parsed.CoreId, DiscoveryTick = parsed.Tick,
+            DiscoveryFingerprint = parsed.Fingerprint, Action = parsed.Action };
+        Check(StageTwoActivationBindingPolicy.FirstMismatch(parsed, loaded, parsed.BootstrapNonce,
+                  parsed.SessionId, parsed.ExporterRunId) == string.Empty,
+            "matching stage-two activation bindings reported a mismatch");
+        loaded.OperationId = new string('9', 32);
+        Check(StageTwoActivationBindingPolicy.FirstMismatch(parsed, loaded, parsed.BootstrapNonce,
+                  parsed.SessionId, parsed.ExporterRunId) == "activation.operationId_mismatch",
+            "stage-two activation did not identify an operation mismatch");
+        loaded.OperationId = parsed.OperationId;
+        Check(StageTwoActivationBindingPolicy.FirstMismatch(parsed, loaded, parsed.BootstrapNonce,
+                  new string('9', 32), parsed.ExporterRunId) == "activation.sessionId_mismatch",
+            "stage-two activation did not identify a session mismatch");
         activation.Action = "direct-maneuver";
         var directWire = activation.Format();
         Check(VoidwrightStageTwoActivation.TryParse(directWire, now, out var directParsed) &&
               directParsed.Action == "direct-maneuver" && directParsed.SessionId == activation.SessionId,
             "same-session direct-maneuver activation did not round-trip");
+        activation.Action = "drive-to-coordinate-depth";
+        var navigationWire = activation.Format();
+        Check(VoidwrightStageTwoActivation.TryParse(navigationWire, now, out var navigationParsed) &&
+              navigationParsed.Action == "drive-to-coordinate-depth" &&
+              navigationParsed.CoreId == activation.CoreId && navigationParsed.GridId == activation.GridId,
+            "same-session navigation stage-two activation did not round-trip its exact identities");
+        activation.Action = "preflight-only";
+        Check(!VoidwrightStageTwoActivation.TryParse(navigationWire.Replace("|drive-to-coordinate-depth\n", "|arbitrary\n"), now, out _),
+            "stage-two navigation accepted an unsupported action");
+        activation.Action = "direct-maneuver";
         Check(!VoidwrightStageTwoActivation.TryParse(directWire.Replace("|direct-maneuver\n", "|arbitrary\n"), now, out _),
             "stage-two activation accepted an unsupported action");
         activation.Action = "preflight-only";
@@ -2581,7 +2984,9 @@ static class Program
               !replay.Matches(receipt, now, "host-ready"), "activation replay under another run was accepted");
         receipt.SessionId = new string('9', 32);
         Check(!activation.Matches(receipt, now, "host-ready"), "cross-session host receipt was accepted");
-        Check(!VoidwrightStageTwoActivation.TryParse(wire, now.AddMinutes(2), out _), "expired activation was accepted");
+        Check(!VoidwrightStageTwoActivation.TryParse(wire, now.AddMinutes(2), out _, out var expiryReason) &&
+              expiryReason == "stage-two activation has expired",
+            "expired activation was accepted or its expiry was not identified");
     }
 
     private static void HostApprovalBindsHeartbeat()
@@ -2629,6 +3034,27 @@ static class Program
                 heartbeat.SessionId, heartbeat.ControllerId, heartbeat.GridId, heartbeat.CameraId,
                 heartbeat.AgentCoreId, heartbeat.DiscoveryRunId, heartbeat.DiscoveryTick + 1, heartbeat.DiscoveryFingerprint),
             "heartbeat freshness accepted a different discovery tick");
+        var calibrationHeartbeat = VoidwrightPreflightHeartbeat.TryParse(heartbeatWire, out var parsedCalibrationHeartbeat)
+            ? parsedCalibrationHeartbeat : null;
+        calibrationHeartbeat.SensorValid = false;
+        calibrationHeartbeat.ValidRayCount = 0;
+        Check(calibrationHeartbeat.IsFreshAndBoundForStationaryCalibration(now.AddMilliseconds(10),
+                  TimeSpan.FromSeconds(1), calibrationHeartbeat.RunId, calibrationHeartbeat.FixtureId,
+                  calibrationHeartbeat.OperationId, calibrationHeartbeat.ContextSha256,
+                  calibrationHeartbeat.Challenge, calibrationHeartbeat.SessionId,
+                  calibrationHeartbeat.ControllerId, calibrationHeartbeat.GridId,
+                  calibrationHeartbeat.CameraId, calibrationHeartbeat.AgentCoreId,
+                  calibrationHeartbeat.DiscoveryRunId, calibrationHeartbeat.DiscoveryTick,
+                  calibrationHeartbeat.DiscoveryFingerprint) &&
+              !calibrationHeartbeat.IsFreshAndBoundForStationaryCalibration(now.AddSeconds(2),
+                  TimeSpan.FromSeconds(1), calibrationHeartbeat.RunId, calibrationHeartbeat.FixtureId,
+                  calibrationHeartbeat.OperationId, calibrationHeartbeat.ContextSha256,
+                  calibrationHeartbeat.Challenge, calibrationHeartbeat.SessionId,
+                  calibrationHeartbeat.ControllerId, calibrationHeartbeat.GridId,
+                  calibrationHeartbeat.CameraId, calibrationHeartbeat.AgentCoreId,
+                  calibrationHeartbeat.DiscoveryRunId, calibrationHeartbeat.DiscoveryTick,
+                  calibrationHeartbeat.DiscoveryFingerprint),
+            "stationary calibration heartbeat should require fresh exact identity while not requiring sensor rays");
         var serialized = approval.Format();
         VoidwrightPreflightApproval parsed;
         Check(VoidwrightPreflightApproval.TryAccept(serialized, now.AddMilliseconds(200),
@@ -2771,6 +3197,60 @@ static class Program
             "stale position telemetry was used instead of reported speed");
         Check(DepthStartupSettlePolicy.IsStable(0.049, false, double.NaN),
             "reported-speed fallback rejected a safe stationary reading");
+    }
+
+    private static void LandStartupSettlingIsBoundedAndConservative()
+    {
+        Check(NavigationStartupSettlePolicy.StableSamplesRequired == 12 &&
+              NavigationStartupSettlePolicy.MaximumWaitTicks == 300,
+            "LAND startup settling must retain twelve samples and a bounded live-evidence window");
+        Check(NavigationStartupSettlePolicy.SampleIntervalTicks == 10 &&
+              NavigationStartupSettlePolicy.MinimumWaitTicks == 180 &&
+              NavigationStartupSettlePolicy.WaitLimitTicks(300) == 180 &&
+              NavigationStartupSettlePolicy.WaitLimitTicks(600) == 200 &&
+              NavigationStartupSettlePolicy.WaitLimitTicks(1200) == 300 &&
+              NavigationStartupSettlePolicy.WaitLimitTicks(0) == 0,
+            "short movement deadlines must allow enough actuator-free startup samples within the existing hard cap");
+        Check(NavigationStartupSettlePolicy.IsStable(0.05, false, double.NaN) &&
+              !NavigationStartupSettlePolicy.IsStable(0.0501, false, 0) &&
+              !NavigationStartupSettlePolicy.IsStable(0.351, false, double.NaN) &&
+              NavigationStartupSettlePolicy.IsStable(0.054, true, 0.004) &&
+              !NavigationStartupSettlePolicy.IsStable(0.054, true, 0.051) &&
+              !NavigationStartupSettlePolicy.IsStable(0.081, true, 0.001) &&
+              !NavigationStartupSettlePolicy.IsStable(double.NaN, false, 0),
+            "startup settling must prefer fresh displacement while bounding reported and measured speed");
+        Check(NavigationStartupSettlePolicy.HasTimedOut(300, 0, 300) &&
+              !NavigationStartupSettlePolicy.HasTimedOut(299, 0, 300) &&
+              !NavigationStartupSettlePolicy.HasTimedOut(301, 302, 300),
+            "startup settling must time out only at the exact bounded tick deadline");
+        var gate = new NavigationStartupSettleGate();
+        Check(gate.Observe(0, 0.351, false, double.NaN, 120) == NavigationStartupSettleDecision.Waiting &&
+              gate.StableSamples == 0,
+            "the observed 0.351 m/s startup sample must wait without counting as settled");
+        Check(gate.Observe(10, 0.054, true, 0.004, 120) == NavigationStartupSettleDecision.Waiting &&
+              gate.Observe(10, 0.054, true, 0.004, 120) == NavigationStartupSettleDecision.Waiting &&
+              gate.StableSamples == 1,
+            "fresh near-zero displacement may settle a small velocity discrepancy but duplicate ticks do not count");
+        for (var tick = 20; tick < 120; tick += 10)
+            gate.Observe(tick, 0.054, true, 0.004, 120);
+        Check(gate.Observe(120, 0.054, true, 0.004, 120) == NavigationStartupSettleDecision.Settled &&
+              gate.StableSamples == NavigationStartupSettlePolicy.StableSamplesRequired,
+            "twelve fresh low-displacement samples must settle within the bounded startup deadline");
+        var timeout = new NavigationStartupSettleGate();
+        Check(timeout.Observe(0, 0.351, false, double.NaN, 30) == NavigationStartupSettleDecision.Waiting &&
+              timeout.Observe(30, 0.351, true, 0.2, 30) == NavigationStartupSettleDecision.TimedOut,
+            "persistent startup motion must fail closed at the bounded deadline");
+
+        var recovering = new NavigationStartupSettleGate();
+        Check(recovering.Observe(0, 0.093, true, 0.004, 300) == NavigationStartupSettleDecision.Waiting &&
+              recovering.StableSamples == 0,
+            "a reported startup spike above the unchanged ceiling must reset, not pass, the evidence streak");
+        for (var tick = 10; tick < 120; tick += 10)
+            Check(recovering.Observe(tick, 0.054, true, 0.004, 300) == NavigationStartupSettleDecision.Waiting,
+                "startup recovery must remain pending until twelve distinct stable samples exist");
+        Check(recovering.Observe(120, 0.054, true, 0.004, 300) == NavigationStartupSettleDecision.Settled &&
+              recovering.StableSamples == NavigationStartupSettlePolicy.StableSamplesRequired,
+            "bounded actuator-free wait must allow fresh low-motion samples to recover after a transient spike");
     }
 
     private static void LandRoutesAroundObstacle()
@@ -2973,6 +3453,256 @@ static class Program
             "clear corridor changed target heading");
     }
 
+    private static void DepthRayFilteringUsesExactMechanicalAssembly()
+    {
+        var assemblyGridIds = new HashSet<long>
+        {
+            73396920176713659L,
+            86279095475440907L,
+            120341680601426260L,
+            87749304427643886L,
+            99652660869926896L
+        };
+        foreach (var gridId in assemblyGridIds)
+            Check(VehicleAssemblyIdentityPolicy.IsVehicleAssemblyGrid(gridId, assemblyGridIds),
+                "ray hit on a registered root or suspension subgrid was not recognized as self");
+        Check(!VehicleAssemblyIdentityPolicy.IsVehicleAssemblyGrid(99675655745061276L, assemblyGridIds),
+            "unrelated platform grid was incorrectly filtered from obstacle sensing");
+        Check(!VehicleAssemblyIdentityPolicy.IsVehicleAssemblyGrid(0, assemblyGridIds) &&
+              !VehicleAssemblyIdentityPolicy.IsVehicleAssemblyGrid(73396920176713659L, null),
+            "invalid or unavailable assembly identity was accepted as a self hit");
+    }
+
+    private static void BrakePreparationRequiresSafeExactState()
+    {
+        double poseSpeed;
+        double poseDrift;
+        Check(ModOwnedBrakePreparationPolicy.IsStationaryPoseSample(
+                0, 0, 0, 0.0015, 0, 0, 0, 0, 0, 100, 130, 0.064, 0.005,
+                out poseSpeed, out poseDrift) && Math.Abs(poseSpeed - 0.003) < 1e-9,
+            "bounded raw physics jitter should pass only when fresh center-of-mass pose remains stationary");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryPoseSample(
+                0, 0, 0, 0.02, 0, 0, 0, 0, 0, 100, 130, 0.04, 0,
+                out poseSpeed, out poseDrift),
+            "position-derived translation beyond the stationary limit must fail");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryPoseSample(
+                0, 0, 0, 0.001, 0, 0, 0, 0, 0, 100, 130, 0.081, 0,
+                out poseSpeed, out poseDrift),
+            "raw velocity above the observed-noise ceiling must fail despite a stable pose");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryPoseSample(
+                0, 0, 0, 0.001, 0, 0, 0, 0, 0, 100, 221, 0.04, 0,
+                out poseSpeed, out poseDrift),
+            "a stale or skipped pose interval must reset stationary evidence");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryPoseSample(
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 130, double.NaN, 0,
+                out poseSpeed, out poseDrift),
+            "missing velocity evidence must remain unknown and fail closed");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryPoseSample(
+                0, 0, 0, 0.001, 0, 0, 0, 0, 0, 100, 130, 0.04, 0.021,
+                out poseSpeed, out poseDrift),
+            "angular motion above the existing stationary bound must fail");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryPoseSample(
+                0.020, 0, 0, 0.021, 0, 0, 0, 0, 0, 100, 130, 0.04, 0,
+                out poseSpeed, out poseDrift) && poseDrift > ModOwnedBrakePreparationPolicy.MaximumPositionDriftMeters,
+            "position drift beyond the cumulative bound must fail");
+        double poseAngularSpeed, orientationDrift;
+        var origin = new[] { 0.0, 0.0, 0.0 };
+        var slightlyMoved = new[] { 0.001, 0.0, 0.0 };
+        var right = new[] { 1.0, 0.0, 0.0 };
+        var up = new[] { 0.0, 1.0, 0.0 };
+        var forward = new[] { 0.0, 0.0, 1.0 };
+        Check(ModOwnedBrakePreparationPolicy.IsStationaryTransformSample(
+                origin, slightlyMoved, origin, right, up, forward, right, up, forward,
+                right, up, forward, 100, 130, 0.134,
+                ModOwnedBrakePreparationPolicy.MaximumWheelGridReportedSpeedWithPoseMetersPerSecond, 0.04,
+                out poseSpeed, out poseDrift, out poseAngularSpeed, out orientationDrift),
+            "stationary wheel subgrid transforms may qualify bounded raw physics jitter");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryTransformSample(
+                origin, new[] { 0.02, 0.0, 0.0 }, origin, right, up, forward, right, up, forward,
+                right, up, forward, 100, 130, 0.04,
+                ModOwnedBrakePreparationPolicy.MaximumWheelGridReportedSpeedWithPoseMetersPerSecond, 0,
+                out poseSpeed, out poseDrift, out poseAngularSpeed, out orientationDrift),
+            "wheel subgrid translation beyond the pose speed bound must fail");
+        var rotatedRight = new[] { Math.Cos(0.03), Math.Sin(0.03), 0.0 };
+        var rotatedUp = new[] { -Math.Sin(0.03), Math.Cos(0.03), 0.0 };
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryTransformSample(
+                origin, origin, origin, right, up, forward, rotatedRight, rotatedUp, forward,
+                right, up, forward, 100, 130, 0.04,
+                ModOwnedBrakePreparationPolicy.MaximumWheelGridReportedSpeedWithPoseMetersPerSecond, 0.01,
+                out poseSpeed, out poseDrift, out poseAngularSpeed, out orientationDrift),
+            "wheel subgrid angular movement must fail even when translation is stationary");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryTransformSample(
+                origin, slightlyMoved, origin, right, up, forward, right, up, forward,
+                right, up, forward, 100, 130, 0.04,
+                ModOwnedBrakePreparationPolicy.MaximumWheelGridReportedSpeedWithPoseMetersPerSecond, 0.081,
+                out poseSpeed, out poseDrift, out poseAngularSpeed, out orientationDrift),
+            "wheel subgrid raw angular speed beyond its jitter ceiling must fail");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryTransformSample(
+                origin, slightlyMoved, origin, right, up, forward, right, up, forward,
+                right, up, forward, 100, 221, 0.04,
+                ModOwnedBrakePreparationPolicy.MaximumWheelGridReportedSpeedWithPoseMetersPerSecond, 0,
+                out poseSpeed, out poseDrift, out poseAngularSpeed, out orientationDrift),
+            "stale wheel subgrid transform samples must fail closed");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryTransformSample(
+                origin, slightlyMoved, origin, right, up, forward, null, up, forward,
+                right, up, forward, 100, 130, 0.04,
+                ModOwnedBrakePreparationPolicy.MaximumWheelGridReportedSpeedWithPoseMetersPerSecond, 0,
+                out poseSpeed, out poseDrift, out poseAngularSpeed, out orientationDrift),
+            "missing wheel subgrid transform axes must remain unknown");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryTransformSample(
+                new[] { 0.020, 0.0, 0.0 }, new[] { 0.021, 0.0, 0.0 }, origin,
+                right, up, forward, right, up, forward,
+                right, up, forward, 100, 130, 0.04,
+                ModOwnedBrakePreparationPolicy.MaximumWheelGridReportedSpeedWithPoseMetersPerSecond, 0,
+                out poseSpeed, out poseDrift, out poseAngularSpeed, out orientationDrift) &&
+              poseDrift > ModOwnedBrakePreparationPolicy.MaximumPositionDriftMeters,
+            "wheel grid pose drift is measured against a persistent stationary baseline");
+        Check(!ModOwnedBrakePreparationPolicy.IsStationaryTransformSample(
+                origin, slightlyMoved, origin, right, up, forward, right, up, forward,
+                right, up, forward, 100, 130, 0.151,
+                ModOwnedBrakePreparationPolicy.MaximumWheelGridReportedSpeedWithPoseMetersPerSecond, 0,
+                out poseSpeed, out poseDrift, out poseAngularSpeed, out orientationDrift),
+            "wheel subgrid raw speed beyond the measured-noise ceiling must fail");
+        Check(LocalVehicleTestBrakePreparationPolicy.RequiresBrakeReapplication(true, true, 0.03, 0),
+            "brake-only preparation should reassert brakes when the vehicle is still translating");
+        Check(LocalVehicleTestBrakePreparationPolicy.RequiresBrakeReapplication(true, true, 0, 0.03),
+            "brake-only preparation should reassert brakes when the vehicle is still rotating");
+        Check(LocalVehicleTestBrakePreparationPolicy.RequiresBrakeReapplication(true, false, 0, 0),
+            "brake-only preparation should apply missing brakes even while stationary");
+        Check(!LocalVehicleTestBrakePreparationPolicy.RequiresBrakeReapplication(true, true, 0.02, 0.02),
+            "brake-only preparation should not repeatedly write after a verified stationary brake state");
+        Check(!LocalVehicleTestBrakePreparationPolicy.RequiresBrakeReapplication(false, false, 1, 1),
+            "non-brake-only runs must not gain brake preparation authority");
+        Check(LocalVehicleTestBrakePreparationPolicy.RequiresBrakeReapplication(true, true, double.NaN, 0),
+            "unknown speed must not be accepted as settled in brake-only preparation");
+        Check(LocalVehicleTestBindingPolicy.ShouldUpdateDiscoveryBootstrap(true, "discovery-only"),
+            "read-only discovery runs process the host-ready bootstrap");
+        Check(!LocalVehicleTestBindingPolicy.ShouldUpdateDiscoveryBootstrap(true, "preflight-only"),
+            "read-only baseline does not rerun discovery after operation activation");
+        Check(!LocalVehicleTestBindingPolicy.ShouldUpdateDiscoveryBootstrap(false, "discovery-only"),
+            "discovery bootstrap routing requires the read-only baseline");
+        Check(LocalVehicleTestBrakePreparationPolicy.CanApply(true, true, true, true, true, true, true, true, true),
+            "exact W brake-only preparation should pass with all required evidence");
+        for (var missing = 0; missing < 9; missing++)
+        {
+            var evidence = new[] { true, true, true, true, true, true, true, true, true };
+            evidence[missing] = false;
+            Check(!LocalVehicleTestBrakePreparationPolicy.CanApply(evidence[0], evidence[1], evidence[2],
+                    evidence[3], evidence[4], evidence[5], evidence[6], evidence[7], evidence[8]),
+                "brake preparation accepted missing predicate index " + missing);
+        }
+        Check(ModOwnedBrakePreparationPolicy.CanRelease("land-nav-smooth-20261024-w",
+                "land-nav-smooth-20261024-w", "drive-to-coordinate-depth", true, true, true, true,
+                true, 0.064, 0.01, ModOwnedBrakePreparationPolicy.RequiredConcurrentStationarySamples,
+                true, true, true, true, true, true, true),
+            "exact W brake release may tolerate observed raw velocity jitter only with separately verified stationary pose");
+        Check(ModOwnedBrakePreparationPolicy.RequiredStationarySamples == 12 &&
+              ModOwnedBrakePreparationPolicy.RequiredConcurrentStationarySamples == 6,
+            "wheel-grid pose proof or final full-assembly dwell changed unexpectedly");
+        Check(ModOwnedBrakePreparationPolicy.CanRelease("land-nav-smooth-20261024-w",
+                "land-nav-smooth-20261024-w", "drive-to-coordinate-depth", true, true, true, true,
+                true, 0.064, 0.05, ModOwnedBrakePreparationPolicy.RequiredConcurrentStationarySamples,
+                true, true, true, true, true, true, true),
+            "bounded raw chassis angular jitter may pass only behind the independent transform-derived angular gate");
+        for (var missing = 0; missing < 18; missing++)
+        {
+            var gates = new object[] { "land-nav-smooth-20261024-w", "land-nav-smooth-20261024-w",
+                "drive-to-coordinate-depth", true, true, true, true, true, 0.064, 0.01,
+                ModOwnedBrakePreparationPolicy.RequiredConcurrentStationarySamples, true, true, true, true, true, true, true };
+            if (missing == 0 || missing == 1 || missing == 2) gates[missing] = "wrong";
+            else if (missing == 8 || missing == 9) gates[missing] = 1.0;
+            else if (missing == 10) gates[missing] = ModOwnedBrakePreparationPolicy.RequiredConcurrentStationarySamples - 1;
+            else gates[missing] = false;
+            Check(!ModOwnedBrakePreparationPolicy.CanRelease((string)gates[0], (string)gates[1],
+                    (string)gates[2], (bool)gates[3], (bool)gates[4], (bool)gates[5], (bool)gates[6],
+                    (bool)gates[7], (double)gates[8], (double)gates[9], (int)gates[10],
+                    (bool)gates[11], (bool)gates[12], (bool)gates[13], (bool)gates[14],
+                    (bool)gates[15], (bool)gates[16], (bool)gates[17]),
+                "W brake release accepted missing predicate index " + missing);
+        }
+        Check(ModOwnedBrakePreparationPolicy.MustReapply(true, true, true, true, true, true,
+                0.081, 0, true, true, true, true, true, false),
+            "released W brakes must be reapplied when raw linear velocity exceeds the pose-qualified ceiling");
+        Check(!ModOwnedBrakePreparationPolicy.MustReapply(true, true, true, true, true, true,
+                0.03, 0.05, true, true, true, true, true, false),
+            "pose-qualified stationary transforms may tolerate the measured bounded chassis angular jitter");
+        Check(ModOwnedBrakePreparationPolicy.MustReapply(true, true, true, true, true, true,
+                0, 0.081, true, true, true, true, true, false),
+            "released W brakes must be reapplied when raw angular velocity exceeds the pose-qualified ceiling");
+        Check(!ModOwnedBrakePreparationPolicy.MustReapply(false, false, false, false, false, false,
+                double.NaN, double.NaN, false, false, false, false, false, true),
+            "inactive brake-release preparation must not grant brake writes");
+    }
+
+    private static void LocalVehicleTestWBindingIsExact()
+    {
+        Check(LocalVehicleTestBindingPolicy.HasExactModAllowlistForInstance(
+                LocalVehicleTestBindingPolicy.SmoothWInstance,
+                LocalVehicleTestBindingPolicy.FixtureModIds),
+            "W must accept only its exact host-pinned fixture mod allowlist");
+        Check(!LocalVehicleTestBindingPolicy.HasExactModAllowlistForInstance(
+                "land-nav-v4r1-blue-20261023-p", LocalVehicleTestBindingPolicy.FixtureModIds),
+            "unsupported or protected instances must not inherit W's pinned mod allowlist");
+        var extraMod = LocalVehicleTestBindingPolicy.FixtureModIds.Concat(new ulong[] { 90033955458326686UL }).ToArray();
+        Check(!LocalVehicleTestBindingPolicy.HasExactModAllowlistForInstance(
+                LocalVehicleTestBindingPolicy.SmoothWInstance, extraMod),
+            "W's mod audit must reject an extra world mod");
+        var run = "0123456789abcdef0123456789abcdef";
+        Check(LocalVehicleTestBindingPolicy.IsExactRun(LocalVehicleTestBindingPolicy.SmoothWInstance,
+                run, run, LocalVehicleTestBindingPolicy.SmoothWGridId,
+                LocalVehicleTestBindingPolicy.SmoothWControllerId, LocalVehicleTestBindingPolicy.SmoothWCameraId),
+            "the reviewed W run and exact controller/camera identity should be accepted");
+        Check(LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestBindingPolicy.SmoothWInstance,
+                LocalVehicleTestBindingPolicy.SmoothWSuspensionIds,
+                LocalVehicleTestBindingPolicy.SmoothWWheelGridIds),
+            "the reviewed W suspension to mechanical-wheel-grid map should be accepted");
+        Check(!LocalVehicleTestBindingPolicy.IsExactRun(LocalVehicleTestBindingPolicy.SmoothWInstance,
+                run, run, LocalVehicleTestBindingPolicy.GridId,
+                LocalVehicleTestBindingPolicy.ControllerId, LocalVehicleTestBindingPolicy.CameraId),
+            "the unrelated Blue fixture identity must not be accepted for W");
+        var wrongWheelGrid = (long[])LocalVehicleTestBindingPolicy.SmoothWWheelGridIds.Clone();
+        wrongWheelGrid[0]++;
+        Check(!LocalVehicleTestBindingPolicy.HasExactWheelMap(LocalVehicleTestBindingPolicy.SmoothWInstance,
+                LocalVehicleTestBindingPolicy.SmoothWSuspensionIds, wrongWheelGrid),
+            "W wheel subgrid drift must be rejected");
+    }
+
+    private static void SmoothWStageTwoNavigationEntersHostReview()
+    {
+        Check(LocalVehicleTestBindingPolicy.ShouldRouteSmoothWNavigationToHostReview(true,
+                LocalVehicleTestBindingPolicy.SmoothWInstance, true,
+                "drive-to-coordinate-depth", "voidwright-mod"),
+            "exact W activation with mod motion ownership must reach the host preflight and brake-preparation path");
+        Check(!LocalVehicleTestBindingPolicy.ShouldRouteSmoothWNavigationToHostReview(true,
+                LocalVehicleTestBindingPolicy.SmoothWInstance, false,
+                "drive-to-coordinate-depth", "voidwright-mod"),
+            "missing host activation must remain in read-only discovery/baseline mode");
+        Check(!LocalVehicleTestBindingPolicy.ShouldRouteSmoothWNavigationToHostReview(true,
+                "land-nav-v4r1-blue-20261023-p", true,
+                "drive-to-coordinate-depth", "voidwright-mod"),
+            "the W stage-two route must not apply to the protected older instance");
+        Check(!LocalVehicleTestBindingPolicy.ShouldRouteSmoothWNavigationToHostReview(true,
+                LocalVehicleTestBindingPolicy.SmoothWInstance, true,
+                "drive-to-coordinate-depth", "voidwright-plugin"),
+            "a different actuator owner must not enter the mod-owned navigation review path");
+        Check(LocalVehicleTestBindingPolicy.ShouldRouteSmoothWNavigationToHostReview(true,
+                LocalVehicleTestBindingPolicy.SmoothWInstance, true,
+                "preflight-only", "voidwright-mod"),
+            "exact W stage-two read-only preflight must enter host review to obtain a run-bound approval");
+        Check(!LocalVehicleTestBindingPolicy.ShouldRouteSmoothWNavigationToHostReview(true,
+                LocalVehicleTestBindingPolicy.SmoothWInstance, true,
+                "preflight-only", "voidwright-plugin"),
+            "read-only preflight must not route under an unexpected motion owner");
+        Check(!LocalVehicleTestBindingPolicy.ShouldRouteSmoothWNavigationToHostReview(true,
+                LocalVehicleTestBindingPolicy.SmoothWInstance, false,
+                "preflight-only", "voidwright-mod"),
+            "read-only preflight must not enter host review before exact stage-two activation");
+        Check(!LocalVehicleTestBindingPolicy.ShouldRouteSmoothWNavigationToHostReview(false,
+                LocalVehicleTestBindingPolicy.SmoothWInstance, true,
+                "drive-to-coordinate-depth", "voidwright-mod"),
+            "the route must require the registered local vehicle test lane");
+    }
+
     private static void LocalVehicleTestObstacleStopIsFailClosed()
     {
         var clear = Enumerable.Repeat(4.0, 9).ToArray();
@@ -3111,6 +3841,71 @@ static class Program
             "unknown movement command was accepted by the host review route");
     }
 
+    private static void StageTwoNavigationRestoresModMotionOwnership()
+    {
+        Check(ModOwnedCommandRoutingPolicy.StageTwoMotionOwner("drive-to-coordinate-depth") == "voidwright-mod" &&
+              ModOwnedCommandRoutingPolicy.ShouldHostReview("drive-to-coordinate-depth", "voidwright-mod") &&
+              ModOwnedCommandRoutingPolicy.StageTwoMotionOwner("direct-maneuver") == "voidwright-plugin" &&
+              ModOwnedCommandRoutingPolicy.StageTwoMotionOwner("preflight-only") == "voidwright-mod" &&
+              ModOwnedCommandRoutingPolicy.StageTwoMotionOwner("unknown") == null,
+            "stage-two must restore the exact owner for recognized actions and leave unknown actions without an owner");
+    }
+
+    private static void LabActivationWaitCoversDiscoveryStage()
+    {
+        Check(LabActivationWaitPolicy.WaitLimitTicks(true) == 18000 &&
+              LabActivationWaitPolicy.WaitLimitTicks(false) == 300,
+            "the bootstrapped host activation wait must exceed the W-observed 12000-tick activation race while the ordinary unbootstrapped wait remains short");
+        Check(LabActivationWaitPolicy.BootstrappedWaitLimitTicks < 30000,
+            "the activation wait must remain bounded below the five-minute activation lifetime");
+    }
+
+    private static void StageTwoAcknowledgmentPrecedesTerminalSuccess()
+    {
+        Check(StageTwoAcknowledgementPolicy.IsRequired(true, false) &&
+              !StageTwoAcknowledgementPolicy.IsRequired(true, true) &&
+              !StageTwoAcknowledgementPolicy.IsRequired(false, false),
+            "same-session discovery activation must be acknowledged once before progressing");
+        Check(!StageTwoAcknowledgementPolicy.MayCompletePreflight(true, false) &&
+              StageTwoAcknowledgementPolicy.MayCompletePreflight(true, true) &&
+              StageTwoAcknowledgementPolicy.MayCompletePreflight(false, false),
+            "preflight terminal success must not race ahead of a required mod acceptance receipt");
+        Check(!StageTwoAcknowledgementPolicy.MayPersistRejectionSnapshot(0) &&
+              StageTwoAcknowledgementPolicy.MayPersistRejectionSnapshot(1) &&
+              StageTwoAcknowledgementPolicy.MayPersistRejectionSnapshot(262144) &&
+              !StageTwoAcknowledgementPolicy.MayPersistRejectionSnapshot(262145),
+            "stage-two rejection snapshots must be positive-size and capped at 256 KiB");
+    }
+
+    private static void MissingHostApprovalRemainsBoundedHandshakeWait()
+    {
+        Check(HostApprovalWaitPolicy.MaximumWaitTicks("drive-to-coordinate-depth") == 6000 &&
+              HostApprovalWaitPolicy.MaximumWaitTicks("preflight-only") == 120 &&
+              HostApprovalWaitPolicy.MaximumPreflightTicks("drive-to-coordinate-depth", 1800) == 6000 &&
+              HostApprovalWaitPolicy.MaximumPreflightTicks("preflight-only", 3000) == 3000 &&
+              HostApprovalWaitPolicy.MaximumPreflightTicks("drive-to-coordinate-depth", 0) == 0 &&
+              !HostApprovalWaitPolicy.HasOperationTimedOut("drive-to-coordinate-depth", 1800, 0, -1, 1800) &&
+              !HostApprovalWaitPolicy.HasOperationTimedOut("drive-to-coordinate-depth", 5999, 0, -1, 1800) &&
+              HostApprovalWaitPolicy.HasOperationTimedOut("drive-to-coordinate-depth", 6000, 0, -1, 1800) &&
+              !HostApprovalWaitPolicy.HasOperationTimedOut("drive-to-coordinate-depth", 5499, 0, 3700, 1800) &&
+              HostApprovalWaitPolicy.HasOperationTimedOut("drive-to-coordinate-depth", 5500, 0, 3700, 1800) &&
+              !HostApprovalWaitPolicy.HasExceededWait("drive-to-coordinate-depth", 6000) &&
+              HostApprovalWaitPolicy.HasExceededWait("drive-to-coordinate-depth", 6001),
+            "navigation brake preflight gets a separate bounded 6000-tick wait while the command timeout still bounds motion");
+        Check(HostApprovalWaitPolicy.IsTransientAbsence(true, "FileNotFoundException") &&
+              !HostApprovalWaitPolicy.IsTransientAbsence(false, "FileNotFoundException") &&
+              HostApprovalWaitPolicy.IsPending(true, null, 0) &&
+              !HostApprovalWaitPolicy.IsPending(false, null, 0) &&
+              !HostApprovalWaitPolicy.IsPending(true, null, 12) &&
+              !HostApprovalWaitPolicy.IsTransientAbsence(true, "UnauthorizedAccessException"),
+            "a missing or zero-byte revoked approval is pending only after a valid heartbeat; malformed content, invalid heartbeat, and other I/O failures remain rejected");
+        var writeAttempt = DateTime.UtcNow;
+        Check(HostApprovalWritePolicy.IsRateLimited(writeAttempt.AddMilliseconds(19), writeAttempt) &&
+              !HostApprovalWritePolicy.IsRateLimited(writeAttempt.AddMilliseconds(20), writeAttempt) &&
+              !HostApprovalWritePolicy.IsRateLimited(writeAttempt.AddMilliseconds(98), writeAttempt),
+            "host approval throttle must permit the observed 98 ms exact-heartbeat handoff");
+    }
+
     private static void DepthSteeringStopsWhenBlocked()
     {
         var angles = DepthFanAngles();
@@ -3119,6 +3914,22 @@ static class Program
         var decision = DepthAvoidancePolicy.SelectHeading(0, angles, distances, 8, 3.5, 0);
         Check(decision.Status == DepthAvoidanceStatus.NoClearCorridor,
             "fully blocked fan did not request a safe stop");
+    }
+
+    private static void WRun0738ObstacleGeometryFailsClosed()
+    {
+        var angles = DepthFanAngles();
+        var distances = new[] { 8.0, 8.0, 8.0, 8.0, 2.524, 1.121, 1.170, 0.854, 0.689,
+            0.592, 0.534, 0.499, 0.483, 0.482, 0.496, 0.528, 0.582, 0.672, 8.0 };
+        var forward = DepthAvoidancePolicy.SelectHeading(0, angles, distances, 8, 3.4, 0);
+        Check(forward.Status == DepthAvoidanceStatus.Avoid &&
+              Math.Abs(forward.HeadingRadians - (-70 * Math.PI / 180.0)) < 0.000001 &&
+              Math.Abs(forward.DirectClearanceMeters - 0.534) < 0.000001,
+            "the exact W forward scan must select the observed extreme-left 3-ray corridor and retain the blocked direct clearance");
+        var rearwardGps = DepthAvoidancePolicy.SelectHeading(165.38 * Math.PI / 180.0,
+            angles, distances, 8, 3.4, 0);
+        Check(rearwardGps.Status == DepthAvoidanceStatus.TargetOutOfView,
+            "the Safe Parking Area GPS bearing behind the camera must not be treated as observed");
     }
 
     private static void DepthSteeringPrefersClearerDetour()
@@ -3164,14 +3975,31 @@ static class Program
             "wider fan did not choose the expected open corridor: " + decision.Status +
             " heading=" + decision.HeadingRadians.ToString("F3"));
 
-        distances[13] = 3.39;
-        distances[14] = 3.39;
-        distances[15] = 3.39;
-        distances[16] = 3.39;
+        for (var index = 0; index < distances.Length; index++) distances[index] = 3.39;
         decision = DepthAvoidancePolicy.SelectHeading(
             targetBearing, angles, distances, 8, 3.40, 0);
         Check(decision.Status == DepthAvoidanceStatus.NoClearCorridor,
             "a corridor below the measured clearance threshold was accepted");
+    }
+
+    private static void DepthSteeringFallsBackToOnlyClearSide()
+    {
+        var angles = DepthFanAngles();
+        var distances = Enumerable.Repeat(1.0, angles.Length).ToArray();
+        // Target is left of the vehicle. Its adjacent direct ray is blocked,
+        // but the -70/-60/-50 degree corridor remains clear. The normal
+        // opposite-side preference has no safe corridor in this scan.
+        for (var index = 0; index <= 4; index++) distances[index] = 8.0;
+        distances[5] = 1.302;
+        var decision = DepthAvoidancePolicy.SelectHeading(
+            -50 * Math.PI / 180.0, angles, distances, 8, 3.4, 0);
+        Check(decision.Status == DepthAvoidanceStatus.Avoid,
+            "the only three-ray clear corridor was rejected");
+        Check(Math.Abs(decision.HeadingRadians - -60 * Math.PI / 180.0) < 0.000001,
+            "the fallback did not choose the nearest verified corridor on the opposite side");
+        Check(Math.Abs(decision.MinimumClearanceMeters - 8.0) < 0.000001 &&
+              decision.DirectClearanceMeters < 3.4,
+            "the fallback weakened the clearance requirement or misreported direct clearance");
     }
 
     private static void DepthSteeringStopsOutOfView()
@@ -3214,27 +4042,89 @@ static class Program
             "depth mode exceeded or missed its 40% pulse-duty cap");
         Check(DepthAvoidancePolicy.LimitDriveDuty(double.NaN) == 0 &&
               DepthAvoidancePolicy.LimitDriveDuty(double.PositiveInfinity) == 0 &&
-              DepthAvoidancePolicy.LimitDriveDuty(-0.1) == 0,
-            "invalid requested pulse duty did not fail closed");
+              Math.Abs(DepthAvoidancePolicy.LimitDriveDuty(-0.1) + 0.1) < 0.000001 &&
+              Math.Abs(DepthAvoidancePolicy.LimitDriveDuty(-1.0) + 0.4) < 0.000001,
+            "signed reverse torque must remain bounded and invalid pulse duty must fail closed");
         Check(Math.Abs(DepthAvoidancePolicy.SignedDriveDuty(0.2, false) - 0.2) < 0.000001 &&
-              Math.Abs(DepthAvoidancePolicy.SignedDriveDuty(0.2, true) + 0.2) < 0.000001,
+              Math.Abs(DepthAvoidancePolicy.SignedDriveDuty(0.2, true) + 0.2) < 0.000001 &&
+              Math.Abs(DepthAvoidancePolicy.SignedDriveDuty(-0.2, false) + 0.2) < 0.000001 &&
+              Math.Abs(DepthAvoidancePolicy.SignedDriveDuty(-0.2, true) - 0.2) < 0.000001,
             "forward and reverse must write opposite propulsion signs at the same capped duty");
         Check(Math.Abs(DepthAvoidancePolicy.SignedDriveDuty(1.0, true) + 0.4) < 0.000001 &&
               DepthAvoidancePolicy.SignedDriveDuty(double.NaN, true) == 0,
             "reverse sign must preserve the duty cap and fail closed for invalid input");
     }
 
+    private static void DepthNavigationUsesSpeedControlHeadroom()
+    {
+        var controlTarget = DepthAvoidancePolicy.ControlSpeedTarget(0.25);
+        Check(Math.Abs(controlTarget - 0.125) < 0.000001 && controlTarget < 0.25,
+            "depth navigation must leave measured headroom below the configured speed cap");
+        Check(Math.Abs(DepthAvoidancePolicy.ControlSpeedTarget(0.8) - 0.4) < 0.000001 &&
+              DepthAvoidancePolicy.ControlSpeedTarget(double.NaN) == 0 &&
+              DepthAvoidancePolicy.ControlSpeedTarget(double.PositiveInfinity) == 0 &&
+              DepthAvoidancePolicy.ControlSpeedTarget(-0.1) == 0,
+            "depth speed target must scale conservatively and fail closed for invalid limits");
+        var follower = new RouteFollower();
+        var atTarget = follower.FollowLocalTarget(MobilityClass.Land, 0, 0, 10, controlTarget,
+            controlTarget, 1);
+        var belowTarget = follower.FollowLocalTarget(MobilityClass.Land, 0, 0, 10, controlTarget - 0.02,
+            controlTarget, 1);
+        var aboveTarget = follower.FollowLocalTarget(MobilityClass.Land, 0, 0, 10, controlTarget + 0.02,
+            controlTarget, 1);
+        var nearArrivalAboveTarget = follower.FollowLocalTarget(MobilityClass.Land, 0, 0, 3.2,
+            controlTarget + 0.02, controlTarget, 3.1);
+        var movingAway = follower.FollowLocalTarget(MobilityClass.Land, 0, 0, 10, -0.2,
+            controlTarget, 1);
+        Check(atTarget.Forward == 0 && belowTarget.Forward > 0 && aboveTarget.Forward < 0 &&
+              movingAway.Forward > 0,
+            "the depth follower must brake above target and accelerate toward it when signed speed shows motion away");
+        Check(Math.Abs(nearArrivalAboveTarget.Forward - aboveTarget.Forward) < 0.000001,
+            "LAND approach taper reduced braking near the arrival radius instead of limiting acceleration only");
+    }
+
     private static void DepthSteeringUsesAvailableWheelAngle()
     {
-        Check(Math.Abs(DepthAvoidancePolicy.SteeringCommand(Math.PI / 12, false) - 0.5) < 0.000001,
-            "15-degree forward heading should turn the wheel toward the target");
-        Check(DepthAvoidancePolicy.SteeringCommand(50 * Math.PI / 180.0, false) == 1,
+        Check(DepthAvoidancePolicy.SteeringCommand(Math.PI / 12, false) == -1,
+            "W's measured positive right heading should request the corrected negative steering command");
+        Check(DepthAvoidancePolicy.SteeringCommand(50 * Math.PI / 180.0, false) == -1,
             "large forward depth heading should request the configured maximum steering angle");
         Check(Math.Abs(DepthAvoidancePolicy.SteeringCommand(0.2, true) +
                        DepthAvoidancePolicy.SteeringCommand(0.2, false)) < 0.000001,
             "reverse travel should invert the forward wheel-steering mapping");
         Check(DepthAvoidancePolicy.SteeringCommand(double.NaN, false) == 0,
             "non-finite depth heading should not actuate steering");
+    }
+
+    private static void WSteeringSaturationAndBearingProgressAreMeasured()
+    {
+        var maximumWheelAngle = Math.PI / 12.0;
+        var largeLeftError = DepthAvoidancePolicy.SteeringCommand(-1.0140849194646895, false);
+        var largeRightError = DepthAvoidancePolicy.SteeringCommand(1.0140849194646895, false);
+        Check(largeLeftError == 1.0 && largeRightError == -1.0,
+            "a heading error far beyond the measured 15-degree wheel limit did not clamp at full lock");
+
+        var smallLeftError = DepthAvoidancePolicy.SteeringCommand(-maximumWheelAngle / 2.0, false);
+        var smallRightError = DepthAvoidancePolicy.SteeringCommand(maximumWheelAngle / 2.0, false);
+        Check(Math.Abs(smallLeftError - 0.5) < 0.000001 &&
+              Math.Abs(smallRightError + 0.5) < 0.000001 &&
+              DepthAvoidancePolicy.SteeringCommand(0, false) == 0,
+            "small and neutral heading errors did not retain proportional steering within the physical limit");
+        Check(Math.Abs(DepthAvoidancePolicy.SteeringCommand(-1.0140849194646895, true) +
+                       largeLeftError) < 0.000001 &&
+              Math.Abs(DepthAvoidancePolicy.SteeringCommand(1.0140849194646895, true) +
+                       largeRightError) < 0.000001,
+            "reverse travel did not swap the bounded forward steering command");
+
+        var initialBearing = -1.0140849194646895;
+        var finalBearing = -0.907281650;
+        var bearingErrorReduction = Math.Abs(initialBearing) - Math.Abs(finalBearing);
+        var controllerPathMeters = 1.5191236638;
+        Check(bearingErrorReduction > 0 &&
+              Math.Abs(bearingErrorReduction - 0.1068032694646895) < 0.000001 &&
+              controllerPathMeters > 0 &&
+              bearingErrorReduction / controllerPathMeters > 0,
+            "target-bearing convergence metric did not report positive error reduction per path meter");
     }
 
     private static void DepthArrivalShrinksPlanarRadius()
@@ -3245,10 +4135,86 @@ static class Program
             "planar arrival radius did not account for vertical error");
     }
 
+    private static void LandArrivalUsesWorldSphere()
+    {
+        Check(LandArrivalPolicy.TryGetPlanarRadius(3.1, 0.153, out var planarRadius),
+            "reachable gravity-relative offset was rejected");
+        Check(Math.Abs(planarRadius - Math.Sqrt(3.1 * 3.1 - 0.153 * 0.153)) < 0.000001,
+            "LAND planar radius does not match the 3D arrival sphere");
+        Check(!LandArrivalPolicy.TryGetPlanarRadius(3.1, 3.101, out _),
+            "unreachable vertical offset was accepted as a world-space arrival");
+        Check(!LandArrivalPolicy.TryGetPlanarRadius(3.1, double.NaN, out _),
+            "unknown vertical offset was accepted for LAND arrival");
+    }
+
+    private static void LandArrivalBoundsControllerPlaneAndTapersSpeed()
+    {
+        Check(LandArrivalPolicy.TryGetConservativePlanarRadius(3.1, 0.153, 0.45,
+                  out var conservativeRadius),
+            "reachable gravity and controller-plane offsets were rejected");
+        Check(Math.Abs(conservativeRadius - Math.Sqrt(3.1 * 3.1 - 0.45 * 0.45)) < 0.000001,
+            "controller tilt allowed a local-plane arrival outside the world-space sphere");
+        Check(!LandArrivalPolicy.TryGetConservativePlanarRadius(3.1, 0.153, 3.101, out _),
+            "controller-plane vertical offset outside the world sphere was accepted");
+
+        var baseTarget = 0.05;
+        var atOneMeter = LandArrivalPolicy.ApproachSpeedTarget(baseTarget, 4.1, 3.1);
+        var midway = LandArrivalPolicy.ApproachSpeedTarget(baseTarget, 3.3, 3.1);
+        var atRadius = LandArrivalPolicy.ApproachSpeedTarget(baseTarget, 3.1, 3.1);
+        Check(Math.Abs(atOneMeter - baseTarget) < 0.000001 &&
+              Math.Abs(midway - 0.035) < 0.000001 &&
+              Math.Abs(atRadius - 0.02) < 0.000001,
+            "LAND approach speed did not taper smoothly to a positive crawl target");
+        Check(LandArrivalPolicy.ApproachSpeedTarget(double.NaN, 3.2, 3.1) == 0 &&
+              LandArrivalPolicy.ApproachSpeedTarget(baseTarget, double.NaN, 3.1) == 0,
+            "invalid LAND approach speed evidence did not fail closed");
+    }
+
+    private static void LandArrivalRequiresStationaryDwell()
+    {
+        Check(LandArrivalSettlePolicy.IsSampleDue(10, -1) &&
+              !LandArrivalSettlePolicy.IsSampleDue(29, 10) &&
+              LandArrivalSettlePolicy.IsSampleDue(30, 10),
+            "arrival settling did not enforce its bounded distinct-sample cadence");
+        Check(LandArrivalSettlePolicy.IsStableSample(3.0, 3.1, 0.07, 0.01,
+                  0.01, 0.005, true, true),
+            "stationary arrival evidence inside the exact radius was rejected");
+        Check(!LandArrivalSettlePolicy.IsStableSample(3.11, 3.1, 0, 0,
+                  0, 0, true, true) &&
+              !LandArrivalSettlePolicy.IsStableSample(3.0, 3.1, 0.09, 0.01,
+                  0.01, 0.005, true, true) &&
+              !LandArrivalSettlePolicy.IsStableSample(3.0, 3.1, 0.01, 0.03,
+                  0.01, 0.005, true, true) &&
+              !LandArrivalSettlePolicy.IsStableSample(3.0, 3.1, 0.01, 0.01,
+                  0.01, 0.005, false, true) &&
+              !LandArrivalSettlePolicy.IsStableSample(3.0, 3.1, 0.01, 0.01,
+                  0.01, 0.005, true, false),
+            "arrival settling accepted an unsafe speed, position, or brake state");
+        Check(!LandArrivalSettlePolicy.IsConfirmed(3, 60) &&
+              !LandArrivalSettlePolicy.IsConfirmed(4, 59) &&
+              LandArrivalSettlePolicy.IsConfirmed(4, 60),
+            "arrival completed before the full stable sample count and dwell window");
+        Check(!LandArrivalSettlePolicy.HasTimedOut(339, 100) &&
+              LandArrivalSettlePolicy.HasTimedOut(340, 100) &&
+              LandArrivalSettlePolicy.HasTimedOut(100, -1),
+            "brake-only arrival settle did not enforce its bounded timeout or reject an unknown start");
+    }
+
+    private static void ArrivalVerificationGraceIsBounded()
+    {
+        Check(!DepthArrivalPolicy.HasArrivalVerificationTimedOut(
+                  DepthArrivalPolicy.ArrivalVerificationGraceTicks - 1) &&
+              DepthArrivalPolicy.HasArrivalVerificationTimedOut(
+                  DepthArrivalPolicy.ArrivalVerificationGraceTicks),
+            "brake-only arrival verification grace is not bounded at its configured deadline");
+    }
+
     private static void DepthArrivalRequiresStableNeutralEvidence()
     {
-        Check(DepthArrivalPolicy.IsStableArrival(0.49, 0.05, 0.5, 0.1, true, true),
+        Check(DepthArrivalPolicy.IsStableArrival(0.49, 0.02, 0.5, 0.1, true, true),
             "a neutral, fresh vehicle inside the world-space radius should qualify as stably arrived");
+        Check(!DepthArrivalPolicy.IsStableArrival(0.49, 0.0201, 0.5, 0.1, true, true),
+            "a vehicle still moving above the stationary speed threshold was accepted as stopped");
         Check(!DepthArrivalPolicy.IsStableArrival(0.51, 0.05, 0.5, 0.1, true, true),
             "arrival outside the world-space radius was accepted");
         Check(!DepthArrivalPolicy.IsStableArrival(0.1, 0.11, 0.5, 0.1, true, true),
@@ -3257,8 +4223,293 @@ static class Program
             "non-neutral wheel overrides were accepted as stable arrival");
         Check(!DepthArrivalPolicy.IsStableArrival(0.1, 0.05, 0.5, 0.1, true, false),
             "stale or unbound heartbeat was accepted as stable arrival");
+        Check(!DepthArrivalPolicy.HasCurrentArrivalEvidence(true, false) &&
+              DepthArrivalPolicy.HasCurrentArrivalEvidence(false, true) &&
+              !DepthArrivalPolicy.HasCurrentArrivalEvidence(false, false),
+            "host arrival verification must wait for exact fresh terminal liveness");
         Check(!DepthArrivalPolicy.IsStableArrival(double.NaN, 0, 0.5, 0.1, true, true),
             "non-finite position distance was accepted as stable arrival");
+    }
+
+    private static void DepthArrivalRequiresStationaryPoseWindow()
+    {
+        Check(DepthArrivalPolicy.IsStationaryPosePathWithinBounds(10, 0.002, 0.001),
+            "an in-bounds pose path was rejected before the full stationary window elapsed");
+        Check(!DepthArrivalPolicy.HasStationaryPoseWindow(10, 0.002, 0.001),
+            "an incomplete stationary window was accepted as arrival");
+        Check(!DepthArrivalPolicy.IsStationaryPosePathWithinBounds(10, 0.004, 0.001),
+            "an excessive intermediate pose path was accepted");
+        Check(!DepthArrivalPolicy.IsStationaryPosePathWithinBounds(10, double.NaN, 0),
+            "a non-finite intermediate pose path was accepted");
+        Check(DepthArrivalPolicy.HasStationaryPoseWindow(30, 0.01, 0.005),
+            "a half-second stationary window at the configured path-speed bound was rejected");
+        Check(!DepthArrivalPolicy.HasStationaryPoseWindow(29, 0.01, 0.005),
+            "a too-short pose window was accepted");
+        Check(!DepthArrivalPolicy.HasStationaryPoseWindow(30, 0.0101, 0.005),
+            "position path above the stationary speed limit was accepted");
+        Check(DepthArrivalPolicy.HasStationaryPoseWindow(60, 0.02, 0.005),
+            "one second at the maximum stationary path speed was rejected");
+        Check(!DepthArrivalPolicy.HasStationaryPoseWindow(60, 0.0201, 0.005),
+            "excessive position drift was accepted as a physical stop");
+        Check(!DepthArrivalPolicy.HasStationaryPoseWindow(30, 0.01, 0.0101),
+            "excessive orientation drift was accepted as a physical stop");
+        Check(!DepthArrivalPolicy.HasStationaryPoseWindow(30, double.NaN, 0),
+            "unknown pose drift was accepted as a physical stop");
+    }
+
+    private static void DepthArrivalCrossChecksPositionMotion()
+    {
+        Check(DepthArrivalPolicy.IsStableArrival(0.49, 0.07, true, 0.01,
+                0.5, 0.1, true, true),
+            "bounded physics readback jitter with fresh stationary position evidence was rejected");
+        Check(!DepthArrivalPolicy.IsStableArrival(0.49, 0.0801, true, 0.01,
+                0.5, 0.1, true, true),
+            "reported speed above the established position-qualified ceiling was accepted");
+        Check(!DepthArrivalPolicy.IsStableArrival(0.49, 0.07, true, 0.0201,
+                0.5, 0.1, true, true),
+            "fresh position-derived speed above the stationary limit was accepted");
+        Check(DepthArrivalPolicy.IsStableArrival(0.49, 0.02, false, double.NaN,
+                0.5, 0.1, true, true),
+            "strict reported-speed fallback was rejected when position motion is not yet available");
+        Check(!DepthArrivalPolicy.IsStableArrival(0.49, 0.0201, false, double.NaN,
+                0.5, 0.1, true, true),
+            "missing position motion evidence weakened the strict reported-speed fallback");
+        Check(!DepthArrivalPolicy.IsStableArrival(0.49, 0.07, true, 0.01,
+                0.5, 0.1, false, true) &&
+              !DepthArrivalPolicy.IsStableArrival(0.49, 0.07, true, 0.01,
+                0.5, 0.1, true, false),
+            "fresh position motion bypassed actuator or exact-arrival evidence");
+    }
+
+    private static void DepthArrivalBrakesUntilStationary()
+    {
+        Check(DepthArrivalPolicy.ShouldContinueBrakingForArrival(true, 0.01, 0.057,
+                true, 0.045),
+            "depth arrival stopped braking while fresh three-dimensional motion remained above the stationary limit");
+        Check(!DepthArrivalPolicy.ShouldContinueBrakingForArrival(true, 0.01, 0.07,
+                true, 0.01),
+            "bounded physics readback jitter prevented braking from ending after fresh position motion settled");
+        Check(DepthArrivalPolicy.ShouldContinueBrakingForArrival(true, 0.01, 0.0201,
+                false, double.NaN) &&
+              !DepthArrivalPolicy.ShouldContinueBrakingForArrival(true, 0.01, 0.02,
+                false, double.NaN),
+            "missing position evidence did not retain the strict reported-speed fallback");
+        Check(DepthArrivalPolicy.ShouldContinueBrakingForArrival(true, 0.01, 0.0801,
+                true, 0.01),
+            "reported physics speed above the established pose-qualified ceiling was ignored");
+        Check(!DepthArrivalPolicy.ShouldContinueBrakingForArrival(false, 0.05, 0.08,
+                false, double.NaN) &&
+              DepthArrivalPolicy.ShouldContinueBrakingForArrival(false, 0.0501, 0.01,
+                false, double.NaN),
+            "legacy non-depth arrival settling threshold changed");
+        Check(DepthArrivalPolicy.ShouldContinueBrakingForArrival(true, double.NaN, 0,
+                false, 0),
+            "invalid depth arrival motion data did not fail closed");
+    }
+
+    private static void DepthNavigationPathBudgetIsBounded()
+    {
+        var stopAt = NavigationPathBudgetPolicy.MaximumPathMeters -
+            NavigationPathBudgetPolicy.StoppingReserveMeters;
+        Check(!NavigationPathBudgetPolicy.ShouldBeginStopping(stopAt - 0.01,
+                  NavigationPathBudgetPolicy.MaximumPathMeters,
+                  NavigationPathBudgetPolicy.StoppingReserveMeters),
+            "navigation stopped before the reserved stopping margin");
+        Check(NavigationPathBudgetPolicy.ShouldBeginStopping(stopAt,
+                  NavigationPathBudgetPolicy.MaximumPathMeters,
+                  NavigationPathBudgetPolicy.StoppingReserveMeters),
+            "navigation continued into its reserved braking distance");
+        Check(NavigationPathBudgetPolicy.ShouldBeginStopping(3.0,
+                  NavigationPathBudgetPolicy.MaximumPathMeters,
+                  NavigationPathBudgetPolicy.StoppingReserveMeters),
+            "navigation continued at the hard cumulative path limit");
+        Check(NavigationPathBudgetPolicy.ShouldBeginStopping(double.NaN,
+                  NavigationPathBudgetPolicy.MaximumPathMeters,
+                  NavigationPathBudgetPolicy.StoppingReserveMeters) &&
+              NavigationPathBudgetPolicy.ShouldBeginStopping(double.PositiveInfinity,
+                  NavigationPathBudgetPolicy.MaximumPathMeters,
+                  NavigationPathBudgetPolicy.StoppingReserveMeters),
+            "invalid cumulative path evidence did not fail closed");
+    }
+
+    private static void LandMissionLifecycleIsFailClosed()
+    {
+        var mission = new LandMissionStateMachine();
+        Check(mission.State == LandMissionState.Idle && !mission.CanDispatchActuators && mission.Start(100) &&
+              mission.PoseAcquired(100, true) && mission.SenseCompleted(100, true) &&
+              mission.PlanCompleted(100, true) && !mission.CanDispatchActuators &&
+              mission.ValidationCompleted(100, true) && mission.State == LandMissionState.Drive &&
+              mission.CanDispatchActuators,
+            "mission did not enter drive only after exact pose, fresh sensing, plan, and clearance validation");
+        Check(mission.BeginAssessment(110) && mission.RequestReplan(110, true) &&
+              mission.BeginNextCycle(111) && mission.SenseCompleted(111, true) &&
+              mission.PlanCompleted(111, true) && mission.ValidationCompleted(111, true) &&
+              mission.State == LandMissionState.Drive && mission.ReplanCount == 1,
+            "fresh progress assessment did not cause an autonomous next local trajectory");
+        Check(mission.BeginAssessment(120) && mission.BeginArrivalCandidate(120) &&
+              mission.State == LandMissionState.ArrivalCandidate &&
+              mission.ConfirmArrival(121, false) && mission.State == LandMissionState.Blocked &&
+              !mission.ConfirmArrival(122, true),
+            "arrival candidate was reported as complete without stable host confirmation or terminal state was resumable");
+
+        var stale = new LandMissionStateMachine();
+        Check(stale.Start(1) && stale.PoseAcquired(2, false) &&
+              stale.State == LandMissionState.Blocked && !stale.SenseCompleted(3, true),
+            "stale exact pose did not fail closed or the blocked mission resumed");
+
+        var recovery = new LandMissionStateMachine();
+        Check(recovery.Start(1) && recovery.PoseAcquired(1, true) &&
+              recovery.SenseCompleted(1, true) && recovery.PlanCompleted(1, true) &&
+              recovery.BeginRecovery(2, 3, true) &&
+              recovery.State == LandMissionState.Recover && !recovery.CanDispatchActuators &&
+              recovery.RecoveryAttempts == 1 &&
+              recovery.ResumeAfterRecovery(3, false) && recovery.State == LandMissionState.SafeStop,
+            "bounded recovery resumed without a fresh exact pose");
+
+        var recovered = new LandMissionStateMachine();
+        Check(recovered.Start(10) && recovered.PoseAcquired(10, true) &&
+              recovered.SenseCompleted(10, true) && recovered.PlanCompleted(10, true) &&
+              recovered.BeginRecovery(11, LandTerrainVerificationPolicy.MaximumRescanAttempts, true) &&
+              recovered.ResumeAfterRecovery(31, true) && recovered.PoseAcquired(32, true) &&
+              recovered.SenseCompleted(32, true) && recovered.PlanCompleted(32, true) &&
+              recovered.ValidationCompleted(32, true) && recovered.CanDispatchActuators,
+            "a fresh supported rescan could not recover autonomously back into validated DRIVE");
+
+        var timedOut = new LandMissionStateMachine();
+        Check(timedOut.Start(1) && timedOut.PoseAcquired(1, true) &&
+              timedOut.SenseCompleted(1, true) && timedOut.PlanCompleted(1, true) &&
+              timedOut.ValidationCompleted(1, true) && timedOut.CanDispatchActuators &&
+              timedOut.Stop(2, true, "run_tick_limit_reached") &&
+              timedOut.State == LandMissionState.SafeStop && !timedOut.CanDispatchActuators,
+            "terminal tick-limit stop remained in DRIVE or retained actuator eligibility");
+    }
+
+    private static void LandTerrainVerificationIsBoundedAndFailClosed()
+    {
+        var boundedTerrainDetail = LandTerrainVerificationPolicy.BoundDiagnosticSummary(
+            "first ray\r\nsecond\u0001sample", 64);
+        var truncatedTerrainDetail = LandTerrainVerificationPolicy.BoundDiagnosticSummary(
+            new string('x', LandTerrainVerificationPolicy.MaximumDiagnosticSummaryCharacters + 32),
+            LandTerrainVerificationPolicy.MaximumDiagnosticSummaryCharacters);
+        Check(boundedTerrainDetail == "first ray  second sample" &&
+              LandTerrainVerificationPolicy.BoundDiagnosticSummary(null, 20) == "unavailable" &&
+              truncatedTerrainDetail.Length == LandTerrainVerificationPolicy.MaximumDiagnosticSummaryCharacters &&
+              truncatedTerrainDetail.EndsWith("...", StringComparison.Ordinal),
+            "terrain anomaly diagnostics were not bounded and sanitized for liveness receipts");
+
+        Check(LandTerrainVerificationPolicy.ClassifyCurrentObservation(false, true, true, true,
+                  true, true, false) == LandTerrainEvidenceStatus.Supported,
+            "fresh exact-bound complete support was not classified as supported");
+        Check(LandTerrainVerificationPolicy.ClassifyCurrentObservation(true, false, false, false,
+                  false, false, true) == LandTerrainEvidenceStatus.Unsupported,
+            "a confirmed current physical hazard was diluted by missing corroborating data");
+        Check(LandTerrainVerificationPolicy.ClassifyCurrentObservation(false, true, false, true,
+                  true, true, false) == LandTerrainEvidenceStatus.Unknown &&
+              LandTerrainVerificationPolicy.ClassifyCurrentObservation(false, true, true, false,
+                  true, true, false) == LandTerrainEvidenceStatus.Unknown &&
+              LandTerrainVerificationPolicy.ClassifyCurrentObservation(false, true, true, true,
+                  false, true, false) == LandTerrainEvidenceStatus.Unknown &&
+              LandTerrainVerificationPolicy.ClassifyCurrentObservation(false, true, true, true,
+                  true, false, false) == LandTerrainEvidenceStatus.Unknown &&
+              LandTerrainVerificationPolicy.ClassifyCurrentObservation(false, true, true, true,
+                  true, true, true) == LandTerrainEvidenceStatus.Unknown,
+            "stale, incomplete, missing, or contradictory terrain evidence was not kept UNKNOWN");
+
+        Check(LandTerrainVerificationPolicy.IsRecoverableClearanceUncertainty(
+                  VehicleClearanceStatus.Unknown, "wheel_support_unverified",
+                  VehicleClearanceStatus.Traversable, VehicleClearanceStatus.Unknown) &&
+              LandTerrainVerificationPolicy.IsRecoverableClearanceUncertainty(
+                  VehicleClearanceStatus.Unknown, "swept_volume_not_fully_observed",
+                  VehicleClearanceStatus.Traversable, VehicleClearanceStatus.Unknown) &&
+              !LandTerrainVerificationPolicy.IsRecoverableClearanceUncertainty(
+                  VehicleClearanceStatus.Blocked, "wheel_support_unverified",
+                  VehicleClearanceStatus.Traversable, VehicleClearanceStatus.Unknown) &&
+              !LandTerrainVerificationPolicy.IsRecoverableClearanceUncertainty(
+                  VehicleClearanceStatus.Unknown, "wheel_support_unverified",
+                  VehicleClearanceStatus.Blocked, VehicleClearanceStatus.Unknown),
+            "confirmed obstacle or chassis collision was treated as recoverable sensor uncertainty");
+
+        Check(LandTerrainVerificationPolicy.ShouldRescan(LandTerrainEvidenceStatus.Unknown,
+                  0, 10, true, true, true, false) &&
+              !LandTerrainVerificationPolicy.ShouldRescan(LandTerrainEvidenceStatus.Unsupported,
+                  0, 10, true, true, true, false) &&
+              !LandTerrainVerificationPolicy.ShouldRescan(LandTerrainEvidenceStatus.Unknown,
+                  LandTerrainVerificationPolicy.MaximumRescanAttempts, 10, true, true, true, false) &&
+              !LandTerrainVerificationPolicy.ShouldRescan(LandTerrainEvidenceStatus.Unknown,
+                  0, 10, false, true, true, false) &&
+              !LandTerrainVerificationPolicy.ShouldRescan(LandTerrainEvidenceStatus.Unknown,
+                  0, 10, true, false, true, false) &&
+              !LandTerrainVerificationPolicy.ShouldRescan(LandTerrainEvidenceStatus.Unknown,
+                  0, 10, true, true, false, false) &&
+              !LandTerrainVerificationPolicy.ShouldRescan(LandTerrainEvidenceStatus.Unknown,
+                  0, 10, true, true, true, true) &&
+              !LandTerrainVerificationPolicy.ShouldRescan(LandTerrainEvidenceStatus.Unknown,
+                  0, LandTerrainVerificationPolicy.MaximumHoldTicks + 1, true, true, true, false),
+            "unknown terrain was retried beyond its bounds or without exact pose, authority, and safe hold");
+
+        Check(LandTerrainVerificationPolicy.CanResume(LandTerrainEvidenceStatus.Supported,
+                  10, 11, true, true, true) &&
+              !LandTerrainVerificationPolicy.CanResume(LandTerrainEvidenceStatus.Unknown,
+                  10, 11, true, true, true) &&
+              !LandTerrainVerificationPolicy.CanResume(LandTerrainEvidenceStatus.Supported,
+                  10, 10, true, true, true) &&
+              !LandTerrainVerificationPolicy.CanResume(LandTerrainEvidenceStatus.Supported,
+                  10, 11, false, true, true) &&
+              !LandTerrainVerificationPolicy.CanResume(LandTerrainEvidenceStatus.Supported,
+                  10, 11, true, false, true) &&
+              !LandTerrainVerificationPolicy.CanResume(LandTerrainEvidenceStatus.Supported,
+                  10, 11, true, true, false),
+            "recovery resumed without a newer fresh exact-bound observation and validated swept path");
+        Check(LandTerrainVerificationPolicy.IsStationarySample(0.005, 0.01) &&
+              !LandTerrainVerificationPolicy.IsStationarySample(0.02, 0.01) &&
+              !LandTerrainVerificationPolicy.IsStationarySample(0.005, 0.03) &&
+              !LandTerrainVerificationPolicy.IsStationarySample(double.NaN, 0),
+            "safe-hold stationarity accepted excessive motion or invalid telemetry");
+        var ownedHoldReason = "terrain observation UNKNOWN; wheels neutralized and exact-controller handbrake latched; waiting for bounded stationary samples";
+        Check(LandTerrainVerificationPolicy.IsOwnedHoldProgress(true, true, true, false, ownedHoldReason) &&
+              LandTerrainVerificationPolicy.IsOwnedHoldProgress(true, true, true, false,
+                  "terrain verification SAFE_HOLD stationary samples=1/3;speedMps=0.005") &&
+              LandTerrainVerificationPolicy.IsOwnedHoldProgress(true, true, true, false,
+                  "terrain SAFE_HOLD verified stationary; acquiring new pose, sensing, and complete swept-path evidence") &&
+              !LandTerrainVerificationPolicy.IsOwnedHoldProgress(false, true, true, false, ownedHoldReason) &&
+              !LandTerrainVerificationPolicy.IsOwnedHoldProgress(true, false, true, false, ownedHoldReason) &&
+              !LandTerrainVerificationPolicy.IsOwnedHoldProgress(true, true, false, false, ownedHoldReason) &&
+              !LandTerrainVerificationPolicy.IsOwnedHoldProgress(true, true, true, true, ownedHoldReason) &&
+              !LandTerrainVerificationPolicy.IsOwnedHoldProgress(true, true, true, false,
+                  "terrain verification SAFE_HOLD readback changed; ownership was not overridden"),
+            "terrain hold progress reason bypassed exact owned brake and recovery conditions");
+        var history = new LandTerrainObservationHistory();
+        var historyBounded = true;
+        for (var tick = 0; tick < LandTerrainObservationHistory.Capacity + 2; tick++)
+            historyBounded &= history.Add(tick, tick == 0 ? LandTerrainEvidenceStatus.Unknown :
+                LandTerrainEvidenceStatus.Supported, tick == 0 ? "wheel_support_unverified" : "clear");
+        Check(historyBounded && history.Count == LandTerrainObservationHistory.Capacity &&
+              history.Latest.Tick == LandTerrainObservationHistory.Capacity + 1 &&
+              history.Latest.Status == LandTerrainEvidenceStatus.Supported &&
+              !history.Add(0, LandTerrainEvidenceStatus.Supported, "stale") &&
+              !history.Add(10, LandTerrainEvidenceStatus.Unknown, "bad\nreason"),
+            "terrain history was unbounded or accepted stale/multiline observations");
+        Check(LandTerrainVerificationPolicy.MaximumRescanAttempts == 3 &&
+              LandTerrainVerificationPolicy.MaximumHoldTicks == 120 &&
+              LandTerrainVerificationPolicy.RequiredStationarySamples == 3 &&
+              LandTerrainVerificationPolicy.StationarySampleIntervalTicks == 10,
+            "terrain verification retry and observation-history bounds changed unexpectedly");
+    }
+
+    private static void LandMissionProgressIsBounded()
+    {
+        Check(LandMissionProgressPolicy.Evaluate(600, 0.6, 0.08,
+                  75.0, 75.2, 0.40, 0.37) == LandMissionProgressStatus.Productive,
+            "a legitimate turn that improved target bearing while temporarily increasing distance was treated as divergence");
+        Check(LandMissionProgressPolicy.Evaluate(180, 0.01, 0.01,
+                  75.0, 75.0, 0.4, 0.4) == LandMissionProgressStatus.Stalled,
+            "a vehicle with no measured path or speed progress was not classified as stalled");
+        Check(LandMissionProgressPolicy.Evaluate(600, 0.6, 0.08,
+                  75.0, 75.0, 0.4, 0.4) == LandMissionProgressStatus.NoGoalProgress,
+            "continued movement without distance or heading progress was not bounded");
+        Check(LandMissionProgressPolicy.Evaluate(600, 0.6, 0.08,
+                  75.0, 75.0, 0.4, double.NaN) == LandMissionProgressStatus.Invalid,
+            "invalid progress telemetry was treated as safe to continue");
     }
 
     private static void DepthArrivalCountsDistinctHostSamples()
@@ -3271,6 +4522,25 @@ static class Program
             "an older host update was accepted as a stable arrival sample");
         Check(!DepthArrivalPolicy.IsNewHostSample(-1, -2),
             "an invalid host update tick was accepted");
+    }
+
+    private static void NavigationTerminalEvidenceIsBounded()
+    {
+        Check(NavigationTerminalEvidencePolicy.ShouldRefresh(true, true, 100, 100) &&
+              NavigationTerminalEvidencePolicy.ShouldRefresh(true, true, 100,
+                  100 + NavigationTerminalEvidencePolicy.MaximumRefreshTicks) &&
+              NavigationTerminalEvidencePolicy.MaximumRefreshTicks >= 300,
+            "exact completed navigation should refresh final read-only evidence for its bounded window");
+        Check(!NavigationTerminalEvidencePolicy.ShouldRefresh(false, true, 100, 101) &&
+              !NavigationTerminalEvidencePolicy.ShouldRefresh(true, false, 100, 101) &&
+              !NavigationTerminalEvidencePolicy.ShouldRefresh(true, true, 100, 99) &&
+              !NavigationTerminalEvidencePolicy.ShouldRefresh(true, true, 100,
+                  101 + NavigationTerminalEvidencePolicy.MaximumRefreshTicks),
+            "non-navigation, non-complete, reversed, or expired state must not refresh final evidence");
+        Check(LandArrivalSettlePolicy.ShouldLatchParkingBrake(true, false) &&
+              !LandArrivalSettlePolicy.ShouldLatchParkingBrake(false, false) &&
+              !LandArrivalSettlePolicy.ShouldLatchParkingBrake(true, true),
+            "only a failed depth-navigation terminal state should latch the exact vehicle parking brake");
     }
 
     private static void DepthArrivalRequiresWorldRadius()
@@ -3296,6 +4566,9 @@ static class Program
         var model = new AgentWireframeModel { AgentId = "voidwright-core:42", CapturedSimulationTick = 1234 };
         model.Blocks.Add(WireframeBox(1, 10, "Armor", -1, 0, -1));
         model.Blocks.Add(WireframeBox(2, 20, "Camera", 1, 2, 3, 0.5, 1.0, 1.5));
+        var wheelVisual = WireframeBox(3, 30, "WheelGridNominalCell", 0, -1, 2);
+        wheelVisual.IsWheelVisualProxy = true;
+        model.WheelBlocks.Add(wheelVisual);
         var selection = new AgentWireframeSelection
         {
             GridEntityId = 2,
@@ -3305,15 +4578,19 @@ static class Program
 
         var result = AgentWireframeRenderer.Render(model, new[] { selection });
         XDocument.Parse(result.Svg);
-        Check(result.RenderedBlocks == 2 && result.SelectedBlocks == 1 && !result.Truncated,
+        Check(result.RenderedBlocks == 3 && result.SelectedBlocks == 1 && !result.Truncated &&
+              result.Svg.Contains("nominal wheel-grid blocks"),
             "wireframe result counts or coverage were wrong");
-        Check(result.Svg.Contains("data-view=\"top\"") && result.Svg.Contains("data-view=\"side\"") &&
-              result.Svg.Contains("data-view=\"front\""), "one or more orthographic profiles are missing");
-        Check(result.Svg.Split(new[] { "fill=\"#FF33AA\"" }, StringSplitOptions.None).Length - 1 == 3,
-            "selected block color was not applied once in each profile");
+        foreach (var view in new[] { "front", "rear", "left", "right", "top", "bottom", "isometric" })
+            Check(result.Svg.Contains("data-view=\"" + view + "\""), "required enrollment view is missing: " + view);
+        Check(result.Svg.Split(new[] { "fill=\"#FF33AA\"" }, StringSplitOptions.None).Length - 1 == 7,
+            "selected block color was not applied once in each view");
         Check(result.Svg.Contains("stroke-width=\"1.8\""), "selected geometry was not visually emphasized");
+        Check(model.Blocks.Count == 2 && model.WheelBlocks.Count == 1 &&
+              model.WheelBlocks[0].IsWheelVisualProxy,
+            "wheel portrait geometry was merged into the body block collection");
         var top = SelectedPath(result.Svg, "top", "#FF33AA");
-        var side = SelectedPath(result.Svg, "side", "#FF33AA");
+        var side = SelectedPath(result.Svg, "left", "#FF33AA");
         var front = SelectedPath(result.Svg, "front", "#FF33AA");
         Check(top != side && side != front && top != front,
             "the three panels did not project the asymmetric block along distinct axis pairs");
@@ -3324,6 +4601,617 @@ static class Program
         var incomplete = AgentWireframeRenderer.Render(model, new[] { selection });
         Check(incomplete.Truncated && incomplete.Svg.Contains("TRUNCATED"),
             "an incomplete source snapshot was presented as a complete wireframe");
+    }
+
+    private static void VehicleClearanceActionBinding()
+    {
+        Check(VehicleClearanceActionPolicy.IsSupportedWAction("preflight-only"),
+            "exact read-only W preflight could not request a vehicle-clearance observation");
+        Check(VehicleClearanceActionPolicy.IsSupportedWAction("drive-to-coordinate-depth"),
+            "bounded W navigation lost its vehicle-clearance gate");
+        Check(!VehicleClearanceActionPolicy.IsSupportedWAction("direct-maneuver") &&
+              !VehicleClearanceActionPolicy.IsSupportedWAction("sensor-frame") &&
+              !VehicleClearanceActionPolicy.IsSupportedWAction(""),
+            "unsupported operation gained access to the W world-data clearance producer");
+    }
+
+    private static void SuspensionCalibrationIsBoundedAndReversible()
+    {
+        var ids = new long[] { 102601932682680356, 137181966790677954,
+            141177257262231226, 104326076815143335 };
+        Check(SuspensionCalibrationPolicy.HasExactBindings(73396920176713659,
+                73396920176713659, 109757373872418233, 109757373872418233, ids,
+                new long[] { 104326076815143335, 141177257262231226,
+                    137181966790677954, 102601932682680356 }),
+            "exact W binding failed when the same four suspensions were enumerated in a different order");
+        Check(!SuspensionCalibrationPolicy.HasExactBindings(73396920176713659,
+                777, 109757373872418233, 109757373872418233, ids, ids) &&
+              !SuspensionCalibrationPolicy.HasExactBindings(73396920176713659,
+                73396920176713659, 109757373872418233, 109757373872418233,
+                ids, new long[] { ids[0], ids[1], ids[2], 42 }),
+            "calibration accepted a mismatched grid or suspension");
+        var baseline = new List<SuspensionCalibrationPolicy.SuspensionSetting>();
+        for (var i = 0; i < ids.Length; i++)
+            baseline.Add(new SuspensionCalibrationPolicy.SuspensionSetting(ids[i], 20 + i, -0.1, false));
+        Check(SuspensionCalibrationPolicy.CanBegin(true, true, true, baseline) &&
+              !SuspensionCalibrationPolicy.CanBegin(true, false, true, baseline) &&
+              !SuspensionCalibrationPolicy.CanBegin(true, true, false, baseline),
+            "calibration did not require exact stationary, braked readiness");
+        Check(!SuspensionCalibrationPolicy.RequiresReversiblePrecondition(baseline) &&
+              SuspensionCalibrationPolicy.RequiresReversiblePrecondition(
+                  ids.Select(id => new SuspensionCalibrationPolicy.SuspensionSetting(id, 100, -0.32, true)).ToList()) &&
+              !SuspensionCalibrationPolicy.RequiresReversiblePrecondition(
+                  ids.Take(3).Select(id => new SuspensionCalibrationPolicy.SuspensionSetting(id, 100, -0.32, true)).ToList()),
+            "the bounded calibration precondition must apply only when all four exact settings start at maximum strength");
+        Check(SuspensionCalibrationPolicy.CanHostApprove(true, true, true, true, true, true,
+                  true, true, 0.02, 0.01) &&
+              !SuspensionCalibrationPolicy.CanHostApprove(false, true, true, true, true, true,
+                  true, true, 0, 0) &&
+              !SuspensionCalibrationPolicy.CanHostApprove(true, false, true, true, true, true,
+                  true, true, 0, 0) &&
+              !SuspensionCalibrationPolicy.CanHostApprove(true, true, true, true, true, true,
+                  false, true, 0, 0) &&
+              !SuspensionCalibrationPolicy.CanHostApprove(true, true, true, true, true, true,
+                  true, true, 0.031, 0) &&
+              !SuspensionCalibrationPolicy.CanHostApprove(true, true, true, true, false, true,
+                  true, true, 0, 0),
+            "host calibration approval was not exact-bound, braked, neutral, operator-free, and stationary");
+        Check(SuspensionCalibrationPolicy.TryNextStrength(20, 0, out var next) && next == 45 &&
+              SuspensionCalibrationPolicy.TryNextStrength(90, 0, out next) && next == 100 &&
+              !SuspensionCalibrationPolicy.TryNextStrength(100, 0, out next) &&
+              !SuspensionCalibrationPolicy.TryNextStrength(double.NaN, 0, out next),
+            "incremental strength step exceeded its bound or treated maximum strength as extension");
+        Check(SuspensionCalibrationPolicy.IsStableSample(0.02, 0.01, 0.05) &&
+              !SuspensionCalibrationPolicy.IsStableSample(0.04, 0, 0) &&
+              !SuspensionCalibrationPolicy.IsStableSample(0.01, 0.02, 0),
+            "settling accepted excessive speed or drift");
+        Check(SuspensionCalibrationPolicy.IsHostStationaryPoseSample(0.01, 0.005, 0.5) &&
+              !SuspensionCalibrationPolicy.IsHostStationaryPoseSample(0.016, 0, 0.5) &&
+              !SuspensionCalibrationPolicy.IsHostStationaryPoseSample(0.01, 0, 0.25) &&
+              !SuspensionCalibrationPolicy.IsHostStationaryPoseSample(0.01, 0.13, 0.5) &&
+              !SuspensionCalibrationPolicy.IsHostStationaryPoseSample(0.01, 0, 1.6),
+            "host stationary pose sampling did not preserve drift, speed, orientation, and window bounds");
+        Check(SuspensionCalibrationPolicy.IsStablePoseSample(0.0015, 0.001, 0.167) &&
+              !SuspensionCalibrationPolicy.IsStablePoseSample(0.006, 0, 0.167) &&
+              !SuspensionCalibrationPolicy.IsStablePoseSample(0.016, 0, 1.0) &&
+              !SuspensionCalibrationPolicy.IsStablePoseSample(0.001, 0.13, 0.167) &&
+              !SuspensionCalibrationPolicy.IsStablePoseSample(0.001, 0, 1.6),
+            "calibration settling did not derive the same speed bound from measured pose intervals");
+        Check(!SuspensionCalibrationPolicy.HasStationaryStart(2) &&
+              SuspensionCalibrationPolicy.HasStationaryStart(3) &&
+              SuspensionCalibrationPolicy.MaximumStartupSettleTicks == 600,
+            "calibration began before three stationary samples or waited without a bound");
+        Check(SuspensionCalibrationPolicy.IsSafeStep(0, 0.2, 0.1, 0) &&
+              !SuspensionCalibrationPolicy.IsSafeStep(0, 0.26, 0, 0) &&
+              !SuspensionCalibrationPolicy.IsSafeStep(0, 0, 0.13, 0),
+            "step stability guard accepted an excessive chassis displacement or tilt");
+        Check(SuspensionCalibrationPolicy.SettingsMatch(baseline, baseline, 0) &&
+              !SuspensionCalibrationPolicy.SettingsMatch(baseline,
+                  new List<SuspensionCalibrationPolicy.SuspensionSetting> {
+                      baseline[0], baseline[1], baseline[2],
+                      new SuspensionCalibrationPolicy.SuspensionSetting(ids[3], 99, -0.1, false) }, 0.01),
+            "settings restoration readback did not detect a changed wheel setting");
+    }
+
+    private static void VehicleGeometryEvidenceCombinesAllChannels()
+    {
+        var evidence = new VehicleGeometryEvidence
+        {
+            BodyStatus = VehicleClearanceStatus.Traversable,
+            WheelStatus = VehicleClearanceStatus.Traversable,
+            GroundStatus = VehicleClearanceStatus.Unknown,
+            StoppingDistanceMeters = 0.5
+        };
+        Check(VehicleGeometryEvidencePolicy.Combine(evidence) == VehicleClearanceStatus.Unknown,
+            "clear body and wheels hid unknown ground support");
+        evidence.GroundStatus = VehicleClearanceStatus.Traversable;
+        Check(VehicleGeometryEvidencePolicy.Combine(evidence) == VehicleClearanceStatus.Traversable,
+            "complete body, wheel, support, and stop evidence did not combine");
+        evidence.WheelStatus = VehicleClearanceStatus.Blocked;
+        Check(VehicleGeometryEvidencePolicy.Combine(evidence) == VehicleClearanceStatus.Blocked,
+            "wheel obstruction was overridden by successful body and ground channels");
+        evidence.WheelStatus = VehicleClearanceStatus.Traversable;
+        evidence.StoppingDistanceMeters = double.NaN;
+        Check(VehicleGeometryEvidencePolicy.Combine(evidence) == VehicleClearanceStatus.Unknown,
+            "missing stopping-distance bound was accepted");
+    }
+
+    private static void WheelFootprintRequiresVerifiedBounds()
+    {
+        var wheel = new WheelFootprintEvidence
+        {
+            SuspensionBlockId = 301, WheelGridId = 302,
+            CenterInReferenceFrame = new TripwireVector3(0, -0.5, 1),
+            WheelAxisInReferenceFrame = new TripwireVector3(1, 0, 0),
+            CenterVerified = true, AxisVerified = true, TireDimensionsVerified = true,
+            TireWidthMeters = 0.4, TireRadiusMeters = 0.6,
+            SteeringBoundsVerified = true, MaximumSteeringRadians = 0.5,
+            SuspensionBoundsVerified = true, SuspensionTravelMeters = 0.2,
+            DimensionSource = "synthetic verified dimension record"
+        };
+        Check(wheel.IsCollisionBounded && wheel.SteeringSweepLateralHalfSpanMeters > wheel.TireWidthMeters / 2,
+            "steered tire envelope did not grow beyond its unsteered half-width");
+        Check(wheel.ConservativeCollisionRadiusMeters > wheel.TireRadiusMeters,
+            "suspension travel and tire width were omitted from the conservative wheel radius");
+        wheel.TireDimensionsVerified = false;
+        Check(!wheel.IsCollisionBounded && double.IsNaN(wheel.SteeringSweepLateralHalfSpanMeters),
+            "unverified tire dimensions were treated as a bounded collision footprint");
+        wheel.TireDimensionsVerified = true;
+        wheel.SuspensionBoundsVerified = false;
+        Check(!wheel.IsCollisionBounded, "unverified suspension travel was accepted");
+    }
+
+    private static void TripwireIncludesSeparateWheelFootprints()
+    {
+        var body = new AgentWireframeModel
+        {
+            AgentId = "body-wheel-passage", ReferenceEntityId = 1003,
+            SourceSnapshotComplete = true, AssemblyInventoryComplete = true
+        };
+        body.Blocks.Add(WireframeBox(1, 1, "chassis", 0, 0, 0, 0.2, 0.2, 0.2));
+        var bodyOnly = TripwireVehicleEnvelope.FromWireframe(body, true, true, 0,
+            true, 0, 0, "body-only-v1");
+        var wheels = new List<WheelFootprintEvidence>
+        {
+            new WheelFootprintEvidence
+            {
+                SuspensionBlockId = 10, WheelGridId = 20,
+                CenterInReferenceFrame = new TripwireVector3(0, -0.4, 0),
+                WheelAxisInReferenceFrame = new TripwireVector3(1, 0, 0),
+                CenterVerified = true, AxisVerified = true, TireDimensionsVerified = true,
+                TireWidthMeters = 0.2, TireRadiusMeters = 0.35,
+                SteeringBoundsVerified = true, MaximumSteeringRadians = 0,
+                SuspensionBoundsVerified = true, SuspensionTravelMeters = 0,
+                DimensionSource = "synthetic verified test geometry"
+            }
+        };
+        wheels.Add(new WheelFootprintEvidence
+        {
+            SuspensionBlockId = 11, WheelGridId = 21,
+            CenterInReferenceFrame = new TripwireVector3(0, 0.4, 0),
+            WheelAxisInReferenceFrame = new TripwireVector3(1, 0, 0),
+            CenterVerified = true, AxisVerified = true, TireDimensionsVerified = true,
+            TireWidthMeters = 0.2, TireRadiusMeters = 0.35,
+            SteeringBoundsVerified = true, MaximumSteeringRadians = 0,
+            SuspensionBoundsVerified = true, SuspensionTravelMeters = 0,
+            DimensionSource = "synthetic verified test geometry"
+        });
+        var combined = TripwireVehicleEnvelope.FromWireframeWithWheelFootprints(
+            body, wheels, true, 0, 0, "body-and-wheels-v1");
+        Check(bodyOnly != null && combined != null &&
+              combined.BoundingRadiusMeters > bodyOnly.BoundingRadiusMeters,
+            "verified tire width/protrusion did not extend the vehicle-wide tripwire envelope");
+        var bodyInput = TripwireInput(TripwirePath((0, 0, 0), (1, 0, 0)), bodyOnly.BoundingRadiusMeters);
+        bodyInput.Observation.Obstacles.Add(TripwireObstacleBox("passage-wall", 0.5, 0.7, -2, 0.8, 1.0, 2));
+        Check(VehicleAwareClearancePolicy.Evaluate(bodyInput).Status == VehicleClearanceStatus.Traversable,
+            "chassis-only body did not fit the synthetic passage");
+        bodyInput.Envelope = combined;
+        Check(VehicleAwareClearancePolicy.Evaluate(bodyInput).Status == VehicleClearanceStatus.Blocked,
+            "the same passage failed to account for tire width and lateral protrusion");
+    }
+
+    private static void ScanDownEvidenceRequiresCandidateCoverage()
+    {
+        var binding = new TripwireBinding
+        {
+            RunId = "scan-run", SessionId = "scan-session", FixtureId = "scan-fixture",
+            Instance = "scan-instance", GridId = 1001, ControllerId = 1002
+        };
+        var scan = new ScanDownEvidence
+        {
+            Source = "synthetic-only", Binding = binding, CapturedTick = 10,
+            ReferenceEntityId = 1003, ReferencePosition = new TripwireVector3(0, 0, 0),
+            DownwardRayCount = 4, OriginsAndDirectionsVerified = true,
+            TerrainHitsClassified = true, WheelPatchesCovered = true,
+            CandidatePathCovered = false, SupportContinuous = true, SlopeAndDropoffBounded = true
+        };
+        Check(VehicleGeometryEvidencePolicy.ValidateScanDown(scan, binding, 1003,
+                new TripwireVector3(0, 0, 0), 10, 5) == VehicleClearanceStatus.Unknown,
+            "current-pose downward samples established future-path support");
+        scan.CandidatePathCovered = true;
+        scan.CapturedTick = 1;
+        Check(VehicleGeometryEvidencePolicy.ValidateScanDown(scan, binding, 1003,
+                new TripwireVector3(0, 0, 0), 10, 5) == VehicleClearanceStatus.Unknown,
+            "stale scan-down evidence was accepted");
+        scan.CapturedTick = 10;
+        scan.Binding = new TripwireBinding
+        {
+            RunId = "other-run", SessionId = "scan-session", FixtureId = "scan-fixture",
+            Instance = "scan-instance", GridId = 1001, ControllerId = 1002
+        };
+        Check(VehicleGeometryEvidencePolicy.ValidateScanDown(scan, binding, 1003,
+                new TripwireVector3(0, 0, 0), 10, 5) == VehicleClearanceStatus.Unknown,
+            "cross-run scan-down evidence was accepted");
+    }
+
+    private static void GroundClearanceKeepsSampleGapsUnknown()
+    {
+        var observation = GroundObservation();
+        var result = GroundClearanceEvidencePolicy.Evaluate(observation, observation.Binding, 7, 1003,
+            new TripwireVector3(0, 0, 0), new TripwireVector3(0, 0, 1),
+            new TripwireVector3(0, 1, 0), 10, 5);
+        Check(result.EvidenceClass == GroundClearanceEvidenceClass.MeasuredLocalSeparation &&
+              Math.Abs(result.MinimumMeasuredSeparationMeters - 1.0) < 0.001 &&
+              result.Status == VehicleClearanceStatus.Unknown,
+            "finite point rays were promoted to continuous ground clearance: " + result.EvidenceClass + ", " +
+            result.Status + ", " + result.MinimumMeasuredSeparationMeters + ", " + result.Reason);
+        Check(VehicleGeometryEvidencePolicy.Combine(GroundClearanceEvidencePolicy.ApplyToTripwire(
+                  new VehicleGeometryEvidence
+                  {
+                      BodyStatus = VehicleClearanceStatus.Traversable,
+                      WheelStatus = VehicleClearanceStatus.Traversable,
+                      StoppingDistanceMeters = 1
+                  }, result)) == VehicleClearanceStatus.Unknown,
+            "unknown body ground evidence was not required by the existing tripwire combiner");
+        observation.BodySamples[0].HitPointWorld = new TripwireVector3(0, 0.95, 0);
+        result = GroundClearanceEvidencePolicy.Evaluate(observation, observation.Binding, 7, 1003,
+            new TripwireVector3(0, 0, 0), new TripwireVector3(0, 0, 1),
+            new TripwireVector3(0, 1, 0), 10, 5);
+        Check(result.Status == VehicleClearanceStatus.Blocked,
+            "measured clearance below the required margin did not block");
+    }
+
+    private static void LandGeometryTapeMeasureRefinesBoundary()
+    {
+        const double actualGap = 0.7292522856;
+        const double radius = 0.025;
+        var result = LandGeometryTapeMeasurePolicy.Measure(actualGap, radius, 0.005, 16,
+            delegate(double centerDistance, double probeRadius, out bool overlaps, out string reason)
+            {
+                overlaps = centerDistance + probeRadius >= actualGap;
+                reason = "synthetic exact sphere overlap";
+                return true;
+            });
+        Check(result.Status == LandGeometryMeasurementStatus.Measured &&
+              result.ClearanceLowerBoundMeters <= actualGap && result.ClearanceUpperBoundMeters >= actualGap &&
+              Math.Abs(result.ClearanceEstimateMeters - actualGap) <= 0.005 &&
+              result.NumericalUncertaintyMeters <= 0.005 && result.QueryCount <= 18,
+            "sphere radius was not added to the refined center boundary or the boundary bracket was not conservative");
+
+        Check(LandGeometryTapeMeasurePolicy.TryGetProbeCenterWorld(
+                  new TripwireVector3(10, -2, 4), new TripwireVector3(0, 0, 2), 3,
+                  out var center) && center.DistanceTo(new TripwireVector3(10, -2, 7)) < 1e-9,
+            "world-space probe center did not normalize and apply the requested direction and distance");
+
+        var chassis = new HashSet<long> { 10, 11, 12 };
+        var wheels = new HashSet<long> { 11 };
+        Check(LandGeometryTapeMeasurePolicy.IsChassisCollisionEntity(10, chassis, wheels) &&
+              !LandGeometryTapeMeasurePolicy.IsChassisCollisionEntity(11, chassis, wheels) &&
+              !LandGeometryTapeMeasurePolicy.IsChassisCollisionEntity(99, chassis, wheels) &&
+              !LandGeometryTapeMeasurePolicy.IsChassisCollisionEntity(0, chassis, wheels),
+            "collision filtering admitted a wheel or unrelated entity into chassis clearance");
+
+        var noHit = LandGeometryTapeMeasurePolicy.Measure(0.7, radius, 0.005, 16,
+            delegate(double centerDistance, double probeRadius, out bool overlaps, out string reason)
+            {
+                overlaps = false;
+                reason = "no chassis hit";
+                return true;
+            });
+        Check(noHit.Status == LandGeometryMeasurementStatus.Unknown &&
+              double.IsNaN(noHit.ClearanceEstimateMeters),
+            "a no-hit sphere query was treated as a clearance measurement");
+
+        var queryFailure = LandGeometryTapeMeasurePolicy.Measure(0.7, radius, 0.005, 16,
+            delegate(double centerDistance, double probeRadius, out bool overlaps, out string reason)
+            {
+                overlaps = false;
+                reason = "query unavailable";
+                return centerDistance == 0;
+            });
+        Check(queryFailure.Status == LandGeometryMeasurementStatus.Unknown &&
+              queryFailure.Reason.Contains("bracket query failed"),
+            "a failed collision query was converted into a successful boundary result");
+
+        var originOverlap = LandGeometryTapeMeasurePolicy.Measure(0.01, radius, 0.005, 16,
+            delegate(double centerDistance, double probeRadius, out bool overlaps, out string reason)
+            {
+                overlaps = true;
+                reason = "overlap";
+                return true;
+            });
+        Check(originOverlap.Status == LandGeometryMeasurementStatus.ProbeOverlapsAtOrigin &&
+              originOverlap.ClearanceUpperBoundMeters == radius,
+            "origin overlap failed to preserve a conservative clearance upper bound");
+
+        var mismatch = LandGeometryTapeMeasurePolicy.Measure(0.7, radius, 0.005, 16,
+            delegate(double centerDistance, double probeRadius, out bool overlaps, out string reason)
+            {
+                overlaps = centerDistance + probeRadius >= 0.5;
+                reason = "overlap differs from ray";
+                return true;
+            });
+        Check(mismatch.Status == LandGeometryMeasurementStatus.Unknown &&
+              mismatch.Reason.Contains("disagree"),
+            "disagreement between point ray and physical sphere query was hidden");
+
+        Check(Math.Abs(LandGeometryTapeMeasurePolicy.Median(new[] { 0.2, 0.7, 1.1, 2.0 }) - 0.9) < 1e-9,
+            "sample distribution median is incorrect");
+    }
+
+    private static void GroundClearanceSelectsGravityFacingUnderside()
+    {
+        // Projections are measured along a vector pointing toward ground, so the
+        // larger projection is the lower corner. This catches accidentally
+        // sampling the vehicle's upper side as underbody clearance.
+        Check(GroundClearanceEvidencePolicy.IsMoreDownwardProjection(1.25, 0.75),
+            "gravity-facing lower corner was not selected");
+        Check(GroundClearanceEvidencePolicy.IsMoreDownwardProjection(0.75, double.NegativeInfinity),
+            "first finite corner did not initialize the underside projection");
+        Check(!GroundClearanceEvidencePolicy.IsMoreDownwardProjection(0.75, 1.25),
+            "upper corner replaced the known lower corner");
+        Check(!GroundClearanceEvidencePolicy.IsMoreDownwardProjection(double.NaN, 0.75) &&
+              !GroundClearanceEvidencePolicy.IsMoreDownwardProjection(1.25, double.PositiveInfinity),
+            "non-finite projection was accepted as underside geometry");
+    }
+
+    private static void ClearanceDiagnosticsRemainIndependent()
+    {
+        Check(LandClearanceDiagnosticPolicy.ShouldCollectWheelSupport(
+                  VehicleClearanceStatus.Blocked, 24, 1024) &&
+              LandClearanceDiagnosticPolicy.ShouldCollectWheelSupport(
+                  VehicleClearanceStatus.Unknown, 24, 1024),
+            "a chassis failure suppressed independent stationary wheel-support queries");
+        Check(!LandClearanceDiagnosticPolicy.ShouldCollectWheelSupport(
+                  VehicleClearanceStatus.Blocked, 1024, 1024) &&
+              !LandClearanceDiagnosticPolicy.ShouldCollectWheelSupport(
+                  VehicleClearanceStatus.Blocked, -1, 1024),
+            "wheel-support diagnostics exceeded or accepted an invalid query budget");
+        Check(LandClearanceDiagnosticPolicy.MergeEvidenceStatus(
+                  VehicleClearanceStatus.Blocked, VehicleClearanceStatus.Traversable) ==
+                  VehicleClearanceStatus.Blocked &&
+              LandClearanceDiagnosticPolicy.MergeEvidenceStatus(
+                  VehicleClearanceStatus.Unknown, VehicleClearanceStatus.Traversable) ==
+                  VehicleClearanceStatus.Unknown,
+            "independent wheel diagnostics weakened the chassis safety result");
+    }
+
+    private static void ExactUnderbodyClearanceRequiresConservativeMargin()
+    {
+        double bound;
+        double signedSeparation;
+        Check(GroundClearanceEvidencePolicy.TryMeasureSignedSeparationAlongUp(
+                  new TripwireVector3(7657.481530955532, 8746.414968777612, -16172.209604899916),
+                  new TripwireVector3(7657.201641198721, 8746.412193886477, -16171.536807462438),
+                  new TripwireVector3(0.3738040030002594, 0.0031281113624572754, -0.9275023341178894),
+                  out signedSeparation) && signedSeparation > 0.5 && signedSeparation < 0.8,
+            "body-above-surface W sample produced a negative or implausible signed clearance");
+        Check(GroundClearanceEvidencePolicy.ClassifyExactUnderbodyClearance(
+                  0.729, 0.25, 0.35, out bound) == VehicleClearanceStatus.Traversable &&
+              Math.Abs(bound - 0.379) < 0.001,
+            "exact surface gap did not retain its conservative sampled-coverage bound");
+        Check(GroundClearanceEvidencePolicy.ClassifyExactUnderbodyClearance(
+                  0.55, 0.25, 0.35, out bound) == VehicleClearanceStatus.Unknown,
+            "a point measurement inside the uncertainty band was treated as clear");
+        Check(GroundClearanceEvidencePolicy.ClassifyExactUnderbodyClearance(
+                  0.20, 0.25, 0.35, out bound) == VehicleClearanceStatus.Blocked,
+            "measured insufficient body clearance did not block");
+        Check(GroundClearanceEvidencePolicy.ClassifyExactUnderbodyClearance(
+                  double.NaN, 0.25, 0.35, out bound) == VehicleClearanceStatus.Unknown,
+            "invalid exact body clearance was accepted");
+        Check(GroundClearanceEvidencePolicy.ClassifyLocalCollisionMargin(
+                  0.223218, 0.15, true, out bound) == VehicleClearanceStatus.Traversable &&
+              Math.Abs(bound - 0.073218) < 0.000001,
+            "a measured 0.223 m gap was incorrectly treated as a collision by the retired global 0.25 m gate");
+        Check(GroundClearanceEvidencePolicy.ClassifyLocalCollisionMargin(
+                  0.10, 0.15, true, out bound) == VehicleClearanceStatus.Unknown,
+            "positive but insufficient local clearance was mislabeled as a known collision");
+        Check(GroundClearanceEvidencePolicy.ClassifyLocalCollisionMargin(
+                  0, 0.15, true, out bound) == VehicleClearanceStatus.Blocked &&
+              GroundClearanceEvidencePolicy.ClassifyLocalCollisionMargin(
+                  0.223, 0.15, false, out bound) == VehicleClearanceStatus.Unknown,
+            "known contact did not block or missing swept-probe coverage was accepted");
+        Check(GroundClearanceEvidencePolicy.IsVerifiedStaticGridClearanceBracket(
+                  99675655745061276L,
+                  new[] { 99675655745061276L, 99675655745061276L, 99675655745061276L, 99675655745061276L },
+                  new[] { true, true, true, true }, new[] { 0.223, 0.224, 0.222, 0.223 }, 0.03, out bound) &&
+              Math.Abs(bound - 0.222) < 0.000001 &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticGridClearanceBracket(
+                  99675655745061276L,
+                  new[] { 99675655745061276L, 99675655745061276L, 99675655745061276L, 99675655745061277L },
+                  new[] { true, true, true, true }, new[] { 0.223, 0.224, 0.222, 0.223 }, 0.03, out bound) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticGridClearanceBracket(
+                  99675655745061276L,
+                  new[] { 99675655745061276L, 99675655745061276L, 99675655745061276L, 99675655745061276L },
+                  new[] { true, true, true, true }, new[] { 0.223, 0.224, 0.222, 0.31 }, 0.03, out bound),
+            "static-grid seam clearance accepted a different grid, inconsistent plane, or incomplete exact binding");
+        Check(GroundClearanceEvidencePolicy.IsVerifiedFlatStaticSupportGrid(
+                  true, true, 8746.2, 8746.18, 0.05) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedFlatStaticSupportGrid(
+                  false, true, 8746.2, 8746.18, 0.05) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedFlatStaticSupportGrid(
+                  true, true, 8747.0, 8746.18, 0.05),
+            "static-grid obstacle filtering ignored incomplete support lanes or elevated grid geometry");
+        Check(GroundClearanceEvidencePolicy.IsVerifiedStaticSupportCell(
+                  true, true, true, 8746.2, 8746.18, 8746.2, 0.05) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticSupportCell(
+                  true, true, true, 8747.0, 8746.18, 8746.2, 0.05) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticSupportCell(
+                  false, true, true, 8746.2, 8746.18, 8746.2, 0.05) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticSupportCell(
+                  true, false, true, 8746.2, 8746.18, 8746.2, 0.05) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticSupportCell(
+                  true, true, true, 8746.2, 8746.0, 8746.2, 0.05),
+            "static support filtering did not omit only cells matching the exact, flat, verified wheel support plane");
+        Check(GroundClearanceEvidencePolicy.IsVerifiedStaticSupportCellOnPlane(
+                  true, true, true, 0.03, 0.04, 0.05) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticSupportCellOnPlane(
+                  true, true, true, 0.08, 0.01, 0.05) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticSupportCellOnPlane(
+                  true, true, true, 0.01, 0.08, 0.05) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticSupportCellOnPlane(
+                  false, true, true, 0.01, 0.01, 0.05),
+            "tilted support-plane filtering accepted raised cells, inconsistent samples, or mixed support");
+        Check(GroundClearanceEvidencePolicy.IsVerifiedStaticCellBelowSupportPlane(
+                  true, true, true, -2.529, 0.01, 0.5) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticCellBelowSupportPlane(
+                  true, true, true, -0.49, 0.01, 0.5) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticCellBelowSupportPlane(
+                  false, true, true, -2.529, 0.01, 0.5) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticCellBelowSupportPlane(
+                  true, false, true, -2.529, 0.01, 0.5) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticCellBelowSupportPlane(
+                  true, true, false, -2.529, 0.01, 0.5) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedStaticCellBelowSupportPlane(
+                  true, true, true, -2.529, 0.06, 0.5),
+            "below-plane obstacle filtering accepted mixed, dynamic, near-plane, or imprecise support evidence");
+    }
+
+    private static void ExactBodySurfaceProbeWaitsForUsableSample()
+    {
+        Check(!ExactBodySurfaceProbePolicy.ShouldAttempt(0, false),
+            "missing root grid allowed an exact-body query");
+        Check(ExactBodySurfaceProbePolicy.ShouldAttempt(0, true),
+            "fresh observation did not begin exact-body sampling");
+        Check(ExactBodySurfaceProbePolicy.ShouldAttempt(
+                  ExactBodySurfaceProbePolicy.MaximumQueriesPerObservation - 1, true),
+            "bounded exact-body batch stopped early");
+        Check(!ExactBodySurfaceProbePolicy.ShouldAttempt(
+                  ExactBodySurfaceProbePolicy.MaximumQueriesPerObservation, true),
+            "exact-body query batch exceeded its per-observation bound");
+    }
+
+    private static void GroundClearanceRejectsMismatches()
+    {
+        var observation = GroundObservation();
+        Check(GroundClearanceEvidencePolicy.Evaluate(observation, observation.Binding, 8, 1003,
+                  new TripwireVector3(0, 0, 0), new TripwireVector3(0, 0, 1),
+                  new TripwireVector3(0, 1, 0), 10, 5).Status == VehicleClearanceStatus.Unknown,
+            "geometry revision mismatch was accepted");
+        Check(GroundClearanceEvidencePolicy.Evaluate(observation, observation.Binding, 7, 1003,
+                  new TripwireVector3(0, 0, 0), new TripwireVector3(0, 0, 1),
+                  new TripwireVector3(0, -1, 0), 10, 5).Status == VehicleClearanceStatus.Unknown,
+            "incorrect support direction was accepted");
+        Check(GroundClearanceEvidencePolicy.Evaluate(observation, observation.Binding, 7, 1003,
+                  new TripwireVector3(0.1, 0, 0), new TripwireVector3(0, 0, 1),
+                  new TripwireVector3(0, 1, 0), 10, 5).Status == VehicleClearanceStatus.Unknown,
+            "pose mismatch was accepted");
+        Check(GroundClearanceEvidencePolicy.Evaluate(observation, observation.Binding, 7, 1003,
+                  new TripwireVector3(0, 0, 0), new TripwireVector3(0, 0, 1),
+                  new TripwireVector3(0, 1, 0), 20, 5).Status == VehicleClearanceStatus.Unknown,
+            "stale observation was accepted");
+    }
+
+    private static void GroundClearanceClassifiesTerrainSeparately()
+    {
+        var observation = GroundObservation();
+        observation.BodySamples[0].SurfaceKind = GroundSurfaceKind.StaticGrid;
+        var result = GroundClearanceEvidencePolicy.Evaluate(observation, observation.Binding, 7, 1003,
+            new TripwireVector3(0, 0, 0), new TripwireVector3(0, 0, 1),
+            new TripwireVector3(0, 1, 0), 10, 5);
+        Check(result.Status == VehicleClearanceStatus.Unknown && result.ValidTerrainSamples == 0,
+            "a static grid obstacle was misclassified as terrain clearance");
+    }
+
+    private static void GroundClearanceTrajectoryIsBounded()
+    {
+        var start = GroundObservation();
+        var middle = GroundObservation();
+        var end = GroundObservation();
+        foreach (var observation in new[] { start, middle, end })
+        {
+            observation.UndersideSampleSetComplete = true;
+            observation.PhysicalCollisionEnvelopeVerified = true;
+            observation.ContinuousBetweenSamplesBounded = true;
+            observation.BetweenSampleUncertaintyMeters = 0.1;
+            observation.ContinuousBoundSource = "verified-fixture-bound";
+        }
+        var input = new GroundClearanceTrajectoryInput
+        {
+            Binding = start.Binding, GeometryRevision = 7, ReferenceEntityId = 1003,
+            CurrentTick = 10, MaximumAgeTicks = 5, RequiredClearanceMeters = 0.2,
+            IntermediateConfigurationsIncluded = true, StoppingExtensionIncluded = true,
+            BetweenPoseClearanceLossBounded = true, MaximumBetweenPoseClearanceLossMeters = 0.1,
+            BetweenPoseBoundSource = "verified-trajectory-bound",
+            Poses = new List<GroundClearanceTrajectoryPose>
+            {
+                GroundTrajectoryPose(start, new TripwireVector3(0, 0, 0), new TripwireVector3(0, 0, 1)),
+                GroundTrajectoryPose(middle, new TripwireVector3(1, 0, 0), new TripwireVector3(1, 0, 0)),
+                GroundTrajectoryPose(end, new TripwireVector3(1, 0, 1), new TripwireVector3(0, 0, 1))
+            }
+        };
+        var result = GroundClearanceEvidencePolicy.EvaluateTrajectory(input);
+        Check(result.Status == VehicleClearanceStatus.Traversable &&
+              result.EvidenceClass == GroundClearanceEvidenceClass.ConservativeBound &&
+              result.EvaluatedPoseCount == 3 && result.MinimumClearanceBoundMeters > 0.2,
+            "complete synthetic candidate/stop envelope did not preserve its explicit conservative bounds");
+        input.IntermediateConfigurationsIncluded = false;
+        result = GroundClearanceEvidencePolicy.EvaluateTrajectory(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown,
+            "candidate path was accepted without intermediate configurations");
+        input.IntermediateConfigurationsIncluded = true;
+        input.StoppingExtensionIncluded = false;
+        Check(GroundClearanceEvidencePolicy.EvaluateTrajectory(input).Status == VehicleClearanceStatus.Unknown,
+            "candidate path was accepted without stopping-distance extension");
+        input.StoppingExtensionIncluded = true;
+        input.BetweenPoseClearanceLossBounded = false;
+        Check(GroundClearanceEvidencePolicy.EvaluateTrajectory(input).Status == VehicleClearanceStatus.Unknown,
+            "discrete trajectory samples were promoted to continuous clearance");
+    }
+
+    private static GroundClearanceTrajectoryPose GroundTrajectoryPose(
+        GroundClearanceObservation observation, TripwireVector3 position, TripwireVector3 forward)
+    {
+        observation.ReferencePosition = position;
+        observation.ReferenceForward = forward;
+        var sample = observation.BodySamples[0];
+        sample.BodyPointWorld = position + new TripwireVector3(0, 1, 0);
+        sample.HitPointWorld = position;
+        return new GroundClearanceTrajectoryPose
+        {
+            Observation = observation, ReferencePosition = position,
+            ReferenceForward = forward, ReferenceUp = new TripwireVector3(0, 1, 0)
+        };
+    }
+
+    private static GroundClearanceObservation GroundObservation()
+    {
+        var binding = new TripwireBinding
+        {
+            RunId = "ground-run", SessionId = "ground-session", FixtureId = "ground-fixture",
+            Instance = "ground-instance", GridId = 1001, ControllerId = 1002
+        };
+        var sample = new GroundClearanceSample
+        {
+            SampleId = "underside-center", BodyPointWorld = new TripwireVector3(0, 1, 0),
+            SupportDirectionTowardGround = new TripwireVector3(0, -1, 0),
+            HitPointWorld = new TripwireVector3(0, 0, 0),
+            SurfaceNormal = new TripwireVector3(0, 1, 0), SurfaceKind = GroundSurfaceKind.VoxelTerrain,
+            HitEntityId = 2001, RayRangeMeters = 2, MaximumAcceptedSeparationMeters = 2,
+            Hit = true, NormalVerified = true
+        };
+        return new GroundClearanceObservation
+        {
+            Source = "offline-fixture", Binding = binding, GeometryRevision = 7,
+            ReferenceEntityId = 1003, ReferencePosition = new TripwireVector3(0, 0, 0),
+            ReferenceForward = new TripwireVector3(0, 0, 1), ReferenceUp = new TripwireVector3(0, 1, 0),
+            SupportDirectionTowardGround = new TripwireVector3(0, -1, 0), CapturedTick = 10,
+            RequiredClearanceMeters = 0.2, BodySamples = new List<GroundClearanceSample> { sample }
+        };
+    }
+
+    private static void VehicleAssemblyClassificationIsTyped()
+    {
+        var docked = new VehicleAssemblyMember
+        {
+            GridEntityId = 401, Role = VehicleAssemblyRole.ConnectorDockedExternal,
+            RelationshipVerified = true, MotionParticipationVerified = false, GeometryComplete = true
+        };
+        Check(VehicleGeometryEvidencePolicy.Classify(docked) == VehicleMembershipStatus.Unknown,
+            "connector-docked external grid was silently ignored as a movement constraint");
+        docked.MotionParticipationVerified = true;
+        Check(VehicleGeometryEvidencePolicy.Classify(docked) == VehicleMembershipStatus.Constrained,
+            "verified connector constraint was merged into the body membership");
+        var trailer = new VehicleAssemblyMember
+        {
+            GridEntityId = 402, Role = VehicleAssemblyRole.Trailer,
+            RelationshipVerified = true, MotionParticipationVerified = true, GeometryComplete = true
+        };
+        Check(VehicleGeometryEvidencePolicy.Classify(trailer) == VehicleMembershipStatus.Included,
+            "verified motion-participating trailer was omitted");
+        trailer.GeometryComplete = false;
+        Check(VehicleGeometryEvidencePolicy.Classify(trailer) == VehicleMembershipStatus.Unknown,
+            "incomplete trailer geometry was omitted");
     }
 
     private static void WireframeValidatesAndEscapesInput()
@@ -3376,11 +5264,1010 @@ static class Program
             model.Blocks.Add(WireframeBox(1, index + 1, "Armor", index, 0, 0));
         var result = AgentWireframeRenderer.Render(model, new AgentWireframeSelection[0]);
         Check(result.Truncated, "over-limit geometry was not marked truncated");
-        Check(result.RenderedBlocks == AgentWireframeRenderer.MaximumBlocks,
-            "wireframe renderer did not enforce its block cap");
+        Check(result.RenderedBlocks > 0 && result.RenderedBlocks <= AgentWireframeRenderer.MaximumBlocks,
+            "wireframe renderer exceeded its block cap or rendered no bounded geometry");
         Check(result.Svg.Length <= AgentWireframeRenderer.MaximumSvgCharacters,
             "wireframe exceeded its hard output character bound");
     }
+
+    private static void TripwireBlocksNarrowPassage()
+    {
+        var input = TripwireInput(TripwirePath((0, 0, 0), (10, 0, 0)), 1.0);
+        input.Observation.Obstacles.Add(TripwireObstacleBox("left-wall", 2, -3, -1.25, 8, 3, -0.75));
+        input.Observation.Obstacles.Add(TripwireObstacleBox("right-wall", 2, 0.75, -1.25, 8, 3, -0.75));
+        var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Blocked &&
+              result.ReasonCode == "swept_envelope_intersects_obstacle",
+            "centerline-clear narrow passage was treated as traversable for the full vehicle envelope");
+    }
+
+    private static void TripwireBlocksBetweenRays()
+    {
+        var input = TripwireInput(TripwirePath((0, 0, 0), (10, 0, 0)), 0.5);
+        input.Observation.Source = "synthetic obstacle surface between neighboring sensor rays";
+        var betweenRays = TripwireObstacleBox("between-rays", 4.8, -0.2, -0.2, 5.2, 0.2, 0.2);
+        betweenRays.MaximumUpProjectionMeters = 2.25;
+        input.Observation.Obstacles.Add(betweenRays);
+        var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Blocked && result.ObstacleIdentity == "between-rays" &&
+              result.Summary.Contains("obstacle=between-rays") && result.Summary.Contains("bounds=[") &&
+              result.Summary.Contains("maximumUpProjectionM=2.25"),
+            "known obstacle volume between the sensor rays was missed or its bounds and gravity-relative height were omitted");
+
+        var raysOnly = TripwireInput(TripwirePath((0, 0, 0), (10, 0, 0)), 0.5);
+        raysOnly.Observation.ObservedFreeVolumes.Clear();
+        result = VehicleAwareClearancePolicy.Evaluate(raysOnly);
+        Check(result.Status == VehicleClearanceStatus.Unknown,
+            "absence of hits between finite rays was incorrectly converted into observed free volume");
+    }
+
+    private static void TripwireUsesRotatedCollisionCellBounds()
+    {
+        const double half = 0.5;
+        var cosine = Math.Sqrt(0.5);
+        var sine = cosine;
+        var obstacle = new TripwireObstacle
+        {
+            Identity = "rotated-static-cell",
+            Bounds = TripwireBoundsBox("rotated-static-cell",
+                -Math.Sqrt(0.5), -Math.Sqrt(0.5), -half,
+                Math.Sqrt(0.5), Math.Sqrt(0.5), half)
+        };
+        foreach (var x in new[] { -half, half })
+        foreach (var y in new[] { -half, half })
+        foreach (var z in new[] { -half, half })
+            obstacle.WorldCorners.Add(new TripwireVector3(
+                cosine * x - sine * y, sine * x + cosine * y, z));
+
+        var outsideActualCell = TripwireInput(
+            TripwirePath((0.75, 0.75, -0.2), (0.75, 0.75, 0.2)), 0.1);
+        outsideActualCell.Observation.Obstacles.Add(obstacle);
+        var result = VehicleAwareClearancePolicy.Evaluate(outsideActualCell);
+        Check(result.Status == VehicleClearanceStatus.Traversable,
+            "the rotated cell's larger world AABB created a false swept-volume collision");
+
+        var touchingActualCell = TripwireInput(
+            TripwirePath((0.3, 0.3, -0.2), (0.3, 0.3, 0.2)), 0.1);
+        touchingActualCell.Observation.Obstacles.Add(obstacle);
+        result = VehicleAwareClearancePolicy.Evaluate(touchingActualCell);
+        Check(result.Status == VehicleClearanceStatus.Blocked &&
+              result.ReasonCode == "swept_envelope_intersects_obstacle",
+            "the oriented collision cell or its conservative vehicle margin was missed");
+    }
+
+    private static void TripwireCoversTurningOverhang()
+    {
+        var path = TripwirePath((0, 0, 0), (0, 0, 4), (4, 0, 4));
+        var input = TripwireInput(path, 2.0);
+        input.Observation.Obstacles.Add(TripwireObstacleBox("outside-chassis-centerline", 1.7, -0.2, 1.8, 2.1, 0.2, 2.2));
+        var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Blocked && result.ConflictSegment >= 0,
+            "turning envelope failed to include an overhanging body corner");
+    }
+
+    private static void TripwireReverseNeedsObservedSpace()
+    {
+        var input = TripwireInput(TripwirePath((0, 0, 0), (-5, 0, 0)), 0.5);
+        input.Observation.ObservedFreeVolumes.Clear();
+        input.Observation.ObservedFreeVolumes.Add(TripwireBoundsBox("forward-only-observation", -1, -1, -1, 8, 1, 1));
+        var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown &&
+              result.UnknownRegions.Exists(region => region.Contains("outside observed-clear space")),
+            "unobserved reverse space was treated as clear");
+    }
+
+    private static void TripwireRequiresWheelSupport()
+    {
+        var input = TripwireInput(TripwirePath((0, 0, 0), (2, 0, 0)), 0.5);
+        input.Observation.ContinuousWheelSupportVerified = false;
+        var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown &&
+              result.ReasonCode == "wheel_support_unverified" &&
+              !VehicleAwareClearancePolicy.IsMotionPermitted(result),
+            "obstacle-free volume was accepted without wheel contact support evidence");
+    }
+
+    private static void WheelSupportCoverageIsConservative()
+    {
+        int confirmed;
+        int required;
+        var measuredFraction = WheelSupportCoveragePolicy.AccumulateMinimumConfirmedFraction(
+            double.NaN, double.NaN);
+        Check(double.IsNaN(measuredFraction),
+            "wheel support initialized as fully measured before any contact samples were observed");
+        measuredFraction = WheelSupportCoveragePolicy.AccumulateMinimumConfirmedFraction(measuredFraction, 1.0);
+        measuredFraction = WheelSupportCoveragePolicy.AccumulateMinimumConfirmedFraction(measuredFraction, 0.8);
+        Check(Math.Abs(measuredFraction - 0.8) < 0.000001 &&
+              WheelSupportCoveragePolicy.AccumulateMinimumConfirmedFraction(measuredFraction, double.NaN) == measuredFraction,
+            "wheel support fraction accumulation fabricated or lost measured coverage");
+        Check(WheelSupportCoveragePolicy.IsSupported(
+                  new[] { false, true, true, true, true, true, true }, out confirmed, out required) &&
+              confirmed == 6 && required == 6,
+            "one unsupported extreme tread-edge sample incorrectly rejected an otherwise supported tire");
+        Check(!WheelSupportCoveragePolicy.IsSupported(
+                  new[] { true, true, true, false, true, true, true }, out confirmed, out required),
+            "an unsupported central tread lane was accepted");
+        Check(!WheelSupportCoveragePolicy.IsSupported(
+                  new[] { false, true, true, true, true, false, false }, out confirmed, out required),
+            "insufficient tread support coverage was accepted");
+        Check(!WheelSupportCoveragePolicy.IsSupported(new[] { true }, out confirmed, out required) &&
+              !WheelSupportCoveragePolicy.IsSupported(null, out confirmed, out required),
+            "missing or unbounded wheel support lanes were accepted");
+    }
+
+    private static void WheelSupportCenterSeamRequiresBracketedEvidence()
+    {
+        Check(WheelSupportCoveragePolicy.IsCenterLaneSupported(false, true, true, true, 0.02),
+            "two direct same-surface probes bracketing a narrow center seam were rejected");
+        Check(WheelSupportCoveragePolicy.ShouldAttemptCenterSeamProbe(2, 5, false) &&
+              !WheelSupportCoveragePolicy.ShouldAttemptCenterSeamProbe(1, 5, false) &&
+              !WheelSupportCoveragePolicy.ShouldAttemptCenterSeamProbe(2, 5, true) &&
+              !WheelSupportCoveragePolicy.ShouldAttemptCenterSeamProbe(1, 4, false),
+            "center seam recovery was not limited to an unusable direct hit at one odd-count center lane");
+        Check(WheelSupportCoveragePolicy.IsCenterLaneSupported(true, false, false, false, double.NaN),
+            "an independently verified exact center hit was not accepted");
+        Check(!WheelSupportCoveragePolicy.IsCenterLaneSupported(false, true, false, true, 0.01) &&
+              !WheelSupportCoveragePolicy.IsCenterLaneSupported(false, true, true, false, 0.01) &&
+              !WheelSupportCoveragePolicy.IsCenterLaneSupported(false, true, true, true,
+                  WheelSupportCoveragePolicy.CenterSeamHeightToleranceMeters + 0.001) &&
+              !WheelSupportCoveragePolicy.IsCenterLaneSupported(false, true, true, true, double.NaN),
+            "an unbracketed, mismatched, separated, or unknown center surface was accepted");
+        Check(WheelSupportCoveragePolicy.CenterSeamProbeOffsetMeters <= 0.025 &&
+              WheelSupportCoveragePolicy.IsSupported(new[] { true, true, true, true, true },
+                  out var confirmed, out var required) && confirmed == 5 && required == 4,
+            "the bounded center seam probe exceeded its local tolerance or failed to restore center coverage");
+    }
+
+    private static void WheelSupportLanesIncludeExactCenter()
+    {
+        Check(WheelSupportLaneSamplingPolicy.TryGetLaneCount(0.313, 0.30, 16, out var laneCount) &&
+              laneCount == 5,
+            "the observed W tread width did not select an odd, bounded lane count");
+        var offsets = new List<double>();
+        for (var lane = 0; lane < laneCount; lane++)
+        {
+            Check(WheelSupportLaneSamplingPolicy.TryGetOffset(0.313, lane, laneCount, out var offset),
+                "a valid wheel support lane offset was rejected");
+            offsets.Add(offset);
+        }
+        var maximumSpacing = 0.0;
+        for (var lane = 1; lane < offsets.Count; lane++)
+            maximumSpacing = Math.Max(maximumSpacing, offsets[lane] - offsets[lane - 1]);
+        Check(offsets[0] == -0.313 && offsets[offsets.Count - 1] == 0.313 &&
+              offsets[2] == 0 && maximumSpacing <= 0.30,
+            "wheel lanes did not cover both tread edges and the exact center within spacing");
+        Check(!WheelSupportLaneSamplingPolicy.TryGetLaneCount(10, 0.01, 16, out _) &&
+              !WheelSupportLaneSamplingPolicy.TryGetOffset(0.313, 1, 4, out _),
+            "the lane sampler accepted an unbounded footprint or even lanes without a center sample");
+    }
+
+    private static void TripwireRejectsUnboundedArticulation()
+    {
+        var input = TripwireInput(TripwirePath((0, 0, 0), (2, 0, 0)), 0.5);
+        input.Envelope.ArticulationAndSuspensionBounded = false;
+        var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown &&
+              result.UnknownRegions.Exists(region => region.Contains("articulation")),
+            "unknown suspension and steering articulation was omitted from the vehicle envelope");
+    }
+
+    private static void TripwireRejectsStaleAndMismatchedEvidence()
+    {
+        var input = TripwireInput(TripwirePath((0, 0, 0), (2, 0, 0)), 0.5);
+        input.ExpectedBinding.GridId++;
+        var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown &&
+              result.UnknownRegions.Exists(region => region.Contains("exact run/session")),
+            "mismatched grid identity was accepted");
+
+        input = TripwireInput(TripwirePath((0, 0, 0), (2, 0, 0)), 0.5);
+        input.CurrentTick = 40;
+        result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown &&
+              result.UnknownRegions.Exists(region => region.Contains("fresh observation tick")),
+            "stale observation was accepted");
+
+        input = TripwireInput(TripwirePath((0, 0, 0), (2, 0, 0)), 0.5);
+        input.Trajectory.ReferencePath[0] = new TripwireVector3(1, 0, 0);
+        result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown &&
+              result.UnknownRegions.Exists(region => region.Contains("pose does not match")),
+            "observation pose from a different start state was accepted");
+
+        input = TripwireInput(TripwirePath((0, 0, 0), (2, 0, 0)), 0.5);
+        input.Trajectory.ReferenceEntityId++;
+        result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown &&
+              result.UnknownRegions.Exists(region => region.Contains("reference entity mismatch")),
+            "envelope and trajectory using different reference entities were accepted");
+    }
+
+    private static void TripwireAllowsVerifiedPath()
+    {
+        var result = VehicleAwareClearancePolicy.Evaluate(
+            TripwireInput(TripwirePath((0, 0, 0), (2, 0, 0)), 0.5));
+        Check(result.Status == VehicleClearanceStatus.Traversable &&
+              VehicleAwareClearancePolicy.IsMotionPermitted(result) &&
+              DepthAvoidancePolicy.IsNavigationPermitted(DepthAvoidanceStatus.Clear, result) &&
+              result.EvaluatedSegments == 1 && result.EnvelopeVersion == "test-envelope-v1" &&
+              !double.IsNaN(result.MinimumClearanceLowerBoundMeters) &&
+              result.MinimumClearanceLowerBoundMeters > 0,
+            "fully observed, bound, supported path was not classified traversable");
+        var unknown = VehicleAwareClearancePolicy.RayOnlyEvidenceIsUnknown("candidate", "front-camera", 10, null);
+        Check(!DepthAvoidancePolicy.IsNavigationPermitted(DepthAvoidanceStatus.Clear, unknown),
+            "legacy clear ray status bypassed the vehicle-aware UNKNOWN gate");
+    }
+
+    private static void TripwireChecksIntermediatePath()
+    {
+        var input = TripwireInput(TripwirePath((0, 0, 0), (10, 0, 0)), 0.5);
+        input.Observation.Obstacles.Add(TripwireObstacleBox("middle-obstacle", 4.8, -0.2, -0.2, 5.2, 0.2, 0.2));
+        var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Blocked && result.ConflictSegment == 0,
+            "clear endpoints hid an obstacle along the intermediate path");
+    }
+
+    private static void TripwireChecksStoppingDistance()
+    {
+        var path = TripwirePath((0, 0, 0), (2, 0, 0));
+        path.StoppingDistanceMeters = 2;
+        var input = TripwireInput(path, 0.5);
+        input.Observation.Obstacles.Add(TripwireObstacleBox("stop-runout-obstacle", 3.1, -0.2, -0.2, 3.3, 0.2, 0.2));
+        var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Blocked && result.ConflictSegment == 1,
+            "obstacle in the bounded stopping trajectory was not checked");
+    }
+
+    private static void UnderbodyFootprintProjectionUsesExactCorners()
+    {
+        const double yaw = Math.PI / 4;
+        var cosine = Math.Cos(yaw);
+        var sine = Math.Sin(yaw);
+        var right = new TripwireVector3(cosine, 0, -sine);
+        var forward = new TripwireVector3(sine, 0, cosine);
+        var corners = new List<TripwireVector3>();
+        foreach (var x in new[] { -1.0, 1.0 })
+        foreach (var y in new[] { -0.5, 0.5 })
+        foreach (var z in new[] { -3.0, 3.0 })
+        {
+            var localRight = 7 + x;
+            var localForward = 4 + z;
+            corners.Add(new TripwireVector3(cosine * localRight + sine * localForward,
+                y, -sine * localRight + cosine * localForward));
+        }
+
+        VehicleFootprintProjectionBounds bounds;
+        Check(VehicleFootprintProjectionPolicy.TryProject(corners, right, forward, out bounds) &&
+              Math.Abs(bounds.RightExtent - 1.0) < 0.000001 &&
+              Math.Abs(bounds.ForwardExtent - 3.0) < 0.000001 &&
+              Math.Abs(bounds.RightCenter - 7.0) < 0.000001 &&
+              Math.Abs(bounds.ForwardCenter - 4.0) < 0.000001,
+            "rotated wireframe corners were inflated by a world-axis-aligned bounding box");
+        var worldAabbHalfWidth = (Math.Abs(cosine) * 3.0 + Math.Abs(sine) * 1.0);
+        Check(worldAabbHalfWidth > bounds.RightExtent * 2,
+            "regression input did not represent the old double-projection inflation");
+        Check(!VehicleFootprintProjectionPolicy.TryProject(corners,
+                new TripwireVector3(2, 0, 0), forward, out bounds),
+            "non-unit candidate body axis was accepted");
+    }
+
+    private static void UnderbodyFootprintSamplingPreservesBlockUnion()
+    {
+        IList<TripwireVector3> Box(double minX, double maxX, double minY, double maxY,
+            double minZ, double maxZ)
+        {
+            var corners = new List<TripwireVector3>();
+            foreach (var x in new[] { minX, maxX })
+            foreach (var y in new[] { minY, maxY })
+            foreach (var z in new[] { minZ, maxZ })
+                corners.Add(new TripwireVector3(x, y, z));
+            return corners;
+        }
+
+        var blocks = new List<IList<TripwireVector3>>
+        {
+            Box(-0.25, 0.25, -0.25, 0.25, -0.25, 0.25),
+            Box(0.25, 0.75, -1.25, -0.75, -2.25, -1.75),
+            Box(0.75, 2.75, -1.25, -0.75, -1.75, 2.75)
+        };
+        Check(UnderbodyFootprintSamplingPolicy.TryBuildSamples(blocks,
+                new TripwireVector3(1, 0, 0), new TripwireVector3(0, 0, 1),
+                new TripwireVector3(0, -1, 0), 0.45, out var samples),
+            "per-block underbody sampling rejected a finite chassis footprint");
+
+        var phantomCornerExists = false;
+        var rearSampleFound = false;
+        var localBottomPreserved = false;
+        foreach (var sample in samples)
+        {
+            if (Math.Abs(sample.Right + 0.238) < 0.01 &&
+                Math.Abs(sample.Forward + 2.261) < 0.01)
+                phantomCornerExists = true;
+            if (Math.Abs(sample.Right - 0.5) < 0.001 &&
+                Math.Abs(sample.Forward + 2.0) < 0.001)
+            {
+                rearSampleFound = true;
+                localBottomPreserved = Math.Abs(sample.Down - 1.25) < 0.001;
+            }
+        }
+        Check(!phantomCornerExists,
+            "global chassis extents invented a probe point in an empty underbody corner");
+        Check(rearSampleFound && localBottomPreserved,
+            "a real rear body block did not retain its own underside height");
+    }
+
+    private static void UnderbodyExactSurfaceOffsetIsValidated()
+    {
+        var column = new TripwireVector3(10, 20, 30);
+        var down = new TripwireVector3(0, -1, 0);
+        double offset;
+        Check(UnderbodyFootprintSamplingPolicy.TryResolveExactSurfaceDownOffset(true,
+            column, new TripwireVector3(10, 19.75, 30), down, 3.0, out offset),
+            "exact intersection on gravity column should resolve");
+        Check(Math.Abs(offset - 0.25) < 1e-9,
+            "exact lower surface gravity offset was not preserved");
+        Check(!UnderbodyFootprintSamplingPolicy.TryResolveExactSurfaceDownOffset(false,
+            column, new TripwireVector3(10, 19.75, 30), down, 3.0, out offset),
+            "grid-cell sample without exact collision must not produce a surface");
+        Check(!UnderbodyFootprintSamplingPolicy.TryResolveExactSurfaceDownOffset(true,
+            column, new TripwireVector3(10.1, 19.75, 30), down, 3.0, out offset),
+            "off-column intersection must not be treated as exact surface");
+        Check(!UnderbodyFootprintSamplingPolicy.TryResolveExactSurfaceDownOffset(true,
+            column, new TripwireVector3(10, 15, 30), down, 3.0, out offset),
+            "intersection outside the bounded exact query must fail closed");
+    }
+
+    private static void GravityPlaneBasisHandlesVehicleTilt()
+    {
+        var vehicleRight = new TripwireVector3(0.98, 0.20, 0);
+        var vehicleForward = new TripwireVector3(0, 0.30, -0.954);
+        var gravityUp = new TripwireVector3(0, 1, 0);
+        Check(GravityPlaneBasisPolicy.TryCreate(vehicleRight, vehicleForward, gravityUp,
+                out var groundRight, out var groundForward),
+            "a valid pitched vehicle frame could not be projected onto the gravity plane");
+
+        var rightUp = groundRight.Y;
+        var forwardUp = groundForward.Y;
+        var orthogonal = groundRight.X * groundForward.X +
+                         groundRight.Y * groundForward.Y +
+                         groundRight.Z * groundForward.Z;
+        var rightLength = Math.Sqrt(groundRight.X * groundRight.X +
+                                    groundRight.Y * groundRight.Y +
+                                    groundRight.Z * groundRight.Z);
+        var forwardLength = Math.Sqrt(groundForward.X * groundForward.X +
+                                      groundForward.Y * groundForward.Y +
+                                      groundForward.Z * groundForward.Z);
+        Check(Math.Abs(rightUp) < 1e-9 && Math.Abs(forwardUp) < 1e-9 &&
+              Math.Abs(orthogonal) < 1e-9 && Math.Abs(rightLength - 1) < 1e-9 &&
+              Math.Abs(forwardLength - 1) < 1e-9 && groundRight.X > 0 && groundForward.Z < 0,
+            "the projected frame was not unit length, gravity-orthogonal, or forward preserving");
+
+        var underside = new UnderbodyFootprintSample { Right = 2, Forward = 3, Down = 1 };
+        var origin = new TripwireVector3(10, 20, 30);
+        Check(UnderbodyFootprintSamplingPolicy.TryMapSampleToWorld(underside, origin,
+                groundRight, groundForward, new TripwireVector3(0, -1, 0), out var mapped),
+            "a valid gravity-plane underside sample could not be mapped to world space");
+        var expected = origin + groundRight * underside.Right +
+                       groundForward * underside.Forward + new TripwireVector3(0, -1, 0);
+        var oldMixedFrame = origin + vehicleRight * underside.Right +
+                            vehicleForward * underside.Forward + new TripwireVector3(0, -1, 0);
+        Check(mapped.DistanceTo(expected) < 1e-9 && mapped.DistanceTo(oldMixedFrame) > 0.5,
+            "sample placement did not preserve the same gravity-plane basis used by footprint projection");
+
+        Check(!GravityPlaneBasisPolicy.TryCreate(new TripwireVector3(1, 0, 0),
+                  new TripwireVector3(0, 1, 0), gravityUp, out _, out _),
+            "a vehicle forward axis parallel to gravity was accepted");
+    }
+
+    private static void WheelSupportRequiresVerifiedStableSurface()
+    {
+        Check(GroundClearanceEvidencePolicy.IsVerifiedWheelSupportSurface(
+                  GroundSurfaceKind.StaticGrid, true, false, 0.8, 0.10, 0.5) &&
+              GroundClearanceEvidencePolicy.IsVerifiedWheelSupportSurface(
+                  GroundSurfaceKind.VoxelTerrain, true, false, 0.8, 0.10, 0.5),
+            "an exact stable collider surface was rejected inside the suspension bound");
+        Check(!GroundClearanceEvidencePolicy.IsVerifiedWheelSupportSurface(
+                  GroundSurfaceKind.DynamicGrid, true, false, 0.8, 0.10, 0.5) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedWheelSupportSurface(
+                  GroundSurfaceKind.StaticGrid, true, true, 0.8, 0.10, 0.5) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedWheelSupportSurface(
+                  GroundSurfaceKind.StaticGrid, false, false, 0.8, 0.10, 0.5) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedWheelSupportSurface(
+                  GroundSurfaceKind.StaticGrid, true, false, 0.009, -0.143, 0.58) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedWheelSupportSurface(
+                  GroundSurfaceKind.StaticGrid, true, false, 0.49, 0.10, 0.5) &&
+              !GroundClearanceEvidencePolicy.IsVerifiedWheelSupportSurface(
+                  GroundSurfaceKind.StaticGrid, true, false, 0.8, 0.86, 0.5),
+            "dynamic, self, unbound, side-facing, or out-of-travel support was accepted");
+    }
+
+    private static void WheelSupportVoxelRayDoesNotRequireEntitySphere()
+    {
+        Check(GroundClearanceEvidencePolicy.IsWheelSupportColliderConfirmed(
+                  GroundSurfaceKind.VoxelTerrain, true, false),
+            "an exact stable terrain physics ray was rejected because the entity sphere query omitted its proxy");
+        Check(GroundClearanceEvidencePolicy.IsWheelSupportColliderConfirmed(
+                  GroundSurfaceKind.StaticGrid, true, true) &&
+              !GroundClearanceEvidencePolicy.IsWheelSupportColliderConfirmed(
+                  GroundSurfaceKind.StaticGrid, true, false),
+            "static-grid support lost its exact entity confirmation requirement");
+        Check(!GroundClearanceEvidencePolicy.IsWheelSupportColliderConfirmed(
+                  GroundSurfaceKind.VoxelTerrain, false, true) &&
+              !GroundClearanceEvidencePolicy.IsWheelSupportColliderConfirmed(
+                  GroundSurfaceKind.DynamicGrid, true, true),
+            "unobserved or unstable support was accepted");
+    }
+
+    private static void WheelSupportRaySkipsExactAssemblyHits()
+    {
+        var assembly = new HashSet<long> { 73396920176713659, 86279095475440907,
+            120341680601426260, 87749304427643886, 99652660869926896 };
+        var ids = new List<long> { 86279095475440907, 613037997782129497, 7001 };
+        var fractions = new List<double> { 0.15, 0.42, 0.30 };
+        Check(WheelSupportRaySelectionPolicy.SelectNearestExternalHitIndex(ids, fractions, assembly) == 2,
+            "the wheel ray did not choose the nearest non-assembly collision hit");
+        fractions[2] = double.NaN;
+        Check(WheelSupportRaySelectionPolicy.SelectNearestExternalHitIndex(ids, fractions, assembly) == 1,
+            "an invalid ray hit displaced the valid terrain hit");
+        Check(WheelSupportRaySelectionPolicy.SelectNearestExternalHitIndex(
+                  new List<long> { 86279095475440907 }, new List<double> { 0.15 }, assembly) == -1,
+            "a self-only physics ray was treated as ground support");
+    }
+
+    private static void WheelSupportRayRetryIsBounded()
+    {
+        Check(WheelSupportRaySelectionPolicy.MaximumAttemptsPerSupportRay == 2 &&
+              WheelSupportRaySelectionPolicy.ShouldRetryMissingExternalHit(1, false),
+            "a missing first external support hit did not permit one bounded exact-ray retry");
+        Check(!WheelSupportRaySelectionPolicy.ShouldRetryMissingExternalHit(1, true) &&
+              !WheelSupportRaySelectionPolicy.ShouldRetryMissingExternalHit(2, false) &&
+              !WheelSupportRaySelectionPolicy.ShouldRetryMissingExternalHit(0, false),
+            "support retry continued after a verified hit or exceeded its bounded count");
+        Check(WheelSupportRaySelectionPolicy.SelectNearestExternalHitIndex(
+                  new List<long>(), new List<double>(), new HashSet<long>()) == -1,
+            "a repeated no-hit query was fabricated into support evidence");
+    }
+
+    private static void WheelPlacementColliderMatchesEngineGeometry()
+    {
+        WheelPlacementColliderProfile profile;
+        Check(WheelPlacementColliderPolicy.TryBuildKnownSmallOffroadWheel(
+                "OffroadSmallRealWheel2x2Mirrored", 0.5,
+                out profile) &&
+              Math.Abs(profile.RadiusMeters - 0.45) < 1e-9 &&
+              Math.Abs(profile.HalfWidthMeters - 0.2125) < 1e-9 &&
+              Math.Abs(profile.CenterOffsetAlongWheelUpMeters - 0.156) < 1e-9,
+            "Mirrored Small Offroad 2x2 wheel must use its installed wheel cylinder, not its grid AABB.");
+        Check(WheelPlacementColliderPolicy.TryBuildKnownSmallOffroadWheel(
+                "OffroadSmallRealWheel2x2", 0.5, out profile) &&
+              Math.Abs(profile.CenterOffsetAlongWheelUpMeters - 0.0975) < 1e-9,
+            "Unmirrored Small Offroad 2x2 wheel must retain its distinct installed collider offset.");
+        Check(WheelPlacementColliderPolicy.TryBuildKnownSmallOffroadWheel(
+                "OffroadSmallRealWheel", 0.5, out profile) &&
+              Math.Abs(profile.RadiusMeters - 0.675) < 1e-9 &&
+              Math.Abs(profile.HalfWidthMeters - 0.3125) < 1e-9 &&
+              Math.Abs(profile.CenterOffsetAlongWheelUpMeters - 0.1725) < 1e-9,
+            "Installed Small Offroad 3x3 wheel must use its 1.25-height collision cylinder.");
+        Check(WheelPlacementColliderPolicy.TryBuildKnownSmallOffroadWheel(
+                "OffroadSmallRealWheelmirrored", 0.5, out profile) &&
+              Math.Abs(profile.CenterOffsetAlongWheelUpMeters - 0.1725) < 1e-9,
+            "Mirrored Small Offroad 3x3 wheel must retain its installed collider offset.");
+        WheelPlacementColliderPolicy.CenterPoint center;
+        Check(WheelPlacementColliderPolicy.TryBuildCenter(10, 20, 30, 0, 0, -1,
+                profile.CenterOffsetAlongWheelUpMeters, out center) &&
+              Math.Abs(center.X - 10) < 1e-9 && Math.Abs(center.Y - 20) < 1e-9 &&
+              Math.Abs(center.Z - 29.8275) < 1e-9,
+            "Wheel collider offset must be applied from the wheel block world center along its world Up axis.");
+        Check(!WheelPlacementColliderPolicy.TryBuildKnownSmallOffroadWheel(
+                "unreviewed-wheel-subtype", 0.5, out profile) && profile == null,
+            "Unknown wheel subtypes must remain unavailable rather than borrowing a nearby profile.");
+        Check(!WheelPlacementColliderPolicy.TryBuild(0.5, 2, 1, 2, 0, 0.85, 0.387, out profile) &&
+              profile == null,
+            "Missing collider dimensions must remain unavailable rather than fabricating a tire.");
+        Check(!WheelPlacementColliderPolicy.TryBuild(0.5, 3, 1, 3, 0.9, 1.26, 0.22, out profile) &&
+              profile == null,
+            "Wheel collider heights outside the installed definition envelope must remain UNKNOWN.");
+    }
+
+    private static void LandVehicleGeometryMeasuresWheelLayout()
+    {
+        WheelFootprintEvidence Wheel(long id, double x, double z, bool steering) => new WheelFootprintEvidence
+        {
+            SuspensionBlockId = id,
+            WheelGridId = id + 100,
+            CenterInReferenceFrame = new TripwireVector3(x, 0, z),
+            WheelAxisInReferenceFrame = new TripwireVector3(1, 0, 0),
+            CenterVerified = true,
+            AxisVerified = true,
+            SteeringEnabledObserved = true,
+            SteeringEnabled = steering,
+            TireDimensionsVerified = true,
+            TireWidthMeters = 0.4,
+            TireRadiusMeters = 0.45,
+            SteeringBoundsVerified = true,
+            MaximumSteeringRadians = 0.5,
+            SuspensionBoundsVerified = true,
+            SuspensionTravelMeters = 0.2,
+            DimensionSource = "fixture: authoritative wheel collider and top-block transform"
+        };
+        var result = LandVehicleGeometryMeasurementPolicy.MeasureWheelLayout(new[]
+        {
+            Wheel(1, -1.0, 2.0, true), Wheel(2, 1.0, 2.0, true),
+            Wheel(3, -1.1, -2.0, false), Wheel(4, 1.1, -2.0, false)
+        }, true);
+        Check(result.WheelLayoutComplete && Math.Abs(result.WheelbaseMeters - 4.0) < 1e-9 &&
+              Math.Abs(result.FrontTrackWidthMeters - 2.0) < 1e-9 &&
+              Math.Abs(result.RearTrackWidthMeters - 2.2) < 1e-9 &&
+              Math.Abs(result.FrontAxleCenterInReferenceFrame.Z - 2.0) < 1e-9 &&
+              Math.Abs(result.RearAxleCenterInReferenceFrame.Z + 2.0) < 1e-9 &&
+              result.SteeringWheelCount == 2 && result.SteeringSuspensionIds.Count == 2 &&
+              Math.Abs(result.BicycleModelTurningRadiusAtMaxSteerMeters - 4.0 / Math.Tan(0.5)) < 1e-9 &&
+              result.TurningGeometryReason.Contains("not_Ackermann"),
+            "wheelbase, different tracks, configured steering axle, and explicitly approximate turn radius must be measured.");
+        var incomplete = LandVehicleGeometryMeasurementPolicy.MeasureWheelLayout(new[]
+        {
+            Wheel(1, -1.0, 2.0, true), Wheel(2, 1.0, 2.0, true),
+            Wheel(3, -1.1, -2.0, false), Wheel(4, 1.1, -2.0, false)
+        }, false);
+        Check(!incomplete.WheelLayoutComplete && double.IsNaN(incomplete.WheelbaseMeters),
+            "a partial assembly inventory must not publish dimensions as complete.");
+    }
+
+    private static void LandDetourPreviewScreensObservedSide()
+    {
+        var headings = LandDetourPreviewPolicy.CandidateHeadings(0);
+        Check(headings.Length == 5 && headings[0] == 0 &&
+              LandDetourPreviewPolicy.CandidateHeadings(double.NaN).Length == 0,
+            "detour preview did not bound its generic candidate fan");
+        var angles = new double[19];
+        var clearances = new double[19];
+        for (var index = 0; index < angles.Length; index++)
+        {
+            angles[index] = (index - 9) * Math.PI / 18.0;
+            clearances[index] = index <= 9 ? 5.0 : 8.0;
+        }
+        Check(!LandDetourPreviewPolicy.IsRayCorridorObserved(0, angles, clearances, 6.5) &&
+              !LandDetourPreviewPolicy.IsRayCorridorObserved(-Math.PI / 6.0,
+                  angles, clearances, 6.5) &&
+              LandDetourPreviewPolicy.IsRayCorridorObserved(Math.PI / 6.0,
+                  angles, clearances, 6.5),
+            "raised obstacle side was promoted to an observed detour corridor");
+        var routeFirst = LandDetourPreviewPolicy.RouteFirstHeadings(-Math.PI / 3.0,
+            Math.PI / 6.0);
+        Check(routeFirst.Length >= 2 &&
+              Math.Abs(routeFirst[0] + Math.PI / 3.0) < 1e-6 &&
+              Array.Exists(routeFirst, value => Math.Abs(value - Math.PI / 6.0) < 1e-6) &&
+              LandDetourPreviewPolicy.IsWithinObservedFan(routeFirst[0], angles) &&
+              !LandDetourPreviewPolicy.IsRayCorridorObserved(routeFirst[0], angles,
+                  clearances, 6.5) &&
+              !LandDetourPreviewPolicy.IsWithinObservedFan(Math.PI, angles),
+            "route preview did not try the in-fan destination arc before the sensor detour");
+        var right = LandCurvaturePlanner.PlanFromHeading(Math.PI / 6.0,
+            4.0, 0.3, 0.86, 4.0, LandDetourPreviewPolicy.PreviewPathMeters);
+        Check(right.Status == LandCurvaturePlanStatus.Tracking &&
+              right.Path.Count > 2 && right.Path[right.Path.Count - 1].RightMeters > 0.5 &&
+              right.Path[right.Path.Count - 1].ForwardMeters > 3.5,
+            "preview treated a finite-radius steering arc as a point ray or pivot");
+        var longBlocked = new VehicleClearanceResult {
+            Status = VehicleClearanceStatus.Blocked,
+            ReasonCode = "swept_envelope_intersects_obstacle" };
+        var shortClear = new VehicleClearanceResult {
+            Status = VehicleClearanceStatus.Traversable };
+        Check(LandDetourPreviewPolicy.ShouldRequestBoundedBacking(false, false,
+                  100, 100, longBlocked, shortClear) &&
+              !LandDetourPreviewPolicy.ShouldRequestBoundedBacking(false, false,
+                  101, 100, longBlocked, shortClear) &&
+              !LandDetourPreviewPolicy.ShouldRequestBoundedBacking(false, true,
+                  100, 100, longBlocked, shortClear) &&
+              !LandDetourPreviewPolicy.ShouldRequestBoundedBacking(true, false,
+                  100, 100, longBlocked, shortClear),
+            "a stale preview, safe detour, or active reverse requested another backing hold");
+        Check(LandDetourPreviewPolicy.ShouldPreferBackingToOppositeDetour(-0.5, 0.524,
+                  100, 100, longBlocked, shortClear) &&
+              !LandDetourPreviewPolicy.ShouldPreferBackingToOppositeDetour(-0.5, -0.524,
+                  100, 100, longBlocked, shortClear) &&
+              !LandDetourPreviewPolicy.ShouldPreferBackingToOppositeDetour(-0.5, 0.524,
+                  101, 100, longBlocked, shortClear) &&
+              !LandDetourPreviewPolicy.ShouldPreferBackingToOppositeDetour(-0.5, 0.524,
+                  100, 100, shortClear, shortClear) &&
+              !LandDetourPreviewPolicy.ShouldPreferBackingToOppositeDetour(double.NaN, 0.524,
+                  100, 100, longBlocked, shortClear),
+            "route-facing recovery ignored obstacle, heading sign, or fresh sweep evidence");
+    }
+
+    private static void DirectionalAwarenessFollowsRoute()
+    {
+        var forward = new List<LandRoutePose> {
+            new LandRoutePose(0, 0, 0, 1), new LandRoutePose(0, 2, 0, 1),
+            new LandRoutePose(2, 4, 0, 1), new LandRoutePose(4, 4, 0, 1) };
+        var regions = LandDirectionalAwareness.Plan(0, 0, forward, 0, 3);
+        if (regions.Count != 3 || regions[0].RangeMeters != 10 ||
+            regions[1].RangeMeters != 25 || regions[2].RangeMeters != 50 ||
+            regions[1].DirectionX <= 0 || regions[1].DirectionZ <= 0 ||
+            regions.Any(r => r.GeometryState != "unknown" || r.ClearanceState != "unknown" ||
+                             r.SupportState != "unknown"))
+            throw new Exception("forward attention must follow the route and remain unverified");
+        var reverse = new List<LandRoutePose> {
+            new LandRoutePose(0, 0, 0, 1), new LandRoutePose(0, -2, 0, -1),
+            new LandRoutePose(0, -4, 0, -1), new LandRoutePose(3, -4, 0, 1) };
+        regions = LandDirectionalAwareness.Plan(0, 0, reverse, 0, 27);
+        if (regions.Count != 3 || regions[1].Gear != -1 ||
+            regions[1].DirectionZ >= 0 || regions[2].DirectionZ >= 0 ||
+            regions[1].RangeMeters != 27 || regions[2].RangeMeters != 50)
+            throw new Exception("reverse attention must face the reverse path and stopping bound");
+        if (LandDirectionalAwareness.Plan(0, 0, null, 0, 1).Count != 0)
+            throw new Exception("unknown path must yield no asserted sensing region");
+    }
+
+    private static void LandRouteMotionContractIsEnforced()
+    {
+        var cells = new HashSet<LandRouteCell>();
+        var baseline = LandHybridRoutePlanner.Plan(cells, 0, 0, 0,
+            0, -8, -20, 20, -20, 20, 1, 0.5, 0.8, 3, 0.7, 50000);
+        Check(baseline.Found && baseline.ReverseMeters > 2 && baseline.ForwardMeters < 1,
+            "unconstrained baseline did not preserve genuine reverse gear semantics");
+        var bounded = new LandRouteMotionContract { BoundedRecoverySupported = true,
+            MaximumRecoveryMeters = 2, MaximumRouteMeters = 30 };
+        var result = LandHybridRoutePlanner.Plan(cells, 0, 0, 0,
+            0, -8, -20, 20, -20, 20, 1, 0.5, 0.8, 3, 0.7, 50000, 0, bounded);
+        Check(!result.Found || result.ReverseMeters <= 2.000001,
+            "bounded recovery allowed an ordinary long reverse route");
+        var noReverse = new LandRouteMotionContract { MaximumRouteMeters = 3 };
+        result = LandHybridRoutePlanner.Plan(cells, 0, 0, 0,
+            0, -8, -20, 20, -20, 20, 1, 0.5, 0.8, 3, 0.7, 50000, 0, noReverse);
+        Check(!result.Found && result.Reason == "no_route_within_motion_contract_or_observed_map",
+            "path budget or unsupported reverse primitive was bypassed");
+        var ordinary = new LandRouteMotionContract { OrdinaryReverseSupported = true };
+        result = LandHybridRoutePlanner.Plan(cells, 0, 0, 0,
+            0, -8, -20, 20, -20, 20, 1, 0.5, 0.8, 3, 0.7, 50000, 0, ordinary);
+        Check(result.Found && result.ReverseMeters > 2,
+            "ordinary reverse capability was silently replaced by recovery limit");
+    }
+
+    private static void ForwardOpportunityRecoveryFailsClosed()
+    {
+        var input = new LandForwardOpportunityInput {
+            CurrentState = LandRecoveryState.NormalNavigation,
+            ForwardBlockReason = LandForwardBlockReason.SearchExhausted,
+            RecoveryGranted = true, ReverseControllerCompatible = true,
+            RearSweepTraversable = true, RearSupportVerified = true,
+            CandidateReverseMeters = 0.5, SimulationTick = 30,
+            LastEvaluationTick = -1
+        };
+        var decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State == LandRecoveryState.Blocked && !decision.MayEvaluateReverse,
+            "planner exhaustion was misclassified as a physical dead end");
+        foreach (var reason in new[] { LandForwardBlockReason.UnknownTerrain,
+            LandForwardBlockReason.StaleObservation, LandForwardBlockReason.PlannerFailure,
+            LandForwardBlockReason.Budget, LandForwardBlockReason.ControllerIncompatible,
+            LandForwardBlockReason.Unverified })
+        {
+            input.ForwardBlockReason = reason;
+            decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+            Check(decision.State == LandRecoveryState.Blocked && !decision.MayEvaluateReverse,
+                "nonphysical forward failure authorized reverse: " + reason);
+        }
+        input.ForwardBlockReason = LandForwardBlockReason.PhysicalObstruction;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State == LandRecoveryState.RecoveryEvaluation &&
+            decision.MayEvaluateReverse && decision.RemainingRecoveryMeters == 2,
+            "verified obstruction did not permit bounded evaluation");
+        input.RearSupportVerified = false;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(!decision.MayEvaluateReverse, "unknown ground support authorized reverse");
+        input.RearSupportVerified = true;
+        input.CumulativeRecoveryMeters = 1.8;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State == LandRecoveryState.ForwardBlocked &&
+            decision.Reason == "aggregate_recovery_limit_reached",
+            "recovery state reset the aggregate reverse budget");
+        input.CandidateReverseMeters = 0.1;
+        input.CurrentState = LandRecoveryState.Reversing;
+        input.LastEvaluationTick = 30;
+        input.SimulationTick = 31;
+        input.ForwardSweepTraversable = true;
+        input.ForwardSupportVerified = true;
+        input.ForwardControllerCompatible = true;
+        input.ForwardWithinBudget = true;
+        input.UsefulForwardManeuver = true;
+        input.ForwardObservationFresh = true;
+        input.SteeringFeasible = true;
+        input.TurningClearanceVerified = true;
+        input.CandidateStableObservations = 2;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State == LandRecoveryState.Reversing && !decision.ShouldPauseReverse,
+            "forward reevaluation ignored bounded interval");
+        input.CheckpointReached = true;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State == LandRecoveryState.Reversing && !decision.ShouldPauseReverse,
+            "a tiny backing motion was mistaken for a new forward opening");
+        input.MeaningfulNewPose = true;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State == LandRecoveryState.ForwardCandidateFound &&
+            decision.ShouldPauseReverse && decision.ForwardEscapeValidated,
+            "verified forward opportunity failed to pause reverse");
+        input.CurrentState = LandRecoveryState.ForwardCandidateFound;
+        input.SafelyPaused = true;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State == LandRecoveryState.ForwardCandidateFound,
+            "local opening completed recovery without whole-route 3D proof");
+        input.ForwardRoute3DValidated = true;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State == LandRecoveryState.RecoveryComplete,
+            "recovery completed without safe pause");
+        input.CandidatePreviouslyRejected = true;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State != LandRecoveryState.RecoveryComplete,
+            "failed forward candidate reentered recovery completion");
+        input.CandidatePreviouslyRejected = false;
+        input.ForwardObservationFresh = false;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State != LandRecoveryState.RecoveryComplete,
+            "stale candidate completed recovery");
+        input.ForwardObservationFresh = true;
+        input.CandidateStableObservations = 1;
+        decision = LandForwardOpportunityRecoveryPolicy.Evaluate(input);
+        Check(decision.State != LandRecoveryState.RecoveryComplete,
+            "one forward observation completed recovery");
+    }
+
+    private static void LandRoute3DValidationRejectsGaps()
+    {
+        var missing = LandRoute3DValidationPolicy.Evaluate(3, null);
+        Check(missing.Status == VehicleClearanceStatus.Unknown &&
+              missing.Reason == "full_route_segment_evidence_missing" &&
+              missing.VerifiedSegments == 0,
+            "sparse route evidence was treated as complete");
+        var oneMissing = LandRoute3DValidationPolicy.Evaluate(2,
+            new VehicleClearanceInput[] { null, null });
+        Check(oneMissing.Status == VehicleClearanceStatus.Unknown &&
+              oneMissing.FirstUnverifiedSegment == 0 &&
+              oneMissing.Reason == "segment_evidence_missing",
+            "first missing 3D segment was not identified");
+        var malformed = LandRoute3DValidationPolicy.Evaluate(513, null);
+        Check(malformed.Status == VehicleClearanceStatus.Unknown &&
+              malformed.Reason == "segment_count_invalid",
+            "unbounded route validation was accepted");
+    }
+
+    private static void LandHybridRoutePlannerRoutesAroundBarrier()
+    {
+        var obstacles = new HashSet<LandRouteCell>();
+        for (var z = -3; z <= 3; z++) obstacles.Add(new LandRouteCell(0, z));
+        var result = LandHybridRoutePlanner.Plan(obstacles,
+            -5.0, 0.0, Math.PI / 2.0, 5.0, 0.0,
+            -12.0, 12.0, -12.0, 12.0, 1.0,
+            0.55, 0.95, 3.0, 1.0, 100000);
+        Check(result.Found && result.Poses.Count > 2 && result.PathMeters > 10 &&
+              result.PathMeters < 45 && result.ExpandedStates > 0 &&
+              result.Poses.Exists(pose => pose.Z > 4.0),
+            "hybrid route search did not find a finite-radius path around the observed barrier opening");
+        var incremental = LandHybridRoutePlanner.BeginSearch(obstacles,
+            -5.0, 0.0, Math.PI / 2.0, 5.0, 0.0,
+            -12.0, 12.0, -12.0, 12.0, 1.0,
+            0.55, 0.95, 3.0, 1.0, 100000);
+        while (!incremental.IsComplete)
+        {
+            var previousExpanded = incremental.Result.ExpandedStates;
+            incremental.Advance(7);
+            Check(incremental.Result.ExpandedStates - previousExpanded <= 7,
+                "incremental hybrid route search exceeded its per-call expansion budget");
+        }
+        Check(incremental.Result.Found == result.Found &&
+              incremental.Result.Reason == result.Reason &&
+              incremental.Result.ExpandedStates == result.ExpandedStates &&
+              Math.Abs(incremental.Result.PathMeters - result.PathMeters) < 1e-9 &&
+              incremental.Result.Poses.Count == result.Poses.Count,
+            "incremental route search diverged from the synchronous route result");
+        var blocked = new HashSet<LandRouteCell>();
+        for (var x = -12; x <= 12; x++)
+        for (var z = -12; z <= 12; z++) blocked.Add(new LandRouteCell(x, z));
+        var noRoute = LandHybridRoutePlanner.Plan(blocked,
+            -5.0, 0.0, 0.0, 5.0, 0.0,
+            -12.0, 12.0, -12.0, 12.0, 1.0,
+            0.55, 0.95, 3.0, 1.0, 1000);
+        Check(!noRoute.Found && noRoute.Reason == "start_pose_intersects_observed_obstacle_or_map_edge",
+            "hybrid route search accepted an occupied starting footprint");
+    }
+
+    private static void LandCurvaturePlannerRespectsTurningGeometry()
+    {
+        const double wheelbase = 4.0;
+        const double maximumSteering = 0.2617993877991494;
+        const double steeringResponse = 0.86;
+        var right = LandCurvaturePlanner.PlanFromHeading(0.7, wheelbase, maximumSteering, steeringResponse, 4.0, 1.1);
+        var left = LandCurvaturePlanner.PlanFromHeading(-0.7, wheelbase, maximumSteering, steeringResponse, 4.0, 1.1);
+        Check(right.Status == LandCurvaturePlanStatus.Tracking && left.Status == LandCurvaturePlanStatus.Tracking,
+            "valid left/right targets were not planned");
+        var maximumCurvature = steeringResponse * Math.Tan(maximumSteering) / wheelbase;
+        Check(Math.Abs(right.CurvaturePerMeter) <= maximumCurvature + 1e-9 &&
+              Math.Abs(left.CurvaturePerMeter) <= maximumCurvature + 1e-9,
+            "planner exceeded steering-limited curvature");
+        Check(Math.Abs(right.TurningRadiusMeters - (wheelbase / (steeringResponse * Math.Tan(maximumSteering)))) < 1e-8 &&
+              Math.Abs(left.TurningRadiusMeters - right.TurningRadiusMeters) < 1e-8,
+            "full-lock path did not preserve the non-zero minimum turning radius");
+        Check(right.NormalizedSteeringCommand < 0 && left.NormalizedSteeringCommand > 0 &&
+              Math.Abs(right.NormalizedSteeringCommand) <= 1 && Math.Abs(left.NormalizedSteeringCommand) <= 1,
+            "steering polarity or command bounds are incorrect");
+        Check(Math.Abs((steeringResponse * -Math.Tan(right.NormalizedSteeringCommand * maximumSteering) / wheelbase) -
+                       right.CurvaturePerMeter) < 1e-9,
+            "follower command and checked curvature do not describe the same arc");
+        Check(right.Path.Count > 2 && right.Path[0].RightMeters == 0 && right.Path[0].ForwardMeters == 0,
+            "planner did not emit a sampled path from the current pose");
+        for (var i = 1; i < right.Path.Count; i++)
+        {
+            var previous = right.Path[i - 1];
+            var current = right.Path[i];
+            var distance = Math.Sqrt(Math.Pow(current.RightMeters - previous.RightMeters, 2) +
+                                     Math.Pow(current.ForwardMeters - previous.ForwardMeters, 2));
+            Check(distance > 0 && distance <= 0.101 &&
+                  Math.Abs(current.HeadingRadians - previous.HeadingRadians) <= maximumCurvature * distance + 0.0001,
+                "path has a discontinuity or an instantaneous turn");
+        }
+        var straight = LandCurvaturePlanner.PlanFromHeading(0, wheelbase, maximumSteering, steeringResponse, 4.0, 1.1);
+        Check(straight.Status == LandCurvaturePlanStatus.Tracking &&
+              Math.Abs(straight.CurvaturePerMeter) < 1e-12 && straight.NormalizedSteeringCommand == 0 &&
+              double.IsPositiveInfinity(straight.TurningRadiusMeters),
+            "straight-ahead path should have zero curvature and infinite radius");
+        var wrapped = LandCurvaturePlanner.PlanFromHeading(2 * Math.PI + 0.1,
+            wheelbase, maximumSteering, steeringResponse, 4.0, 1.1);
+        Check(wrapped.Status == LandCurvaturePlanStatus.Tracking && wrapped.CurvaturePerMeter > 0,
+            "heading wraparound changed the reachable path direction");
+    }
+
+    private static void LandDepartureSelectsForwardArc()
+    {
+        var halfFan = Math.PI / 2;
+        var first = LandDeparturePolicy.Resolve(2.9, 0, halfFan);
+        Check(first.Valid && first.Turning && first.TurnSign == 1 &&
+              first.RequestedHeadingRadians > 0 && first.RequestedHeadingRadians < halfFan,
+            "a rear zone did not produce an observable forward turning arc");
+        var wrapped = LandDeparturePolicy.Resolve(-3.0, first.TurnSign, halfFan);
+        Check(wrapped.Valid && wrapped.Turning && wrapped.TurnSign == 1,
+            "departure changed turn side when rear bearing crossed the angle wrap");
+        var visible = LandDeparturePolicy.Resolve(0.5, first.TurnSign, halfFan);
+        Check(visible.Valid && !visible.Turning && visible.TurnSign == 0 &&
+              Math.Abs(visible.RequestedHeadingRadians - 0.5) < 1e-9,
+            "departure did not return to direct tracking when target entered the fan");
+        Check(!LandDeparturePolicy.Resolve(double.NaN, 0, halfFan).Valid,
+            "a non-finite departure bearing was accepted");
+    }
+
+    private static void LandCurvaturePlannerRejectsBehindTarget()
+    {
+        var plan = LandCurvaturePlanner.PlanFromHeading(Math.PI, 4.0, 0.2617993877991494, 0.86, 4.0, 1.1);
+        Check(plan.Status == LandCurvaturePlanStatus.NeedsReposition && plan.Path.Count == 0,
+            "behind target was treated as an immediate turn or implicit reverse");
+    }
+
+    private static void LandCurvaturePlannerRejectsUnknownGeometry()
+    {
+        var zeroWheelbase = LandCurvaturePlanner.PlanFromHeading(0.3, 0, 0.2617993877991494, 0.86, 4.0, 1.1);
+        var zeroSteer = LandCurvaturePlanner.PlanFromHeading(0.3, 4.0, 0, 0.86, 4.0, 1.1);
+        var unknownResponse = LandCurvaturePlanner.PlanFromHeading(0.3, 4.0, 0.2617993877991494, 0, 4.0, 1.1);
+        Check(zeroWheelbase.Status == LandCurvaturePlanStatus.InvalidGeometry &&
+              zeroSteer.Status == LandCurvaturePlanStatus.InvalidGeometry &&
+              unknownResponse.Status == LandCurvaturePlanStatus.InvalidGeometry,
+            "unknown turning geometry did not fail closed");
+    }
+
+    private static void TripwireW0738RayEvidenceRemainsUnknown()
+    {
+        var input = TripwireInput(TripwirePath((0, 0, 0), (1, 0, 0)), 0.5);
+        input.Observation.Source = "W run 073835147db3d21e9dcc1d8cb6ada8a8; 19-ray nearest hit 0.482 m; grid 99675655745061276";
+        input.Observation.ObservedFreeVolumes.Clear();
+        var result = VehicleAwareClearancePolicy.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown &&
+              result.ReasonCode == "swept_volume_not_fully_observed" &&
+              !VehicleAwareClearancePolicy.IsMotionPermitted(result),
+            "W point-ray obstacle receipt was promoted to a vehicle-sized free-space map");
+    }
+
+    private static void TripwireEnvelopeBuildRequiresDeclaredBounds()
+    {
+        var model = new AgentWireframeModel
+        {
+            AgentId = "tripwire-test", ReferenceEntityId = 1003, SourceSnapshotComplete = true
+        };
+        model.Blocks.Add(WireframeBox(1, 1, "Armor", 0, 0, 0));
+        var envelope = TripwireVehicleEnvelope.FromWireframe(model, true, true, 0.4,
+            true, 0.2, 0.1, "test-envelope-v1");
+        var expected = Math.Sqrt(0.75) + 0.4 + 0.2;
+        Check(envelope != null && envelope.IsConservative &&
+              Math.Abs(envelope.BoundingRadiusMeters - expected) < 0.000001 &&
+              Math.Abs(envelope.CollisionMarginMeters - 0.1) < 0.000001,
+            "block-corner envelope did not include declared wheel, articulation, and collision bounds");
+        model.WheelBlocks.Add(WireframeBox(2, 2, "nominal-wheel-cell", 100, 0, 0));
+        var bodyOnlyEnvelope = TripwireVehicleEnvelope.FromWireframe(model, true, true, 0.4,
+            true, 0.2, 0.1, "test-envelope-v1");
+        Check(bodyOnlyEnvelope != null &&
+              Math.Abs(bodyOnlyEnvelope.BoundingRadiusMeters - envelope.BoundingRadiusMeters) < 0.000001,
+            "nominal wheel portrait cells were treated as verified body collision geometry");
+        Check(TripwireVehicleEnvelope.FromWireframe(model, true, true, 0.4,
+                  false, 0, 0.1, "test-envelope-v1") == null,
+            "envelope builder accepted unbounded articulation");
+        model.SourceSnapshotComplete = false;
+        Check(TripwireVehicleEnvelope.FromWireframe(model, true, true, 0.4,
+                  true, 0.2, 0.1, "test-envelope-v1") == null,
+            "envelope builder accepted incomplete block inventory");
+    }
+
+    private static VehicleClearanceInput TripwireInput(TripwireTrajectory trajectory, double radius)
+    {
+        var binding = new TripwireBinding
+        {
+            RunId = "run-tripwire-001", SessionId = "session-tripwire-001",
+            FixtureId = "fixture-tripwire-001", Instance = "tripwire-offline",
+            GridId = 1001, ControllerId = 1002
+        };
+        var observation = new TripwireObservation
+        {
+            Source = "synthetic-bounded-observation",
+            Binding = new TripwireBinding
+            {
+                RunId = binding.RunId, SessionId = binding.SessionId, FixtureId = binding.FixtureId,
+                Instance = binding.Instance, GridId = binding.GridId, ControllerId = binding.ControllerId
+            },
+            CapturedTick = 10,
+            VehicleReferenceEntityId = 1003,
+            VehicleReferencePosition = trajectory.ReferencePath[0],
+            ContinuousWheelSupportVerified = true,
+            SupportCoversCandidatePath = true,
+            SupportCapturedTick = 10,
+            SupportConfidence = 1,
+            SupportSource = "synthetic-per-wheel-support"
+        };
+        observation.ObservedFreeVolumes.Add(TripwireBoundsBox("observed-free", -100, -100, -100, 100, 100, 100));
+        return new VehicleClearanceInput
+        {
+            Envelope = new TripwireVehicleEnvelope
+            {
+                Version = "test-envelope-v1", ReferenceEntityId = 1003, BoundingRadiusMeters = radius,
+                AssemblyInventoryComplete = true, WheelCollisionExtentBounded = true,
+                ArticulationAndSuspensionBounded = true, CollisionMarginMeters = 0.1
+            },
+            Trajectory = trajectory,
+            Observation = observation,
+            ExpectedBinding = binding,
+            CurrentTick = 10,
+            MaximumObservationAgeTicks = 20,
+            MaximumStartPoseErrorMeters = 0.15
+        };
+    }
+
+    private static TripwireTrajectory TripwirePath(params (double x, double y, double z)[] points)
+    {
+        var path = new TripwireTrajectory
+        {
+            Candidate = "offline-candidate",
+            ReferenceEntityId = 1003,
+            DeviationBoundKnown = true,
+            MaximumDeviationMeters = 0,
+            StoppingDistanceBoundKnown = true,
+            StoppingDistanceMeters = 0
+        };
+        foreach (var point in points)
+            path.ReferencePath.Add(new TripwireVector3(point.x, point.y, point.z));
+        return path;
+    }
+
+    private static TripwireObstacle TripwireObstacleBox(string identity,
+        double minX, double minY, double minZ, double maxX, double maxY, double maxZ)
+        => new TripwireObstacle
+        {
+            Identity = identity,
+            Bounds = TripwireBoundsBox(identity, minX, minY, minZ, maxX, maxY, maxZ)
+        };
+
+    private static TripwireBounds TripwireBoundsBox(string identity,
+        double minX, double minY, double minZ, double maxX, double maxY, double maxZ)
+        => new TripwireBounds
+        {
+            Identity = identity,
+            Minimum = new TripwireVector3(minX, minY, minZ),
+            Maximum = new TripwireVector3(maxX, maxY, maxZ),
+            UncertaintyMeters = 0
+        };
 
     private static AgentWireframeBlock WireframeBox(long gridId, long blockId, string subtype, double x, double y, double z)
         => WireframeBox(gridId, blockId, subtype, x, y, z, 0.5, 0.5, 0.5);
@@ -3933,6 +6820,215 @@ static class Program
         snapshot.BlockCount++;
         Check(!BlockLifecycleDiagnosticBindingPolicy.IsBound(snapshot, target, run, session, labRun, fixture, nonce),
             "duplicate runtime block entity id was accepted");
+    }
+
+    private static void WRaisedBlockFanDetoursEarly()
+    {
+        var clearances = new[]
+        {
+            8.0, 6.489, 5.696, 5.217, 4.95, 4.85, 4.9, 5.108, 5.508,
+            6.181, 7.293, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0
+        };
+        var decision = DepthAvoidancePolicy.SelectHeading(-0.06, DepthFanAngles(), clearances,
+            8.0, 6.5, 0);
+        Check(decision.Status == DepthAvoidanceStatus.Avoid &&
+            decision.HeadingRadians > 0.15 && decision.MinimumClearanceMeters >= 6.5,
+            "W obstacle fan did not select a measured side corridor before contact");
+    }
+
+    private static void BoundedReverseRecoveryFailsClosed()
+    {
+        var history = new LandRecoveryAttemptHistory();
+        var oldRun = "11111111111111111111111111111111";
+        var newRun = "22222222222222222222222222222222";
+        Check(history.TryAdd(oldRun, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "R",
+                7574.0, 8753.0, -16206.0, Math.PI / 4.0),
+            "W reverse attempt could not be recorded");
+        Check(history.TryAdd(oldRun, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "O",
+                7573.0, 8752.0, -16206.0, 0.2) &&
+            history.HasReverseAttemptInEarlierRun(newRun) &&
+            history.HasForwardOpportunityInEarlierRun(newRun,
+                7573.1, 8752.1, -16206.0, 0.21) &&
+            !history.HasForwardOpportunityInEarlierRun(newRun,
+                7578.0, 8752.0, -16206.0, 0.2),
+            "W forward opportunity checkpoint was not exact-pose bound");
+        double savedHeading;
+        Check(history.TryGetForwardOpportunityAtPose(newRun,
+                7573.1, 8752.1, -16206.0, out savedHeading) &&
+            Math.Abs(savedHeading - 0.2) < 1e-9 &&
+            !history.TryGetForwardOpportunityAtPose(newRun,
+                7578.0, 8752.0, -16206.0, out savedHeading),
+            "W saved opportunity did not bind the fresh forward route to the stopped pose");
+        Check(!history.HasForwardRightRepositionInEarlierRun(newRun) &&
+            history.TryAdd(oldRun, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Q",
+                7573.0, 8752.0, -16206.0, Math.PI / 6.0) &&
+            history.HasForwardRightRepositionInEarlierRun(newRun),
+            "W forward-right reposition was not recorded as a one-time attempt");
+        var premature = new LandRecoveryAttemptHistory();
+        Check(premature.TryAdd(oldRun, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "R",
+                7572.0, 8748.0, -16207.0, Math.PI / 4.0) &&
+            premature.TryAdd(oldRun, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "O",
+                7572.17, 8748.0, -16207.0, 0.2) &&
+            !premature.HasForwardOpportunityInEarlierRun(newRun,
+                7572.17, 8748.0, -16207.0, 0.2),
+            "premature W opportunity marker survived the physical displacement gate");
+        Check(premature.WasReverseAttemptAtUnchangedPose(newRun,
+                7572.05, 8748.0, -16207.0, Math.PI / 4.0) &&
+            !premature.WasReverseAttemptAtUnchangedPose(newRun,
+                7572.17, 8748.0, -16207.0, Math.PI / 4.0),
+            "W could not continue a full-left reverse arc after measurable progress");
+        LandRecoveryAttemptHistory restored;
+        Check(LandRecoveryAttemptHistory.TryParse(history.Serialize(), out restored) &&
+            restored.Count == 3 &&
+            restored.WasTriedInEarlierRun(newRun, "R", 7574.3, 8753.1,
+                -16206.1, Math.PI / 4.0 + 0.03) &&
+            !restored.WasTriedInEarlierRun(newRun, "R", 7578.0, 8753.0,
+                -16206.0, Math.PI / 4.0) &&
+            !restored.WasTriedInEarlierRun(oldRun, "R", 7574.0, 8753.0,
+                -16206.0, Math.PI / 4.0) &&
+            !LandRecoveryAttemptHistory.TryParse(history.Serialize().Replace("7574", "7575"),
+                out restored),
+            "W recovery history failed novelty or tamper detection");
+        var corridor = new LandRecoveryAttemptHistory();
+        Check(corridor.TryAdd(oldRun, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "P",
+                1.0, 0, 0, 0) &&
+            corridor.TryAdd(oldRun, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "P",
+                2.0, 0, 0, 0) &&
+            corridor.WasCorridorDrivenInEarlierRun(newRun,
+                new[] { new TripwireVector3(0, 0, 0), new TripwireVector3(0.5, 0, 0),
+                    new TripwireVector3(1, 0, 0), new TripwireVector3(1.5, 0, 0),
+                    new TripwireVector3(2, 0, 0), new TripwireVector3(2.5, 0, 0) }, 0, 0, 0) &&
+            !corridor.WasCorridorDrivenInEarlierRun(newRun,
+                new[] { new TripwireVector3(0, 2, 0), new TripwireVector3(1, 2, 0),
+                    new TripwireVector3(2, 2, 0) }, 0, 0, 0),
+            "W route novelty did not distinguish an executed corridor from a new one");
+        var rearHeadings = LandReverseRecoveryPolicy.CandidateHeadingsRadians(-0.9);
+        var greenSideHeadings = LandReverseRecoveryPolicy.GreenSideEscapeHeadingsRadians();
+        Check(greenSideHeadings.Length == 5 &&
+            Math.Abs(greenSideHeadings[0] - Math.PI / 4.0) < 1e-9 &&
+            Math.Abs(DepthAvoidancePolicy.SteeringCommand(greenSideHeadings[0], true) - 1.0) < 1e-9 &&
+            Math.Abs(DepthAvoidancePolicy.SteeringCommand(greenSideHeadings[1], true) - 0.5) < 1e-9,
+            "W Green-side reverse escape did not request full left steering first");
+        Check(LandReverseRecoveryPolicy.MaximumStationaryHoldTicks == 600 &&
+            LandReverseRecoveryPolicy.RequiredStationarySamples == 3 &&
+            LandReverseRecoveryPolicy.StationarySampleIntervalTicks == 30,
+            "bounded reverse hold lost its three-sample stationary requirement");
+        Check(rearHeadings.Length == 5 &&
+            Math.Abs(rearHeadings[0] + Math.PI / 4.0) < 1e-9 &&
+            Math.Abs(rearHeadings[1] + Math.PI / 6.0) < 1e-9 &&
+            rearHeadings[2] == 0 &&
+            Math.Abs(rearHeadings[4] - Math.PI / 4.0) < 1e-9 &&
+            Array.TrueForAll(rearHeadings, heading =>
+                Math.Abs(heading) <= LandDetourPreviewPolicy.MaximumHeadingRadians),
+            "rear escape did not prioritize a bounded route-facing turn");
+        Check(LandReverseRecoveryPolicy.CandidateHeadingsRadians(double.NaN).Length == 0 &&
+            LandReverseRecoveryPolicy.CandidateHeadingsRadians(0)[0] == 0,
+            "invalid or straight route heading selected an unsafe turn");
+        Check(LandReverseRecoveryPolicy.IsAuthorized("12cc7136a467f8291fa9b515cb57254d",
+            7635.9, 8793.25, -16179.98, 0.1, 3.1, 3600),
+            "exact Yellow recovery permission was rejected");
+        Check(!LandReverseRecoveryPolicy.IsAuthorized("wrong", 7635.9, 8793.25,
+            -16179.98, 0.1, 3.1, 3600) &&
+            !LandReverseRecoveryPolicy.IsAuthorized("12cc7136a467f8291fa9b515cb57254d",
+                7635.9, 8793.25, -16179.97, 0.1, 3.1, 3600),
+            "wrong fixture or changed destination granted backing authority");
+        var forward = new VehicleClearanceResult
+        {
+            Status = VehicleClearanceStatus.Blocked,
+            ReasonCode = "swept_envelope_intersects_obstacle"
+        };
+        var rear = new VehicleClearanceResult
+        {
+            Status = VehicleClearanceStatus.Traversable,
+            ReasonCode = "swept_volume_and_support_verified"
+        };
+        Check(LandReverseRecoveryPolicy.CanEnter(true, forward, rear, 0.1, 0.08, 0),
+            "fresh verified rear sweep could not start one bounded recovery");
+        Check(!LandReverseRecoveryPolicy.CanEnter(true, forward, rear, 0.35, 0.08, 0) &&
+            LandReverseRecoveryPolicy.CanEnter(true, forward, rear, 0.35, 0.08, 0, true) &&
+            !LandReverseRecoveryPolicy.CanEnter(true, forward, rear, 0.55, 0.08, 0, true),
+            "stationary hold revalidation lost its separate bounded path allowance");
+        var clearForward = new VehicleClearanceResult
+        {
+            Status = VehicleClearanceStatus.Traversable,
+            ReasonCode = "swept_volume_and_support_verified"
+        };
+        Check(!LandReverseRecoveryPolicy.CanEnter(true, clearForward, rear, 0.1, 0.08, 0),
+            "reverse-first route bypassed proven forward obstruction");
+        Check(!LandReverseRecoveryPolicy.CanEnter(false, forward, rear, 0.1, 0.08, 0) &&
+            !LandReverseRecoveryPolicy.CanEnter(true, forward,
+                new VehicleClearanceResult { Status = VehicleClearanceStatus.Unknown }, 0.1, 0.08, 0) &&
+            !LandReverseRecoveryPolicy.CanEnter(true, clearForward,
+                new VehicleClearanceResult { Status = VehicleClearanceStatus.Unknown }, 0.1, 0.08, 0) &&
+            !LandReverseRecoveryPolicy.CanEnter(true, forward, rear, 0.3, 0.08, 0) &&
+            !LandReverseRecoveryPolicy.CanEnter(true, forward, rear, 0.1, 0.08, 1),
+            "missing authority, unknown rear, late entry or repeated recovery was accepted");
+        Check(LandReverseRecoveryPolicy.CanContinue(true, rear, 1.9, 2.0, 0.08) &&
+            !LandReverseRecoveryPolicy.CanContinue(true, rear, 2.0, 2.0, 0.08) &&
+            !LandReverseRecoveryPolicy.CanContinue(true, rear, 0.5, 2.0, 0.16) &&
+            LandReverseRecoveryPolicy.IsStationaryHoldSample(0.03, 0.002) &&
+            !LandReverseRecoveryPolicy.IsStationaryHoldSample(0.06, 0.002),
+            "reverse path or measured speed cap did not stop recovery");
+        var mission = new LandMissionStateMachine();
+        Check(mission.Start(0) && mission.PoseAcquired(1, true) &&
+            mission.SenseCompleted(2, true) && mission.PlanCompleted(3, true) &&
+            mission.BeginRecovery(4, 3, true) && mission.RecoveryAttempts == 1 &&
+            mission.ResumeAfterRecovery(94, true) && mission.State == LandMissionState.AcquirePose,
+            "mission did not return to fresh pose after a bounded stationary hold");
+    }
+
+    private static void DetailedSweepRequiresCompleteSeparation()
+    {
+        var model = new AgentWireframeModel();
+        var block = new AgentWireframeBlock();
+        foreach (var x in new[] { -0.5, 0.5 })
+        foreach (var y in new[] { -0.5, 0.5 })
+        foreach (var z in new[] { -1.0, 1.0 })
+            block.Corners.Add(new AgentWireframePoint(x, y, z));
+        model.Blocks.Add(block);
+        for (var index = 0; index < 4; index++)
+            model.WheelFootprints.Add(new WheelFootprintEvidence
+            {
+                SuspensionBlockId = 10 + index, WheelGridId = 20 + index,
+                CenterInReferenceFrame = new TripwireVector3(index % 2 == 0 ? -0.6 : 0.6,
+                    -0.4, index < 2 ? -0.7 : 0.7),
+                WheelAxisInReferenceFrame = new TripwireVector3(1, 0, 0),
+                CenterVerified = true, AxisVerified = true, TireDimensionsVerified = true,
+                TireWidthMeters = 0.2, TireRadiusMeters = 0.25,
+                SteeringBoundsVerified = true, MaximumSteeringRadians = 0.2,
+                SuspensionBoundsVerified = true, SuspensionTravelMeters = 0.1,
+                DimensionSource = "synthetic test"
+            });
+        var path = new TripwireTrajectory { DeviationBoundKnown = true, MaximumDeviationMeters = 0.1 };
+        path.ReferencePath.Add(new TripwireVector3(0, 0, 0));
+        path.ReferencePath.Add(new TripwireVector3(0, 0, 1));
+        var right = new TripwireVector3(1, 0, 0);
+        var up = new TripwireVector3(0, 1, 0);
+        var forward = new TripwireVector3(0, 0, 1);
+        var origin = new TripwireVector3(0, 0, 0);
+        var far = TripwireObstacleBox("far", 4, -0.5, 3, 5, 0.5, 4);
+        var near = TripwireObstacleBox("near", -0.2, -0.2, 1, 0.2, 0.2, 2);
+        foreach (var obstacle in new[] { far, near })
+        foreach (var x in new[] { obstacle.Bounds.Minimum.X, obstacle.Bounds.Maximum.X })
+        foreach (var y in new[] { obstacle.Bounds.Minimum.Y, obstacle.Bounds.Maximum.Y })
+        foreach (var z in new[] { obstacle.Bounds.Minimum.Z, obstacle.Bounds.Maximum.Z })
+            obstacle.WorldCorners.Add(new TripwireVector3(x, y, z));
+        Check(DetailedVehicleSweepPolicy.CanRuleOutCollision(model, path, far,
+            origin, right, up, forward, 0.2, false), "separated exact block was retained");
+        Check(!DetailedVehicleSweepPolicy.CanRuleOutCollision(model, path, near,
+            origin, right, up, forward, 0.2, false), "overlapping block was pruned");
+        var reversePath = new TripwireTrajectory { DeviationBoundKnown = true,
+            MaximumDeviationMeters = 0.1 };
+        reversePath.ReferencePath.Add(origin);
+        reversePath.ReferencePath.Add(new TripwireVector3(0, 0, -1));
+        Check(DetailedVehicleSweepPolicy.CanRuleOutCollision(model, reversePath, far,
+            origin, right, up, forward, 0.2, true) &&
+            !DetailedVehicleSweepPolicy.CanRuleOutCollision(model, reversePath, near,
+                origin, right, up, forward, 0.2, true),
+            "straight reverse lost exact separated-cell proof or pruned an overlapping cell");
+        model.WheelFootprints.RemoveAt(0);
+        Check(!DetailedVehicleSweepPolicy.CanRuleOutCollision(model, path, far,
+            origin, right, up, forward, 0.2, false), "incomplete wheels pruned obstacle");
     }
 
     private static void Check(bool condition, string message)

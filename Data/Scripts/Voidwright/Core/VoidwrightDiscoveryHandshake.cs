@@ -79,7 +79,8 @@ namespace Voidwright.Core
                 !VoidwrightDiscoveryReceipt.Hex(Fingerprint, 64) || !VoidwrightDiscoveryReceipt.Hex(ContextSha256, 64) ||
                 !VoidwrightDiscoveryReceipt.Hex(Challenge, 32) || Tick < 0 || CoreId <= 0 || GridId <= 0 ||
                 ControllerId <= 0 || CameraId <= 0 || string.IsNullOrEmpty(ContextPath) ||
-                (Action != "preflight-only" && Action != "direct-maneuver") ||
+                (Action != "preflight-only" && Action != "direct-maneuver" && Action != "drive-to-coordinate-depth" &&
+                 Action != "suspension-calibration") ||
                 ContextPath.IndexOfAny(new[] { '\r', '\n', '|' }) >= 0 || !ValidIds(SuspensionIds) ||
                 ExpiresUtc <= IssuedUtc || ExpiresUtc - IssuedUtc > TimeSpan.FromMinutes(2))
                 throw new ArgumentException("Invalid stage-two Voidwright activation.");
@@ -95,13 +96,22 @@ namespace Voidwright.Core
 
         public static bool TryParse(string text, DateTime nowUtc, out VoidwrightStageTwoActivation activation)
         {
+            string ignoredReason;
+            return TryParse(text, nowUtc, out activation, out ignoredReason);
+        }
+
+        public static bool TryParse(string text, DateTime nowUtc, out VoidwrightStageTwoActivation activation,
+            out string failureReason)
+        {
             activation = null;
+            failureReason = "stage-two activation is missing or malformed";
             if (string.IsNullOrEmpty(text) || text.Length > 8192 || !text.EndsWith("\n", StringComparison.Ordinal)) return false;
             var lines = text.Split('\n');
             if (lines.Length != 3 || lines[0] != Header || lines[2].Length != 0) return false;
             var f = lines[1].Split('|');
-            long tick, core, grid, controller, camera; DateTime issued, expires; string path;
-            if (f.Length != 19 || (f[18] != "preflight-only" && f[18] != "direct-maneuver") ||
+            long tick, core, grid, controller, camera; DateTime issued = DateTime.MinValue, expires = DateTime.MinValue; string path;
+            if (f.Length != 19 || (f[18] != "preflight-only" && f[18] != "direct-maneuver" &&
+                f[18] != "drive-to-coordinate-depth" && f[18] != "suspension-calibration") ||
                 !VoidwrightDiscoveryReceipt.Hex(f[0], 32) || !VoidwrightDiscoveryReceipt.Hex(f[1], 32) ||
                 !VoidwrightDiscoveryReceipt.Hex(f[2], 32) || !VoidwrightDiscoveryReceipt.Hex(f[3], 32) ||
                 !VoidwrightDiscoveryReceipt.Hex(f[4], 32) || !VoidwrightDiscoveryReceipt.Hex(f[5], 32) ||
@@ -116,13 +126,18 @@ namespace Voidwright.Core
                 !DateTime.TryParseExact(f[16], "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out issued) ||
                 !DateTime.TryParseExact(f[17], "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out expires) ||
                 issued.Kind != DateTimeKind.Utc || expires.Kind != DateTimeKind.Utc || expires <= issued ||
-                expires - issued > TimeSpan.FromMinutes(2) || nowUtc.ToUniversalTime() < issued || nowUtc.ToUniversalTime() > expires)
+                expires - issued > TimeSpan.FromMinutes(2))
                 return false;
+            if (nowUtc.ToUniversalTime() < issued)
+            { failureReason = "stage-two activation is not yet valid"; return false; }
+            if (nowUtc.ToUniversalTime() > expires)
+            { failureReason = "stage-two activation has expired"; return false; }
             activation = new VoidwrightStageTwoActivation { RunId = f[0], FixtureId = f[1], OperationId = f[2],
                 BootstrapNonce = f[3], SessionId = f[4], ExporterRunId = f[5], Tick = tick, Fingerprint = f[7],
                 CoreId = core, GridId = grid, ControllerId = controller, CameraId = camera,
                 SuspensionIds = f[12], ContextPath = path, ContextSha256 = f[14], Challenge = f[15],
                 IssuedUtc = issued, ExpiresUtc = expires, Action = f[18] };
+            failureReason = string.Empty;
             return true;
         }
 

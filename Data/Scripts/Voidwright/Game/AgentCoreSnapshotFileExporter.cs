@@ -330,8 +330,19 @@ namespace Voidwright.Game
                 .Append(",\"blocksObserved\":").Append(agent.BlocksObserved.ToString(CultureInfo.InvariantCulture))
                 .Append(",\"gridCoverageComplete\":").Append(agent.GridCoverageComplete ? "true" : "false")
                 .Append(",\"blockCoverageComplete\":").Append(agent.BlockCoverageComplete ? "true" : "false")
-                .Append(",\"structureFingerprint\":");
-            AppendString(output, agent.StructureFingerprint.ToString("X16", CultureInfo.InvariantCulture), 16);
+                .Append(",\"assemblyInventoryComplete\":").Append(agent.AssemblyInventoryComplete ? "true" : "false")
+                .Append(",\"bodyGeometryStatus\":"); AppendString(output, "nominal_grid_cell_geometry_only", 64);
+            output.Append(",\"wheelGeometryStatus\":");
+            AppendString(output, "visual_proxy_only_tire_collision_dimensions_unknown", 80);
+            output.Append(",\"physicalEnvelopeVerified\":false")
+                .Append(",\"structuralGeometryRevision\":");
+            var structuralRevision = agent.StructureFingerprint.ToString("X16", CultureInfo.InvariantCulture);
+            AppendString(output, structuralRevision, 16);
+            output.Append(",\"structureFingerprint\":"); AppendString(output, structuralRevision, 16);
+            output.Append(",\"vehicleDimensionsStatus\":"); AppendString(output, "nominal_block_bounds_only", 48);
+            output.Append(",\"availablePerspectiveViews\":[\"front\",\"rear\",\"left\",\"right\",\"top\",\"bottom\",\"isometric\"]")
+                .Append(",\"wheelAssemblies\":");
+            AppendWheelAssemblies(output, agent);
             output.Append(",\"physicalGrids\":[");
             for (var gridIndex = 0; gridIndex < agent.PhysicalGrids.Count; gridIndex++)
             {
@@ -339,6 +350,34 @@ namespace Voidwright.Game
                 AppendGrid(output, agent.PhysicalGrids[gridIndex]);
             }
             output.Append("]}");
+        }
+
+        private static void AppendWheelAssemblies(StringBuilder output, AgentCoreSnapshot agent)
+        {
+            output.Append('[');
+            var first = true;
+            foreach (var grid in agent.PhysicalGrids)
+            foreach (var suspension in grid.Blocks)
+            {
+                if (suspension.TypedKind != "suspension") continue;
+                if (!first) output.Append(',');
+                first = false;
+                output.Append("{\"suspensionBlockId\":").Append(suspension.EntityId.ToString(CultureInfo.InvariantCulture))
+                    .Append(",\"wheelGridEntityId\":").Append(suspension.MechanicalTopGridEntityId.ToString(CultureInfo.InvariantCulture))
+                    .Append(",\"attached\":").Append(suspension.MechanicalAttached ? "true" : "false")
+                    .Append(",\"tireWidthMeters\":null,\"tireRadiusMeters\":null")
+                    .Append(",\"tireDimensionsVerified\":false,\"wheelCenterVerified\":false")
+                    .Append(",\"wheelAxisVerified\":false,\"suspensionTravelBoundVerified\":false")
+                    .Append(",\"dynamicStateCaptured\":").Append(suspension.HasSuspensionDynamicState ? "true" : "false");
+                if (suspension.HasSuspensionDynamicState)
+                {
+                    output.Append(",\"steerAngleRadians\":"); AppendNumber(output, suspension.SuspensionSteerAngleRadians);
+                    output.Append(",\"maximumSteerAngleRadians\":"); AppendNumber(output, suspension.SuspensionMaximumSteerAngleRadians);
+                    output.Append(",\"configuredRideHeightMeters\":"); AppendNumber(output, suspension.SuspensionConfiguredHeightMeters);
+                }
+                output.Append('}');
+            }
+            output.Append(']');
         }
 
         private static void AppendGrid(StringBuilder output, AgentGridSnapshot grid)
@@ -354,6 +393,9 @@ namespace Voidwright.Game
             output.Append(",\"forward\":"); AppendVector(output, grid.Forward);
             output.Append(",\"linearVelocity\":"); AppendVector(output, grid.LinearVelocity);
             output.Append(",\"naturalGravity\":"); AppendVector(output, grid.NaturalGravity);
+            output.Append(",\"assemblyRole\":"); AppendString(output, grid.AssemblyRole, 64);
+            output.Append(",\"assemblyRelationshipVerified\":").Append(grid.AssemblyRelationshipVerified ? "true" : "false")
+                .Append(",\"motionParticipationVerified\":").Append(grid.MotionParticipationVerified ? "true" : "false");
             output.Append(",\"blockCount\":").Append(grid.BlockCount.ToString(CultureInfo.InvariantCulture))
                 .Append(",\"blocks\":[");
             for (var blockIndex = 0; blockIndex < grid.Blocks.Count; blockIndex++)
@@ -382,6 +424,22 @@ namespace Voidwright.Game
                 .Append(",\"isFunctional\":").Append(block.IsFunctional ? "true" : "false")
                 .Append(",\"isWorking\":").Append(block.IsWorking ? "true" : "false")
                 .Append(",\"worldCenter\":"); AppendVector(output, block.WorldCenter);
+            output.Append(",\"typedKind\":"); AppendString(output, block.TypedKind, 64);
+            output.Append(",\"hasSuspensionState\":").Append(block.HasSuspensionState ? "true" : "false")
+                .Append(",\"steeringEnabled\":").Append(block.SuspensionSteeringEnabled ? "true" : "false")
+                .Append(",\"propulsionEnabled\":").Append(block.SuspensionPropulsionEnabled ? "true" : "false")
+                .Append(",\"invertSteer\":").Append(block.SuspensionInvertSteer ? "true" : "false")
+                .Append(",\"invertPropulsion\":").Append(block.SuspensionInvertPropulsion ? "true" : "false")
+                .Append(",\"hasSuspensionDynamicState\":").Append(block.HasSuspensionDynamicState ? "true" : "false");
+            if (block.HasSuspensionDynamicState)
+            {
+                output.Append(",\"steerAngleRadians\":"); AppendNumber(output, block.SuspensionSteerAngleRadians);
+                output.Append(",\"maximumSteerAngleRadians\":"); AppendNumber(output, block.SuspensionMaximumSteerAngleRadians);
+                output.Append(",\"configuredRideHeightMeters\":"); AppendNumber(output, block.SuspensionConfiguredHeightMeters);
+            }
+            output.Append(",\"isMechanicalConnection\":").Append(block.IsMechanicalConnection ? "true" : "false")
+                .Append(",\"mechanicalAttached\":").Append(block.MechanicalAttached ? "true" : "false")
+                .Append(",\"mechanicalTopGridEntityId\":").Append(block.MechanicalTopGridEntityId.ToString(CultureInfo.InvariantCulture));
             output.Append('}');
         }
 

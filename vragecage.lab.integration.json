@@ -1,0 +1,8 @@
+{
+  "schema": "vragecage.mod-contract.v1",
+  "expected_log_markers": [
+    "Voidwright: observation loaded; Agent Core enrollment is lab-control capable; actuator commands remain gated by exact live preflight.",
+    "Voidwright VRageCage host activation accepted; waiting for matching live preflight approval."
+  ],
+  "observation_prefix": "Voidwright evidence: "
+}

@@ -5,6 +5,22 @@ namespace Voidwright.Core
     /// <summary>Resolves wheel propulsion sign from the controller/grid frame and wheel inversion.</summary>
     public static class WheelPropulsionMapping
     {
+        private const double MaximumValidatedLandAdapterDuty = 0.02;
+        private const double ForwardLandAdapterDutyFraction = 0.60;
+
+        /// <summary>
+        /// Scales normalized LAND controller demand into a proportional wheel
+        /// override. Forward acceleration uses a conservative fraction of the
+        /// validated cap; braking retains the full bounded reverse authority.
+        /// </summary>
+        public static double ScaleLandAdapterDemand(double controllerDemand, bool accelerating)
+        {
+            if (double.IsNaN(controllerDemand) || double.IsInfinity(controllerDemand)) return 0.0;
+            var normalized = Math.Max(-1.0, Math.Min(1.0, controllerDemand));
+            var fraction = accelerating ? ForwardLandAdapterDutyFraction : 1.0;
+            return normalized * MaximumValidatedLandAdapterDuty * fraction;
+        }
+
         /// <summary>
         /// Resolves the direct override sign that reproduces native wheel
         /// propulsion for a controller-frame input. Native input first applies
@@ -24,6 +40,16 @@ namespace Voidwright.Core
             var overrideAccelerateForward = nativeWheelUp;
             var overridePositive = overrideAccelerateForward != invertPropulsion;
             return Math.Abs(controllerInput) * (overridePositive ? 1.0 : -1.0);
+        }
+
+        public static double ResolveAdapterOverride(double controllerInput, bool propulsionEnabled,
+            bool revolveInvert, bool invertPropulsion)
+        {
+            if (!propulsionEnabled || double.IsNaN(controllerInput) || double.IsInfinity(controllerInput))
+                return 0.0;
+            var magnitude = Math.Min(Math.Abs(controllerInput), MaximumValidatedLandAdapterDuty);
+            var boundedInput = controllerInput < 0 ? -magnitude : magnitude;
+            return ResolveDirectOverride(boundedInput, revolveInvert, invertPropulsion);
         }
 
         public static double ResolvePolarity(double controllerToGridForwardAlignment,

@@ -5,6 +5,9 @@
     <LangVersion>6</LangVersion>
     <AssemblyName>Voidwright.ModScript.CSharp6Check</AssemblyName>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(VoidwrightLabBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);VOIDWRIGHT_ENABLE_LAB_PREFLIGHT</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(VoidwrightModPackage)/Data/Scripts/Voidwright/**/*.cs" />
     <Compile Remove="$(VoidwrightModPackage)/Data/Scripts/Voidwright/Core/DirectManeuverExecutor.cs" />

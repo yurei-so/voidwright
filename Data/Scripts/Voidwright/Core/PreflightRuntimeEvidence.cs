@@ -30,7 +30,10 @@ namespace Voidwright.Core
         public string Format()
         {
             var directManeuver = Action == "direct-maneuver";
-            var extendedBinding = directManeuver || Action == "preflight-only";
+            var preflightOnly = Action == "preflight-only";
+            var navigation = Action == "drive-to-coordinate-depth";
+            var calibration = Action == "suspension-calibration";
+            var extendedBinding = directManeuver || preflightOnly || navigation || calibration;
             if (!Identity(RunId, 32) || !Identity(FixtureId, 32) || !Identity(OperationId, 32) ||
                 !Identity(ContextSha256, 64) || !Identity(Challenge, 32) || !Identity(SourceTreeSha256, 64) ||
                 ControllerId <= 0 || CameraId <= 0 || !Finite(TargetX) || !Finite(TargetY) || !Finite(TargetZ) ||
@@ -44,7 +47,7 @@ namespace Voidwright.Core
                 !Identity(DiscoveryRunId, 32) || DiscoveryTick < 0 || !Identity(DiscoveryFingerprint, 64) ||
                 (directManeuver && !DirectManeuverPlan.TryParseCompactSegments(DirectManeuverSegments, RunId, FixtureId,
                     OperationId, GridId, ControllerId, AgentCoreId, out ignoredPlan)) ||
-                (Action == "preflight-only" && !string.IsNullOrEmpty(DirectManeuverSegments))))
+                ((preflightOnly || navigation || calibration) && !string.IsNullOrEmpty(DirectManeuverSegments))))
                 throw new ArgumentException("Invalid direct maneuver activation binding or segment plan.");
             var values = new[] { RunId, FixtureId, OperationId, ContextSha256,
                 Challenge, ControllerId.ToString(CultureInfo.InvariantCulture), CameraId.ToString(CultureInfo.InvariantCulture),
@@ -100,10 +103,14 @@ namespace Voidwright.Core
             string discoveryRunId = string.Empty, discoveryFingerprint = string.Empty;
             var action = "drive-to-coordinate-depth";
             var segments = string.Empty;
-            if (extendedBinding && f[18] != "direct-maneuver" && f[18] != "preflight-only") return false;
+            if (extendedBinding && f[18] != "direct-maneuver" && f[18] != "preflight-only" &&
+                !(discoveryBound && (f[18] == "drive-to-coordinate-depth" ||
+                    f[18] == "suspension-calibration"))) return false;
             var directManeuver = extendedBinding && f[18] == "direct-maneuver";
             var preflightOnly = extendedBinding && f[18] == "preflight-only";
-            if (directManeuver || preflightOnly)
+            var navigation = discoveryBound && f[18] == "drive-to-coordinate-depth";
+            var calibration = discoveryBound && f[18] == "suspension-calibration";
+            if (directManeuver || preflightOnly || navigation || calibration)
             {
                 DirectManeuverPlan ignoredPlan;
                 var segmentIndex = discoveryBound ? 24 : coreBoundDirect ? 21 : 20;
@@ -114,12 +121,14 @@ namespace Voidwright.Core
                     (directManeuver && (!discoveryBound && !coreBoundDirect ||
                      !discoveryBound && (!long.TryParse(f[20], NumberStyles.None, CultureInfo.InvariantCulture, out agentCoreId) || agentCoreId <= 0) ||
                      !DirectManeuverPlan.TryParseCompactSegments(f[segmentIndex], f[0], f[1], f[2], gridId, controller, agentCoreId, out ignoredPlan))) ||
-                    (preflightOnly && (discoveryBound ? !string.IsNullOrEmpty(f[24]) : !string.IsNullOrEmpty(f[20])))) return false;
+                    ((preflightOnly || navigation || calibration) &&
+                     (discoveryBound ? !string.IsNullOrEmpty(f[24]) : !string.IsNullOrEmpty(f[20])))) return false;
                 if (discoveryBound)
                 { discoveryRunId = f[21]; discoveryFingerprint = f[23]; }
             }
             else if (extendedBinding) return false;
-            if (directManeuver || preflightOnly) { action = f[18]; segments = f[discoveryBound ? 24 : coreBoundDirect ? 21 : 20]; }
+            if (directManeuver || preflightOnly || navigation || calibration)
+            { action = f[18]; segments = f[discoveryBound ? 24 : coreBoundDirect ? 21 : 20]; }
             activation = new VoidwrightModActivation { RunId = f[0], FixtureId = f[1], OperationId = f[2],
                 ContextSha256 = f[3], Challenge = f[4], ControllerId = controller, CameraId = camera,
                 TargetX = x, TargetY = y, TargetZ = z, MaximumSpeed = speed, TimeoutTicks = timeout,
@@ -435,6 +444,24 @@ namespace Voidwright.Core
             return true;
         }
 
+        /// <summary>Identity/session freshness for stationary calibration, which does not consume sensor rays.</summary>
+        public bool IsFreshAndBoundForStationaryCalibration(DateTime nowUtc, TimeSpan maximumAge,
+            string runId, string fixtureId, string operationId, string contextSha256, string challenge,
+            string sessionId, long controllerId, long gridId, long cameraId, long agentCoreId,
+            string discoveryRunId, long discoveryTick, string discoveryFingerprint)
+        {
+            var now = nowUtc.ToUniversalTime();
+            var age = now - PublishedUtc.ToUniversalTime();
+            return maximumAge >= TimeSpan.Zero && age >= TimeSpan.Zero && age <= maximumAge &&
+                RunId == runId && FixtureId == fixtureId && OperationId == operationId &&
+                ContextSha256 == contextSha256 && Challenge == challenge && SessionId == sessionId &&
+                ControllerId == controllerId && GridId == gridId && CameraId == cameraId &&
+                AgentCoreId == agentCoreId && DiscoveryRunId == discoveryRunId &&
+                DiscoveryTick == discoveryTick && DiscoveryFingerprint == discoveryFingerprint &&
+                SensorGridId == gridId && SensorCameraId == cameraId && SimulationTick >= 0 &&
+                SensorScanTick >= 0 && SensorScanTick <= SimulationTick;
+        }
+
         private static bool Utc(string value, out DateTime parsed)
         {
             return DateTime.TryParseExact(value, "O", CultureInfo.InvariantCulture,
@@ -462,11 +489,14 @@ namespace Voidwright.Core
     public sealed class VoidwrightSessionLiveness
     {
         public const string FileName = "voidwright-session-liveness-v1.txt";
-        private const string Header = "VWLS1";
+        private const string LegacyHeader = "VWLS1";
+        private const string Header = "VWLS2";
         private static readonly string[] AllowedStates =
-            { "running", "complete", "timeout", "preflight-blocked", "error", "inactive" };
+            { "running", "complete", "depth-path-budget", "timeout", "preflight-blocked", "error", "inactive" };
 
         public string SessionId;
+        public string RunId;
+        public string OperationId;
         public long SimulationTick;
         public DateTime PublishedUtc;
         public string PreflightState;
@@ -474,10 +504,13 @@ namespace Voidwright.Core
 
         public string Format()
         {
+            var operationBound = !string.IsNullOrEmpty(RunId) || !string.IsNullOrEmpty(OperationId);
             if (!Hex32(SessionId) || SimulationTick < 0 || !Allowed(PreflightState) ||
+                (operationBound && (!Hex32(RunId) || !Hex32(OperationId))) ||
                 TerminalReason == null || TerminalReason.Length > 512)
                 throw new ArgumentException("Invalid Voidwright session liveness record.");
             return Header + "\n" + SessionId + "|" +
+                (RunId ?? string.Empty) + "|" + (OperationId ?? string.Empty) + "|" +
                 SimulationTick.ToString(CultureInfo.InvariantCulture) + "|" +
                 PublishedUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) + "|" +
                 PreflightState + "|" + Convert.ToBase64String(Encoding.UTF8.GetBytes(TerminalReason)) + "\n";
@@ -489,23 +522,33 @@ namespace Voidwright.Core
             if (string.IsNullOrEmpty(text) || text.Length > 2048 ||
                 !text.EndsWith("\n", StringComparison.Ordinal)) return false;
             var lines = text.Split('\n');
-            if (lines.Length != 3 || lines[0] != Header || lines[2] != string.Empty) return false;
+            if (lines.Length != 3 || (lines[0] != Header && lines[0] != LegacyHeader) || lines[2] != string.Empty) return false;
             var fields = lines[1].Split('|');
+            var operationBound = lines[0] == Header;
             long tick;
             DateTime published;
-            if (fields.Length != 5 || !Hex32(fields[0]) ||
-                !long.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out tick) || tick < 0 ||
-                !DateTime.TryParseExact(fields[2], "O", CultureInfo.InvariantCulture,
+            var tickIndex = operationBound ? 3 : 1;
+            var timestampIndex = operationBound ? 4 : 2;
+            var stateIndex = operationBound ? 5 : 3;
+            var reasonIndex = operationBound ? 6 : 4;
+            if (fields.Length != (operationBound ? 7 : 5) || !Hex32(fields[0]) ||
+                (operationBound && ((fields[1].Length > 0 && !Hex32(fields[1])) ||
+                                    (fields[2].Length > 0 && !Hex32(fields[2])) ||
+                                    ((fields[1].Length == 0) != (fields[2].Length == 0)))) ||
+                !long.TryParse(fields[tickIndex], NumberStyles.None, CultureInfo.InvariantCulture, out tick) || tick < 0 ||
+                !DateTime.TryParseExact(fields[timestampIndex], "O", CultureInfo.InvariantCulture,
                     DateTimeStyles.RoundtripKind, out published) || published.Kind != DateTimeKind.Utc ||
-                !Allowed(fields[3])) return false;
+                !Allowed(fields[stateIndex])) return false;
             try
             {
-                var reason = Encoding.UTF8.GetString(Convert.FromBase64String(fields[4]));
+                var reason = Encoding.UTF8.GetString(Convert.FromBase64String(fields[reasonIndex]));
                 if (reason.Length > 512) return false;
                 liveness = new VoidwrightSessionLiveness
                 {
-                    SessionId = fields[0], SimulationTick = tick, PublishedUtc = published,
-                    PreflightState = fields[3], TerminalReason = reason
+                    SessionId = fields[0], RunId = operationBound ? fields[1] : string.Empty,
+                    OperationId = operationBound ? fields[2] : string.Empty,
+                    SimulationTick = tick, PublishedUtc = published,
+                    PreflightState = fields[stateIndex], TerminalReason = reason
                 };
                 return true;
             }
@@ -518,6 +561,14 @@ namespace Voidwright.Core
             var age = now - PublishedUtc.ToUniversalTime();
             return maximumAge >= TimeSpan.Zero && age >= TimeSpan.Zero && age <= maximumAge &&
                 (string.IsNullOrEmpty(expectedSessionId) || SessionId == expectedSessionId);
+        }
+
+        public bool IsBoundToOperation(string expectedSessionId, string expectedRunId,
+            string expectedOperationId, long minimumSimulationTick)
+        {
+            return Hex32(expectedSessionId) && Hex32(expectedRunId) && Hex32(expectedOperationId) &&
+                SessionId == expectedSessionId && RunId == expectedRunId && OperationId == expectedOperationId &&
+                minimumSimulationTick >= 0 && SimulationTick >= minimumSimulationTick;
         }
 
         private static bool Allowed(string state)

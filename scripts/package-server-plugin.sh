@@ -34,16 +34,27 @@ done
 for source in \
   DirectManeuver.cs \
   LocalVehicleTestControl.cs \
+  LocalVehicleTestBrakePreparationPolicy.cs \
+  ModOwnedBrakePreparationPolicy.cs \
+  SuspensionCalibrationPolicy.cs \
   LocalVehicleTestObstacleStopPolicy.cs \
   DirectManeuverCommandAcceptancePolicy.cs \
   DirectManeuverExecutor.cs \
   WheelPropulsionMapping.cs \
   DirectManeuverOperationLease.cs \
   MovementPreflight.cs \
+  HostApprovalWritePolicy.cs \
+  HostApprovalWaitPolicy.cs \
   VoidwrightDiscoveryHandshake.cs \
   PreflightRuntimeEvidence.cs \
   DepthAvoidancePolicy.cs \
+  NavigationPathBudgetPolicy.cs \
+  LandArrivalSettlePolicy.cs \
+  VehicleAwareClearancePolicy.cs \
+  VehicleGeometryEvidencePolicy.cs \
+  AgentWireframeRenderer.cs \
   DepthGridBindingPolicy.cs \
+  VehicleControllerBindingPolicy.cs \
   ModOwnedCommandRoutingPolicy.cs \
   DrivingLabConsentWire.cs \
   VoidwrightOperationCapability.cs; do

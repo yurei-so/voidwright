@@ -236,6 +236,23 @@ namespace Voidwright.Core
             return true;
         }
 
+        /// <summary>True only when each named check is FAIL and every other required check PASSes.</summary>
+        public bool HasOnlyFailedChecks(params string[] failedCheckNames)
+        {
+            if (Invalidated || !HasCompleteCheckSet() || failedCheckNames == null || failedCheckNames.Length == 0)
+                return false;
+            var expectedFailed = new HashSet<string>(failedCheckNames, StringComparer.Ordinal);
+            if (expectedFailed.Count != failedCheckNames.Length) return false;
+            foreach (var name in expectedFailed)
+                if (Array.IndexOf(RequiredCheckNames, name) < 0) return false;
+            foreach (var check in checks)
+            {
+                var expected = expectedFailed.Contains(check.Name) ? PreflightStatus.Fail : PreflightStatus.Pass;
+                if (check.Status != expected) return false;
+            }
+            return true;
+        }
+
         private bool HasCompleteCheckSet()
         {
             if (checks.Count != RequiredCheckNames.Length) return false;
@@ -376,7 +393,7 @@ namespace Voidwright.Core
     /// </summary>
     public static class PreflightOnlyPolicy
     {
-        public static PreflightOnlyDecision Decide(MovementPreflight preflight, bool hostApprovalValid)
+        public static PreflightOnlyDecision ReadinessDecision(MovementPreflight preflight, bool hostApprovalValid)
         {
             if (preflight == null || preflight.Invalidated || preflight.TotalCount != MovementPreflight.ExpectedCheckCount ||
                 preflight.FailedCount > 0)
@@ -384,6 +401,15 @@ namespace Voidwright.Core
             if (hostApprovalValid && preflight.PassingCount == preflight.TotalCount)
                 return PreflightOnlyDecision.Complete;
             return PreflightOnlyDecision.Wait;
+        }
+
+        public static PreflightOnlyDecision Decide(MovementPreflight preflight, bool hostApprovalValid,
+            VehicleClearanceStatus vehicleClearance)
+        {
+            var readiness = ReadinessDecision(preflight, hostApprovalValid);
+            if (readiness != PreflightOnlyDecision.Complete) return readiness;
+            return vehicleClearance == VehicleClearanceStatus.Traversable
+                ? PreflightOnlyDecision.Complete : PreflightOnlyDecision.Failed;
         }
     }
 }

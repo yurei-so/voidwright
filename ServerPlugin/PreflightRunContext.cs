@@ -10,6 +10,24 @@ namespace Voidwright.Core
     /// <summary>Verified immutable VRageCage run and source provenance passed by its launcher.</summary>
     public sealed class PreflightRunContext
     {
+        public static bool IsExtendedWZoneCommand(string fixtureId, string zone,
+            double targetX, double targetY, double targetZ, double maximumSpeed, int timeoutTicks)
+        {
+            if (!string.Equals(fixtureId, "12cc7136a467f8291fa9b515cb57254d", StringComparison.Ordinal) ||
+                maximumSpeed != 0.1 || timeoutTicks < 60) return false;
+            if (string.Equals(zone, "Green", StringComparison.Ordinal))
+                return targetX == 7575.6 && targetY == 8731.18 && targetZ == -16204.47 &&
+                    timeoutTicks <= 3000;
+            if (timeoutTicks > 3600) return false;
+            if (string.Equals(zone, "Yellow", StringComparison.Ordinal))
+                return targetX == 7635.9 && targetY == 8793.25 && targetZ == -16179.98;
+            if (string.Equals(zone, "Red", StringComparison.Ordinal))
+                return targetX == 7693.85 && targetY == 8728.5 && targetZ == -16156.82;
+            if (string.Equals(zone, "Blue", StringComparison.Ordinal))
+                return targetX == 7633.4 && targetY == 8665.83 && targetZ == -16181.37;
+            return false;
+        }
+
         private readonly Dictionary<string, string> fields;
         public readonly string RunId;
         public readonly string FixtureId;
@@ -25,6 +43,8 @@ namespace Voidwright.Core
         public readonly long DiscoveryTick;
         public readonly string DiscoveryFingerprint;
         public readonly string DirectManeuverSegments;
+        public readonly string NavigationZone;
+        public readonly double TargetOffsetLeftMeters;
         public DirectManeuverPlan DirectManeuverPlan { get; private set; }
         public readonly double TargetX;
         public readonly double TargetY;
@@ -58,6 +78,8 @@ namespace Voidwright.Core
             DiscoveryTick = Long(Get(values, "discovery_tick"));
             DiscoveryFingerprint = Get(values, "discovery_fingerprint");
             DirectManeuverSegments = Get(values, "maneuver_segments");
+            NavigationZone = Get(values, "zone");
+            TargetOffsetLeftMeters = Number(Get(values, "target_offset_left_m"));
             TargetX = Number(Get(values, "target_x"));
             TargetY = Number(Get(values, "target_y"));
             TargetZ = Number(Get(values, "target_z"));
@@ -98,7 +120,7 @@ namespace Voidwright.Core
                 var required = new[] { "schema", "run_id", "fixture_id", "instance", "operation_id", "action",
                     "controller_id", "depth_camera_id", "grid_id", "agent_core_id", "discovery_run_id",
                     "discovery_tick", "discovery_fingerprint", "maneuver_segments",
-                    "target_x", "target_y", "target_z", "max_speed",
+                    "target_x", "target_y", "target_z", "max_speed", "zone", "target_offset_left_m",
                     "timeout_ticks", "arrival_radius", "start_delay_ticks", "reverse", "source_tree_sha256",
                     "fixture_sector_path", "fixture_sector_sha256", "mods_path", "mods_tree_sha256", "contract_path", "contract_sha256",
                     "import_receipt_path", "import_receipt_sha256", "active_run_path", "active_run_sha256",
@@ -148,7 +170,8 @@ namespace Voidwright.Core
                     }
                 var parsed = new PreflightRunContext(values, actualSha);
                 if (!Finite(parsed.TargetX) || !Finite(parsed.TargetY) || !Finite(parsed.TargetZ) ||
-                    !Finite(parsed.MaximumSpeed) || !Finite(parsed.ArrivalRadius) || parsed.TimeoutTicks < 0 ||
+                    !Finite(parsed.MaximumSpeed) || !Finite(parsed.ArrivalRadius) ||
+                    !Finite(parsed.TargetOffsetLeftMeters) || parsed.TimeoutTicks < 0 ||
                     parsed.StartDelayTicks < 0 || (Get(values, "reverse") != "true" && Get(values, "reverse") != "false"))
                 {
                     reason = "preflight context contains invalid command values";
@@ -180,9 +203,53 @@ namespace Voidwright.Core
                         return false;
                     }
                 }
+                else if (parsed.Action == "suspension-calibration")
+                {
+                    if (parsed.GridId <= 0 || parsed.ControllerId <= 0 || parsed.DepthCameraId <= 0 ||
+                        parsed.AgentCoreId <= 0 || !Hex32(parsed.DiscoveryRunId) || parsed.DiscoveryTick < 0 ||
+                        !Hex64(parsed.DiscoveryFingerprint) ||
+                        !string.IsNullOrEmpty(parsed.DirectManeuverSegments) || parsed.MaximumSpeed != 0.1 ||
+                        parsed.TimeoutTicks < 600 || parsed.TimeoutTicks > 1800 ||
+                        parsed.TargetX != 0 || parsed.TargetY != 0 || parsed.TargetZ != 0 ||
+                        parsed.ArrivalRadius != 0.5 || parsed.StartDelayTicks != 0 || parsed.Reverse ||
+                        parsed.TargetOffsetLeftMeters != 0 || !string.IsNullOrEmpty(parsed.NavigationZone))
+                    {
+                        reason = "suspension calibration context must be exact-bound, zero-motion, and time-bounded";
+                        return false;
+                    }
+                }
+                else if (parsed.Action == "drive-to-coordinate-depth")
+                {
+                    if (parsed.GridId <= 0 || parsed.ControllerId <= 0 || parsed.DepthCameraId <= 0 ||
+                        parsed.AgentCoreId <= 0 || !Hex32(parsed.DiscoveryRunId) || parsed.DiscoveryTick < 0 ||
+                        !Hex64(parsed.DiscoveryFingerprint) ||
+                        string.IsNullOrWhiteSpace(parsed.NavigationZone) ||
+                        !string.IsNullOrEmpty(parsed.DirectManeuverSegments) || parsed.MaximumSpeed < 0.1 ||
+                        parsed.MaximumSpeed > 0.8 || parsed.TimeoutTicks < 60 ||
+                        (parsed.TimeoutTicks > 1800 && !IsExtendedWZoneCommand(parsed.FixtureId,
+                            parsed.NavigationZone, parsed.TargetX, parsed.TargetY, parsed.TargetZ,
+                            parsed.MaximumSpeed, parsed.TimeoutTicks)) ||
+                        parsed.ArrivalRadius < 0.5 || parsed.ArrivalRadius > 5 ||
+                        (parsed.Reverse && (parsed.ArrivalRadius != 3.1 ||
+                            !IsExtendedWZoneCommand(parsed.FixtureId,
+                            parsed.NavigationZone, parsed.TargetX, parsed.TargetY, parsed.TargetZ,
+                            parsed.MaximumSpeed, parsed.TimeoutTicks))) ||
+                        Math.Abs(parsed.TargetOffsetLeftMeters) > 10)
+                    {
+                        reason = "navigation context lacks exact discovery/vehicle bindings or bounded command values";
+                        return false;
+                    }
+                }
                 else if (parsed.GridId != 0 || !string.IsNullOrEmpty(parsed.DirectManeuverSegments))
                 {
                     reason = "non-maneuver preflight context contains unsupported direct maneuver fields";
+                    return false;
+                }
+                if (parsed.Action == "drive-to-coordinate-depth" &&
+                    parsed.NavigationZone != "Red" && parsed.NavigationZone != "Yellow" &&
+                    parsed.NavigationZone != "Green" && parsed.NavigationZone != "Blue")
+                {
+                    reason = "navigation context has an unsupported zone identity";
                     return false;
                 }
                 if (!parsed.VerifyArtifactHashes(out reason)) return false;

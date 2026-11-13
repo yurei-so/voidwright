@@ -25,6 +25,9 @@ namespace Voidwright.Game
         public long CoreEntityId;
         public string CoreName;
         public long RootGridEntityId;
+        // Runtime-only handle for privileged in-process world queries. It is never
+        // serialized into discovery or observation receipts.
+        public IMyCubeGrid RootGridRuntimeReference;
         public string RootGridName;
         public Vector3D CorePosition;
         public Vector3D CoreRight;
@@ -34,8 +37,10 @@ namespace Voidwright.Game
         public int BlocksObserved;
         public bool GridCoverageComplete;
         public bool BlockCoverageComplete;
+        public bool AssemblyInventoryComplete;
         public ulong StructureFingerprint;
         public readonly List<AgentGridSnapshot> PhysicalGrids = new List<AgentGridSnapshot>();
+        public readonly List<long> MechanicalGridEntityIds = new List<long>();
 
         public string AgentId => "voidwright-core:" + CoreEntityId.ToString(CultureInfo.InvariantCulture);
 
@@ -117,6 +122,9 @@ namespace Voidwright.Game
         public Vector3D LinearVelocity;
         public Vector3D NaturalGravity;
         public int BlockCount;
+        public string AssemblyRole = "unknown";
+        public bool AssemblyRelationshipVerified;
+        public bool MotionParticipationVerified;
         public readonly List<AgentBlockSnapshot> Blocks = new List<AgentBlockSnapshot>();
     }
 
@@ -146,6 +154,10 @@ namespace Voidwright.Game
         public bool SuspensionPropulsionEnabled;
         public bool SuspensionInvertSteer;
         public bool SuspensionInvertPropulsion;
+        public bool HasSuspensionDynamicState;
+        public float SuspensionSteerAngleRadians;
+        public float SuspensionMaximumSteerAngleRadians;
+        public float SuspensionConfiguredHeightMeters;
         public long MechanicalTopGridEntityId;
         public string MechanicalTopGridName;
         public bool IsMechanicalConnection;
@@ -181,10 +193,16 @@ namespace Voidwright.Game
             if (core == null || core.CubeGrid == null) return null;
 
             var root = core.CubeGrid;
+            var gridGroupsAvailable = MyAPIGateway.GridGroups != null;
             var grids = new List<IMyCubeGrid>();
             if (MyAPIGateway.GridGroups != null)
                 MyAPIGateway.GridGroups.GetGroup(root, GridLinkTypeEnum.Physical, grids);
             if (grids.Count == 0) grids.Add(root);
+            var mechanicalGrids = new List<IMyCubeGrid>();
+            if (MyAPIGateway.GridGroups != null)
+                MyAPIGateway.GridGroups.GetGroup(root, GridLinkTypeEnum.Mechanical, mechanicalGrids);
+            if (mechanicalGrids.Count == 0) mechanicalGrids.Add(root);
+            mechanicalGrids.Sort((left, right) => left.EntityId.CompareTo(right.EntityId));
             grids.Sort((left, right) => left.EntityId.CompareTo(right.EntityId));
 
             var matrix = core.WorldMatrix;
@@ -194,15 +212,20 @@ namespace Voidwright.Game
                 CoreEntityId = core.EntityId,
                 CoreName = core.CustomName,
                 RootGridEntityId = root.EntityId,
+                RootGridRuntimeReference = root,
                 RootGridName = root.CustomName,
                 CorePosition = core.GetPosition(),
                 CoreRight = matrix.Right,
                 CoreUp = matrix.Up,
                 CoreForward = matrix.Forward,
                 PhysicalGridCount = grids.Count,
-                GridCoverageComplete = grids.Count <= AgentCoreSnapshot.MaximumPhysicalGrids,
-                BlockCoverageComplete = grids.Count <= AgentCoreSnapshot.MaximumPhysicalGrids
+                GridCoverageComplete = gridGroupsAvailable && grids.Count <= AgentCoreSnapshot.MaximumPhysicalGrids,
+                BlockCoverageComplete = gridGroupsAvailable && grids.Count <= AgentCoreSnapshot.MaximumPhysicalGrids,
+                AssemblyInventoryComplete = gridGroupsAvailable
             };
+            foreach (var mechanicalGrid in mechanicalGrids)
+                if (mechanicalGrid != null && !mechanicalGrid.MarkedForClose && mechanicalGrid.EntityId > 0)
+                    snapshot.MechanicalGridEntityIds.Add(mechanicalGrid.EntityId);
 
             var gridLimit = Math.Min(grids.Count, AgentCoreSnapshot.MaximumPhysicalGrids);
             var includedBlockEntries = 0;
@@ -235,6 +258,25 @@ namespace Voidwright.Game
                     NaturalGravity = grid.NaturalGravity,
                     BlockCount = blocks.Count
                 };
+                if (grid.EntityId == root.EntityId)
+                {
+                    gridSnapshot.AssemblyRole = "main_body";
+                    gridSnapshot.AssemblyRelationshipVerified = true;
+                    gridSnapshot.MotionParticipationVerified = true;
+                }
+                else if (snapshot.MechanicalGridEntityIds.Contains(grid.EntityId))
+                {
+                    gridSnapshot.AssemblyRole = "mechanical_subgrid";
+                    gridSnapshot.AssemblyRelationshipVerified = true;
+                    gridSnapshot.MotionParticipationVerified = true;
+                }
+                else
+                {
+                    gridSnapshot.AssemblyRole = "unknown_external_or_attachment";
+                    gridSnapshot.AssemblyRelationshipVerified = false;
+                    gridSnapshot.MotionParticipationVerified = false;
+                    snapshot.AssemblyInventoryComplete = false;
+                }
                 Fingerprint(ref fingerprint, gridSnapshot.EntityId.ToString(CultureInfo.InvariantCulture));
                 snapshot.BlocksObserved += blocks.Count;
 
@@ -256,11 +298,37 @@ namespace Voidwright.Game
                     Fingerprint(ref fingerprint, block.Position.Z.ToString(CultureInfo.InvariantCulture));
                     Fingerprint(ref fingerprint, block.Forward);
                     Fingerprint(ref fingerprint, block.Up);
+                    Fingerprint(ref fingerprint, block.IsMechanicalConnection ? "mechanical" : string.Empty);
+                    Fingerprint(ref fingerprint, block.MechanicalAttached ? "attached" : "detached");
+                    Fingerprint(ref fingerprint, block.MechanicalTopGridEntityId.ToString(CultureInfo.InvariantCulture));
                     includedBlockEntries++;
                 }
                 snapshot.PhysicalGrids.Add(gridSnapshot);
             }
             if (!snapshot.GridCoverageComplete) snapshot.BlockCoverageComplete = false;
+            foreach (var grid in snapshot.PhysicalGrids)
+            foreach (var block in grid.Blocks)
+                if (block.TypedKind == "suspension")
+                {
+                    if (!block.MechanicalAttached || block.MechanicalTopGridEntityId <= 0)
+                    {
+                        snapshot.AssemblyInventoryComplete = false;
+                        continue;
+                    }
+                    var wheelGrid = snapshot.PhysicalGrids.Find(candidate =>
+                        candidate.EntityId == block.MechanicalTopGridEntityId);
+                    if (wheelGrid == null)
+                    {
+                        snapshot.AssemblyInventoryComplete = false;
+                        continue;
+                    }
+                    wheelGrid.AssemblyRole = "wheel_assembly";
+                    wheelGrid.AssemblyRelationshipVerified = true;
+                    wheelGrid.MotionParticipationVerified = true;
+                }
+            foreach (var mechanicalGridId in snapshot.MechanicalGridEntityIds)
+                if (!snapshot.PhysicalGrids.Exists(grid => grid.EntityId == mechanicalGridId))
+                    snapshot.AssemblyInventoryComplete = false;
             snapshot.StructureFingerprint = fingerprint;
             return snapshot;
         }
@@ -325,6 +393,10 @@ namespace Voidwright.Game
                 result.SuspensionPropulsionEnabled = suspension.Propulsion;
                 result.SuspensionInvertSteer = suspension.InvertSteer;
                 result.SuspensionInvertPropulsion = suspension.InvertPropulsion;
+                result.HasSuspensionDynamicState = true;
+                result.SuspensionSteerAngleRadians = suspension.SteerAngle;
+                result.SuspensionMaximumSteerAngleRadians = suspension.MaxSteerAngle;
+                result.SuspensionConfiguredHeightMeters = suspension.Height;
             }
             var mechanical = fat as Sandbox.ModAPI.IMyMechanicalConnectionBlock;
             if (mechanical != null)

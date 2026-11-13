@@ -77,7 +77,15 @@ namespace Voidwright.Core
             var yaw = Clamp(heading / (Math.PI / 2));
             var alignment = Math.Max(0, 1 - Math.Abs(yaw));
             var approach = Math.Min(1, groundDistance / Math.Max(arrivalRadius * 4, 1));
-            var throttle = alignment * approach * SpeedScale(forwardSpeed, maximumSpeed);
+            var landSpeedScale = SpeedScale(forwardSpeed, maximumSpeed);
+            // Distance tapering is for acceleration. Multiplying a negative
+            // speed correction by the same taper suppresses braking exactly
+            // where the vehicle needs it most, causing it to enter the arrival
+            // radius with excess momentum. Keep bounded reverse-torque braking
+            // independent of target distance and heading alignment.
+            var throttle = landSpeedScale < 0
+                ? landSpeedScale
+                : alignment * approach * landSpeedScale;
             return new GuidanceCommand(GuidanceStatus.Tracking, throttle, 0, 0, yaw);
         }
 

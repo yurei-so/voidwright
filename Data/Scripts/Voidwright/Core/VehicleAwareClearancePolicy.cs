@@ -1,0 +1,713 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Voidwright.Core
+{
+    public enum VehicleClearanceStatus
+    {
+        Traversable,
+        Blocked,
+        Unknown
+    }
+
+    public static class VehicleClearanceActionPolicy
+    {
+        public static bool IsSupportedWAction(string action)
+            => string.Equals(action, "preflight-only", StringComparison.Ordinal) ||
+               string.Equals(action, "drive-to-coordinate-depth", StringComparison.Ordinal);
+    }
+
+    public struct TripwireVector3
+    {
+        public readonly double X;
+        public readonly double Y;
+        public readonly double Z;
+
+        public TripwireVector3(double x, double y, double z)
+        {
+            X = x;
+            Y = y;
+            Z = z;
+        }
+
+        public bool IsFinite
+            => Finite(X) && Finite(Y) && Finite(Z);
+
+        public double DistanceTo(TripwireVector3 other)
+        {
+            var x = X - other.X;
+            var y = Y - other.Y;
+            var z = Z - other.Z;
+            return Math.Sqrt(x * x + y * y + z * z);
+        }
+
+        public static TripwireVector3 operator +(TripwireVector3 left, TripwireVector3 right)
+            => new TripwireVector3(left.X + right.X, left.Y + right.Y, left.Z + right.Z);
+
+        public static TripwireVector3 operator -(TripwireVector3 left, TripwireVector3 right)
+            => new TripwireVector3(left.X - right.X, left.Y - right.Y, left.Z - right.Z);
+
+        public static TripwireVector3 operator *(TripwireVector3 value, double scale)
+            => new TripwireVector3(value.X * scale, value.Y * scale, value.Z * scale);
+
+        private static bool Finite(double value)
+            => !double.IsNaN(value) && !double.IsInfinity(value);
+    }
+
+    public sealed class TripwireBounds
+    {
+        public string Identity;
+        public TripwireVector3 Minimum;
+        public TripwireVector3 Maximum;
+        public double UncertaintyMeters;
+
+        public bool IsValid
+            => Minimum.IsFinite && Maximum.IsFinite &&
+               Minimum.X <= Maximum.X && Minimum.Y <= Maximum.Y && Minimum.Z <= Maximum.Z &&
+               Finite(UncertaintyMeters) && UncertaintyMeters >= 0;
+
+        public bool Contains(TripwireBounds other, double insetMeters)
+        {
+            if (!IsValid || other == null || !other.IsValid || !Finite(insetMeters) || insetMeters < 0)
+                return false;
+            return other.Minimum.X >= Minimum.X + insetMeters &&
+                   other.Minimum.Y >= Minimum.Y + insetMeters &&
+                   other.Minimum.Z >= Minimum.Z + insetMeters &&
+                   other.Maximum.X <= Maximum.X - insetMeters &&
+                   other.Maximum.Y <= Maximum.Y - insetMeters &&
+                   other.Maximum.Z <= Maximum.Z - insetMeters;
+        }
+
+        public TripwireBounds Expanded(double amountMeters)
+        {
+            if (!IsValid || !Finite(amountMeters) || amountMeters < 0) return null;
+            return new TripwireBounds
+            {
+                Identity = Identity,
+                Minimum = new TripwireVector3(Minimum.X - amountMeters, Minimum.Y - amountMeters,
+                    Minimum.Z - amountMeters),
+                Maximum = new TripwireVector3(Maximum.X + amountMeters, Maximum.Y + amountMeters,
+                    Maximum.Z + amountMeters),
+                UncertaintyMeters = 0
+            };
+        }
+
+        private static bool Finite(double value)
+            => !double.IsNaN(value) && !double.IsInfinity(value);
+    }
+
+    /// <summary>
+    /// A sphere about the vehicle reference point that encloses every physical grid,
+    /// wheel, suspension, articulation excursion, and declared collision margin.
+    /// The caller must supply defensible extension bounds; block cells alone are not enough.
+    /// </summary>
+    public sealed class TripwireVehicleEnvelope
+    {
+        public string Version;
+        public long ReferenceEntityId;
+        public double BoundingRadiusMeters;
+        public bool AssemblyInventoryComplete;
+        public bool WheelCollisionExtentBounded;
+        public bool ArticulationAndSuspensionBounded;
+        public double CollisionMarginMeters;
+
+        public bool IsConservative
+            => !string.IsNullOrWhiteSpace(Version) && ReferenceEntityId > 0 && Finite(BoundingRadiusMeters) &&
+               BoundingRadiusMeters > 0 && AssemblyInventoryComplete &&
+               WheelCollisionExtentBounded && ArticulationAndSuspensionBounded &&
+               Finite(CollisionMarginMeters) && CollisionMarginMeters >= 0;
+
+        /// <summary>Build a conservative sphere from the existing Agent Core block wireframe.</summary>
+        public static TripwireVehicleEnvelope FromWireframe(
+            AgentWireframeModel model,
+            bool assemblyInventoryComplete,
+            bool wheelCollisionExtentBounded,
+            double wheelAndSuspensionExtensionMeters,
+            bool articulationAndSuspensionBounded,
+            double articulationExtensionMeters,
+            double collisionMarginMeters,
+            string version)
+        {
+            if (model == null) throw new ArgumentNullException("model");
+            if (model.ReferenceEntityId <= 0 || !model.SourceSnapshotComplete ||
+                !model.AssemblyInventoryComplete || !assemblyInventoryComplete ||
+                !wheelCollisionExtentBounded || !articulationAndSuspensionBounded ||
+                !Finite(wheelAndSuspensionExtensionMeters) || wheelAndSuspensionExtensionMeters < 0 ||
+                !Finite(articulationExtensionMeters) || articulationExtensionMeters < 0 ||
+                !Finite(collisionMarginMeters) || collisionMarginMeters < 0 ||
+                string.IsNullOrWhiteSpace(version)) return null;
+
+            var maximumCornerRadius = 0.0;
+            var foundCorner = false;
+            foreach (var block in model.Blocks)
+            {
+                if (block == null || block.Corners == null || block.Corners.Count != 8) return null;
+                foreach (var corner in block.Corners)
+                {
+                    if (!Finite(corner.X) || !Finite(corner.Y) || !Finite(corner.Z)) return null;
+                    var cornerRadius = Math.Sqrt(corner.X * corner.X + corner.Y * corner.Y + corner.Z * corner.Z);
+                    if (!Finite(cornerRadius)) return null;
+                    maximumCornerRadius = Math.Max(maximumCornerRadius, cornerRadius);
+                    foundCorner = true;
+                }
+            }
+            if (!foundCorner) return null;
+            var radius = maximumCornerRadius + wheelAndSuspensionExtensionMeters +
+                         articulationExtensionMeters;
+            if (!Finite(radius) || radius <= 0) return null;
+            return new TripwireVehicleEnvelope
+            {
+                Version = version,
+                ReferenceEntityId = model.ReferenceEntityId,
+                BoundingRadiusMeters = radius,
+                AssemblyInventoryComplete = true,
+                WheelCollisionExtentBounded = true,
+                ArticulationAndSuspensionBounded = true,
+                CollisionMarginMeters = collisionMarginMeters
+            };
+        }
+
+        public static TripwireVehicleEnvelope FromWireframeWithWheelFootprints(
+            AgentWireframeModel model,
+            IList<WheelFootprintEvidence> wheelFootprints,
+            bool articulationAndSuspensionBounded,
+            double articulationExtensionMeters,
+            double collisionMarginMeters,
+            string version)
+        {
+            if (model == null || wheelFootprints == null || wheelFootprints.Count == 0 ||
+                !model.AssemblyInventoryComplete || !model.SourceSnapshotComplete) return null;
+            var bodyRadius = 0.0;
+            var hasBodyCorner = false;
+            foreach (var block in model.Blocks)
+            {
+                if (block == null || block.Corners == null || block.Corners.Count != 8) return null;
+                foreach (var corner in block.Corners)
+                {
+                    if (!Finite(corner.X) || !Finite(corner.Y) || !Finite(corner.Z)) return null;
+                    bodyRadius = Math.Max(bodyRadius, Math.Sqrt(corner.X * corner.X +
+                        corner.Y * corner.Y + corner.Z * corner.Z));
+                    hasBodyCorner = true;
+                }
+            }
+            if (!hasBodyCorner) return null;
+            var wheelExtent = 0.0;
+            foreach (var wheel in wheelFootprints)
+            {
+                if (wheel == null || !wheel.IsCollisionBounded) return null;
+                wheelExtent = Math.Max(wheelExtent,
+                    Math.Sqrt(wheel.CenterInReferenceFrame.X * wheel.CenterInReferenceFrame.X +
+                              wheel.CenterInReferenceFrame.Y * wheel.CenterInReferenceFrame.Y +
+                              wheel.CenterInReferenceFrame.Z * wheel.CenterInReferenceFrame.Z) +
+                    wheel.ConservativeCollisionRadiusMeters);
+            }
+            return FromWireframe(model, model.AssemblyInventoryComplete, true,
+                Math.Max(0, wheelExtent - bodyRadius), articulationAndSuspensionBounded,
+                articulationExtensionMeters, collisionMarginMeters, version);
+        }
+
+        private static bool Finite(double value)
+            => !double.IsNaN(value) && !double.IsInfinity(value);
+    }
+
+    public sealed class TripwireTrajectory
+    {
+        public string Candidate;
+        public long ReferenceEntityId;
+        public readonly List<TripwireVector3> ReferencePath = new List<TripwireVector3>();
+        public bool DeviationBoundKnown;
+        public double MaximumDeviationMeters;
+        public bool StoppingDistanceBoundKnown;
+        public double StoppingDistanceMeters;
+    }
+
+    /// <summary>All IDs must match exactly; this is freshness binding, not authorization.</summary>
+    public sealed class TripwireBinding
+    {
+        public string RunId;
+        public string SessionId;
+        public string FixtureId;
+        public string Instance;
+        public long GridId;
+        public long ControllerId;
+
+        public bool Matches(TripwireBinding other)
+            => other != null && Exact(RunId, other.RunId) && Exact(SessionId, other.SessionId) &&
+               Exact(FixtureId, other.FixtureId) && Exact(Instance, other.Instance) &&
+               GridId > 0 && GridId == other.GridId && ControllerId > 0 &&
+               ControllerId == other.ControllerId;
+
+        private static bool Exact(string left, string right)
+            => !string.IsNullOrWhiteSpace(left) && string.Equals(left, right, StringComparison.Ordinal);
+    }
+
+    public sealed class TripwireObstacle
+    {
+        public string Identity;
+        public TripwireBounds Bounds;
+        // Exact gravity-up projection of a sampled collision cell's highest
+        // corner. NaN for obstacles without block-level support geometry.
+        public double MaximumUpProjectionMeters = double.NaN;
+        public readonly List<TripwireVector3> WorldCorners = new List<TripwireVector3>();
+    }
+
+    public sealed class TripwireObservation
+    {
+        public string Source;
+        public TripwireBinding Binding;
+        public long CapturedTick;
+        public long VehicleReferenceEntityId;
+        public TripwireVector3 VehicleReferencePosition;
+        public readonly List<TripwireBounds> ObservedFreeVolumes = new List<TripwireBounds>();
+        public readonly List<TripwireObstacle> Obstacles = new List<TripwireObstacle>();
+        public bool ContinuousWheelSupportVerified;
+        public bool SupportCoversCandidatePath;
+        public long SupportCapturedTick;
+        public double SupportConfidence;
+        public string SupportSource;
+    }
+
+    public sealed class VehicleClearanceResult
+    {
+        public VehicleClearanceStatus Status;
+        public string Candidate;
+        public string ReasonCode;
+        public string Summary;
+        public string EnvelopeVersion;
+        public string ObservationSource;
+        public long ObservationTick;
+        public double SupportConfidence = double.NaN;
+        public string SupportEvidenceSource;
+        public int EvaluatedSegments;
+        public int ConflictSegment = -1;
+        public string ObstacleIdentity;
+        public double MinimumClearanceLowerBoundMeters = double.NaN;
+        public double MinimumChassisClearanceMeasuredMeters = double.NaN;
+        public double MinimumChassisClearanceLowerBoundMeters = double.NaN;
+        public string ChassisClearanceEvidenceSource;
+        public VehicleClearanceStatus ChassisClearanceStatus = VehicleClearanceStatus.Unknown;
+        public VehicleClearanceStatus WheelSupportStatus = VehicleClearanceStatus.Unknown;
+        public string ChassisClearanceReason;
+        public string WheelSupportReason;
+        public double MinimumTreadSupportFraction = double.NaN;
+        public bool LandCurvaturePlanAvailable;
+        public double PlannedWheelbaseMeters = double.NaN;
+        public double PlannedMaximumSteeringRadians = double.NaN;
+        public double PlannedSteeringResponseScale = double.NaN;
+        public double PlannedCurvaturePerMeter = double.NaN;
+        public double PlannedTurningRadiusMeters = double.NaN;
+        public double PlannedSteeringCommand = double.NaN;
+        // Local, freshly evaluated reference trajectory. Consumers may use
+        // it to reject a previously executed corridor; its presence alone
+        // never grants clearance or support.
+        public readonly List<TripwireVector3> CandidateReferencePath = new List<TripwireVector3>();
+        public readonly List<string> UnknownRegions = new List<string>();
+        public string SuggestedObservation;
+    }
+
+    /// <summary>
+    /// Fail-closed continuous segment check. A bounding sphere encloses body orientation changes;
+    /// the sphere is conservatively represented by an expanded AABB. Each linear path segment is
+    /// checked continuously by a slab intersection test, and an explicit deviation bound inflates
+    /// the sphere for curved/interpolated motion. Rays never create observed-free volumes.
+    /// </summary>
+    public static class VehicleAwareClearancePolicy
+    {
+        public const double MinimumSupportConfidence = 0.99;
+
+        public static VehicleClearanceResult Evaluate(VehicleClearanceInput input)
+        {
+            var result = new VehicleClearanceResult
+            {
+                Status = VehicleClearanceStatus.Unknown,
+                Candidate = input == null || input.Trajectory == null ? string.Empty : input.Trajectory.Candidate,
+                ReasonCode = "evidence_incomplete",
+                Summary = "Candidate maneuver cannot be established as traversable.",
+                SuggestedObservation = "Capture a fresh, run-bound vehicle envelope, clearance volume, obstacle bounds, and continuous support evidence."
+            };
+            if (input == null || input.Trajectory == null)
+            {
+                result.ReasonCode = "candidate_missing";
+                result.UnknownRegions.Add("trajectory");
+                return result;
+            }
+
+            var path = input.Trajectory;
+            if (path.ReferencePath.Count < 2 || string.IsNullOrWhiteSpace(path.Candidate))
+                result.UnknownRegions.Add("candidate trajectory is missing or has fewer than two poses");
+            if (!path.DeviationBoundKnown || !Finite(path.MaximumDeviationMeters) || path.MaximumDeviationMeters < 0)
+                result.UnknownRegions.Add("between-sample trajectory deviation bound");
+            if (!path.StoppingDistanceBoundKnown || !Finite(path.StoppingDistanceMeters) || path.StoppingDistanceMeters < 0)
+                result.UnknownRegions.Add("bounded stopping trajectory");
+            if (!ValidPath(path)) result.UnknownRegions.Add("finite candidate path coordinates");
+
+            if (input.Envelope == null || !input.Envelope.IsConservative)
+                result.UnknownRegions.Add("conservative full-assembly collision envelope, including wheels and articulation");
+            else result.EnvelopeVersion = input.Envelope.Version;
+
+            var observation = input.Observation;
+            if (observation == null)
+                result.UnknownRegions.Add("run-bound spatial observation");
+            else
+            {
+                result.ObservationSource = observation.Source;
+                result.ObservationTick = observation.CapturedTick;
+                result.SupportConfidence = observation.SupportConfidence;
+                result.SupportEvidenceSource = observation.SupportSource;
+                if (string.IsNullOrWhiteSpace(observation.Source))
+                    result.UnknownRegions.Add("observation source identity");
+                if (input.ExpectedBinding == null || !input.ExpectedBinding.Matches(observation.Binding))
+                    result.UnknownRegions.Add("exact run/session/fixture/instance/grid/controller binding");
+                if (input.Envelope != null && path.ReferenceEntityId > 0 &&
+                    (input.Envelope.ReferenceEntityId != path.ReferenceEntityId ||
+                     observation.VehicleReferenceEntityId != path.ReferenceEntityId))
+                    result.UnknownRegions.Add("envelope, observation pose, and trajectory reference entity mismatch");
+                if (observation.CapturedTick <= 0 || input.CurrentTick < observation.CapturedTick ||
+                    input.MaximumObservationAgeTicks < 0 ||
+                    input.CurrentTick - observation.CapturedTick > input.MaximumObservationAgeTicks)
+                    result.UnknownRegions.Add("fresh observation tick");
+                if (path.ReferencePath.Count > 0 &&
+                    (!observation.VehicleReferencePosition.IsFinite ||
+                     !Finite(input.MaximumStartPoseErrorMeters) || input.MaximumStartPoseErrorMeters < 0 ||
+                     observation.VehicleReferencePosition.DistanceTo(path.ReferencePath[0]) > input.MaximumStartPoseErrorMeters))
+                    result.UnknownRegions.Add("observation pose does not match candidate start pose");
+            }
+
+            if (result.UnknownRegions.Count > 0)
+            {
+                result.ReasonCode = "required_geometry_or_binding_missing";
+                result.Summary = "Clearance is UNKNOWN; missing or unverified: " +
+                    string.Join("; ", result.UnknownRegions) + ".";
+                result.SuggestedObservation = "Refresh the exact run-bound snapshot and provide a conservative articulated-body envelope plus bounded trajectory and stop profile.";
+                return result;
+            }
+
+            var support = observation.ContinuousWheelSupportVerified &&
+                          observation.SupportCoversCandidatePath &&
+                          observation.SupportCapturedTick == observation.CapturedTick &&
+                          Finite(observation.SupportConfidence) &&
+                          observation.SupportConfidence >= MinimumSupportConfidence &&
+                          !string.IsNullOrWhiteSpace(observation.SupportSource);
+            var effectiveRadius = input.Envelope.BoundingRadiusMeters + input.Envelope.CollisionMarginMeters +
+                                  path.MaximumDeviationMeters;
+            if (!Finite(effectiveRadius) || effectiveRadius <= 0)
+            {
+                result.ReasonCode = "invalid_envelope";
+                result.UnknownRegions.Add("effective swept-envelope radius");
+                return result;
+            }
+
+            var points = BuildStoppingPath(path);
+            if (points == null)
+            {
+                result.ReasonCode = "stopping_path_invalid";
+                result.UnknownRegions.Add("bounded stopping trajectory direction");
+                return result;
+            }
+
+            var allSegmentsCovered = true;
+            var minimumClearance = double.PositiveInfinity;
+            for (var segment = 0; segment < points.Count - 1; segment++)
+            {
+                var sweptBounds = SegmentBounds(points[segment], points[segment + 1], effectiveRadius);
+                if (sweptBounds == null)
+                {
+                    result.ReasonCode = "invalid_swept_bounds";
+                    result.UnknownRegions.Add("segment " + segment + " swept bounds");
+                    return result;
+                }
+                result.EvaluatedSegments++;
+                foreach (var obstacle in observation.Obstacles)
+                {
+                    if (obstacle == null || obstacle.Bounds == null || !obstacle.Bounds.IsValid)
+                    {
+                        allSegmentsCovered = false;
+                        result.UnknownRegions.Add("invalid obstacle geometry");
+                        continue;
+                    }
+                    TripwireVector3 obstacleStart, obstacleEnd;
+                    TripwireBounds orientedObstacle;
+                    var hasOrientedBounds = TryProjectOrientedObstacle(obstacle, points[segment],
+                        points[segment + 1], out obstacleStart, out obstacleEnd, out orientedObstacle);
+                    var obstacleBounds = hasOrientedBounds ? orientedObstacle : obstacle.Bounds;
+                    var expandedObstacle = obstacleBounds.Expanded(obstacle.Bounds.UncertaintyMeters);
+                    if (expandedObstacle == null)
+                    {
+                        allSegmentsCovered = false;
+                        result.UnknownRegions.Add("obstacle uncertainty bounds");
+                        continue;
+                    }
+                    var intersects = hasOrientedBounds
+                        ? SegmentIntersectsBounds(obstacleStart, obstacleEnd,
+                            expandedObstacle.Expanded(effectiveRadius))
+                        : SegmentIntersectsBounds(points[segment], points[segment + 1],
+                            expandedObstacle.Expanded(effectiveRadius));
+                    if (intersects)
+                    {
+                        result.Status = VehicleClearanceStatus.Blocked;
+                        result.ReasonCode = "swept_envelope_intersects_obstacle";
+                        result.Summary = "The conservative vehicle envelope intersects observed obstacle geometry; obstacle=" +
+                            (obstacle.Identity ?? obstacle.Bounds.Identity ?? "unknown") +
+                            " bounds=" + BoundsSummary(obstacle.Bounds) +
+                            " maximumUpProjectionM=" + (Finite(obstacle.MaximumUpProjectionMeters)
+                                ? obstacle.MaximumUpProjectionMeters.ToString("R", CultureInfo.InvariantCulture)
+                                : "unknown") + ".";
+                        result.ConflictSegment = segment;
+                        result.ObstacleIdentity = obstacle.Identity ?? obstacle.Bounds.Identity;
+                        result.MinimumClearanceLowerBoundMeters = 0;
+                        result.UnknownRegions.Clear();
+                        result.SuggestedObservation = "Choose a different candidate path or obtain finer geometry if the conservative envelope is too broad.";
+                        return result;
+                    }
+                    var obstacleSweepBounds = hasOrientedBounds
+                        ? SegmentBounds(obstacleStart, obstacleEnd, effectiveRadius)
+                        : sweptBounds;
+                    minimumClearance = Math.Min(minimumClearance,
+                        BoundsGapLowerBound(obstacleSweepBounds, expandedObstacle));
+                }
+
+                var covered = false;
+                var segmentBoundaryClearance = double.NegativeInfinity;
+                foreach (var freeVolume in observation.ObservedFreeVolumes)
+                {
+                    if (freeVolume != null && freeVolume.IsValid &&
+                        freeVolume.Contains(sweptBounds, freeVolume.UncertaintyMeters))
+                    {
+                        covered = true;
+                        segmentBoundaryClearance = Math.Max(segmentBoundaryClearance,
+                            BoundsBoundaryGap(sweptBounds, freeVolume, freeVolume.UncertaintyMeters));
+                    }
+                }
+                if (!covered)
+                {
+                    allSegmentsCovered = false;
+                    result.UnknownRegions.Add("segment " + segment + " swept volume outside observed-clear space");
+                }
+                else minimumClearance = Math.Min(minimumClearance, segmentBoundaryClearance);
+            }
+
+            result.MinimumClearanceLowerBoundMeters = Finite(minimumClearance) ? minimumClearance : double.NaN;
+            if (!support)
+            {
+                result.UnknownRegions.Add("verified wheel contact support through the candidate maneuver");
+                if (string.IsNullOrWhiteSpace(observation.SupportSource))
+                    result.UnknownRegions.Add("authoritative support measurement source");
+            }
+            if (!allSegmentsCovered || !support)
+            {
+                result.Status = VehicleClearanceStatus.Unknown;
+                result.ReasonCode = !support ? "wheel_support_unverified" : "swept_volume_not_fully_observed";
+                result.Summary = !support
+                    ? "Obstacle clearance is insufficient without verified wheel contact support across the maneuver."
+                    : "No observed obstacle conflict was found, but the entire swept volume is not known clear.";
+                result.SuggestedObservation = !support
+                    ? "Verify a bounded central contact patch and adequate surrounding tread support for each wheel along the candidate path, or report support as unknown."
+                    : "Observe the uncovered swept-volume regions with a source that reports bounded 3D geometry.";
+                return result;
+            }
+
+            result.Status = VehicleClearanceStatus.Traversable;
+            result.ReasonCode = "swept_volume_and_support_verified";
+            result.Summary = "The conservative swept volume is inside observed-clear space and continuous wheel support is verified.";
+            result.SuggestedObservation = string.Empty;
+            return result;
+        }
+
+        public static VehicleClearanceResult RayOnlyEvidenceIsUnknown(string candidate, string source,
+            long capturedTick, string reason)
+        {
+            var result = new VehicleClearanceResult
+            {
+                Status = VehicleClearanceStatus.Unknown,
+                Candidate = candidate ?? string.Empty,
+                ReasonCode = "ray_samples_do_not_establish_swept_volume",
+                Summary = reason ?? "Point-ray observations do not establish a vehicle-sized swept volume.",
+                ObservationSource = source ?? string.Empty,
+                ObservationTick = capturedTick,
+                SuggestedObservation = "Acquire bounded 3D obstacle geometry and support evidence for the complete candidate maneuver."
+            };
+            result.UnknownRegions.Add("full physical vehicle envelope through steering and suspension articulation");
+            result.UnknownRegions.Add("observed-clear 3D volumes covering every trajectory segment and stopping distance");
+            result.UnknownRegions.Add("verified wheel contact support through the maneuver");
+            result.UnknownRegions.Add("bounded steering-arc and stopping trajectory");
+            return result;
+        }
+
+        public static bool IsMotionPermitted(VehicleClearanceResult result)
+            => result != null && result.Status == VehicleClearanceStatus.Traversable;
+
+        private static List<TripwireVector3> BuildStoppingPath(TripwireTrajectory path)
+        {
+            if (path == null || !ValidPath(path) || !path.StoppingDistanceBoundKnown ||
+                !Finite(path.StoppingDistanceMeters) || path.StoppingDistanceMeters < 0) return null;
+            var points = new List<TripwireVector3>(path.ReferencePath);
+            if (path.StoppingDistanceMeters <= 0) return points;
+            var start = points[points.Count - 2];
+            var end = points[points.Count - 1];
+            var dx = end.X - start.X;
+            var dy = end.Y - start.Y;
+            var dz = end.Z - start.Z;
+            var length = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (!Finite(length) || length <= 0) return null;
+            points.Add(new TripwireVector3(end.X + dx / length * path.StoppingDistanceMeters,
+                end.Y + dy / length * path.StoppingDistanceMeters,
+                end.Z + dz / length * path.StoppingDistanceMeters));
+            return points;
+        }
+
+        private static bool ValidPath(TripwireTrajectory path)
+        {
+            if (path == null || path.ReferencePath == null || path.ReferencePath.Count < 2) return false;
+            foreach (var point in path.ReferencePath)
+                if (!point.IsFinite) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Static-grid collision cells carry their eight exact world corners. Projecting
+        /// a candidate segment into that cell's orthogonal grid frame avoids treating
+        /// the larger world-axis-aligned bounds of a rotated cell as solid. The caller
+        /// still expands the cell on all three local axes by the conservative vehicle
+        /// radius and any observation uncertainty.
+        /// </summary>
+        private static bool TryProjectOrientedObstacle(TripwireObstacle obstacle,
+            TripwireVector3 start, TripwireVector3 end, out TripwireVector3 projectedStart,
+            out TripwireVector3 projectedEnd, out TripwireBounds localBounds)
+        {
+            projectedStart = new TripwireVector3(double.NaN, double.NaN, double.NaN);
+            projectedEnd = new TripwireVector3(double.NaN, double.NaN, double.NaN);
+            localBounds = null;
+            if (obstacle == null || obstacle.WorldCorners == null || obstacle.WorldCorners.Count != 8 ||
+                !start.IsFinite || !end.IsFinite) return false;
+
+            var corner0 = obstacle.WorldCorners[0];
+            var edgeX = obstacle.WorldCorners[4] - corner0;
+            var edgeY = obstacle.WorldCorners[2] - corner0;
+            var edgeZ = obstacle.WorldCorners[1] - corner0;
+            var lengthX = Length(edgeX);
+            var lengthY = Length(edgeY);
+            var lengthZ = Length(edgeZ);
+            if (!Finite(lengthX) || !Finite(lengthY) || !Finite(lengthZ) ||
+                lengthX <= 1e-6 || lengthY <= 1e-6 || lengthZ <= 1e-6) return false;
+
+            var axisX = edgeX * (1.0 / lengthX);
+            var axisY = edgeY * (1.0 / lengthY);
+            var axisZ = edgeZ * (1.0 / lengthZ);
+            if (Math.Abs(Dot(axisX, axisY)) > 1e-4 || Math.Abs(Dot(axisX, axisZ)) > 1e-4 ||
+                Math.Abs(Dot(axisY, axisZ)) > 1e-4) return false;
+
+            var tolerance = Math.Max(1e-4, Math.Max(lengthX, Math.Max(lengthY, lengthZ)) * 1e-5);
+            for (var x = 0; x < 2; x++)
+            for (var y = 0; y < 2; y++)
+            for (var z = 0; z < 2; z++)
+            {
+                var index = x * 4 + y * 2 + z;
+                var expected = corner0 + (x == 0 ? new TripwireVector3(0, 0, 0) : edgeX) +
+                    (y == 0 ? new TripwireVector3(0, 0, 0) : edgeY) +
+                    (z == 0 ? new TripwireVector3(0, 0, 0) : edgeZ);
+                if (!obstacle.WorldCorners[index].IsFinite ||
+                    Length(obstacle.WorldCorners[index] - expected) > tolerance) return false;
+            }
+
+            var center = corner0 + edgeX * 0.5 + edgeY * 0.5 + edgeZ * 0.5;
+            var startOffset = start - center;
+            var endOffset = end - center;
+            projectedStart = new TripwireVector3(Dot(startOffset, axisX), Dot(startOffset, axisY), Dot(startOffset, axisZ));
+            projectedEnd = new TripwireVector3(Dot(endOffset, axisX), Dot(endOffset, axisY), Dot(endOffset, axisZ));
+            if (!projectedStart.IsFinite || !projectedEnd.IsFinite) return false;
+
+            localBounds = new TripwireBounds
+            {
+                Identity = obstacle.Identity ?? obstacle.Bounds.Identity,
+                Minimum = new TripwireVector3(-lengthX * 0.5, -lengthY * 0.5, -lengthZ * 0.5),
+                Maximum = new TripwireVector3(lengthX * 0.5, lengthY * 0.5, lengthZ * 0.5),
+                UncertaintyMeters = 0
+            };
+            return localBounds.IsValid;
+        }
+
+        private static double Dot(TripwireVector3 left, TripwireVector3 right)
+            => left.X * right.X + left.Y * right.Y + left.Z * right.Z;
+
+        private static double Length(TripwireVector3 value)
+            => Math.Sqrt(Dot(value, value));
+
+        private static TripwireBounds SegmentBounds(TripwireVector3 start, TripwireVector3 end, double radius)
+        {
+            if (!start.IsFinite || !end.IsFinite || !Finite(radius) || radius <= 0) return null;
+            return new TripwireBounds
+            {
+                Minimum = new TripwireVector3(Math.Min(start.X, end.X) - radius,
+                    Math.Min(start.Y, end.Y) - radius, Math.Min(start.Z, end.Z) - radius),
+                Maximum = new TripwireVector3(Math.Max(start.X, end.X) + radius,
+                    Math.Max(start.Y, end.Y) + radius, Math.Max(start.Z, end.Z) + radius)
+            };
+        }
+
+        private static bool SegmentIntersectsBounds(TripwireVector3 start, TripwireVector3 end, TripwireBounds bounds)
+        {
+            if (bounds == null || !bounds.IsValid || !start.IsFinite || !end.IsFinite) return false;
+            var tMinimum = 0.0;
+            var tMaximum = 1.0;
+            return ClipAxis(start.X, end.X - start.X, bounds.Minimum.X, bounds.Maximum.X, ref tMinimum, ref tMaximum) &&
+                   ClipAxis(start.Y, end.Y - start.Y, bounds.Minimum.Y, bounds.Maximum.Y, ref tMinimum, ref tMaximum) &&
+                   ClipAxis(start.Z, end.Z - start.Z, bounds.Minimum.Z, bounds.Maximum.Z, ref tMinimum, ref tMaximum);
+        }
+
+        private static bool ClipAxis(double origin, double delta, double minimum, double maximum,
+            ref double tMinimum, ref double tMaximum)
+        {
+            if (Math.Abs(delta) < 1e-12) return origin >= minimum && origin <= maximum;
+            var first = (minimum - origin) / delta;
+            var second = (maximum - origin) / delta;
+            if (first > second) { var swap = first; first = second; second = swap; }
+            tMinimum = Math.Max(tMinimum, first);
+            tMaximum = Math.Min(tMaximum, second);
+            return tMinimum <= tMaximum;
+        }
+
+        private static double BoundsGapLowerBound(TripwireBounds left, TripwireBounds right)
+        {
+            var dx = Math.Max(0, Math.Max(left.Minimum.X - right.Maximum.X, right.Minimum.X - left.Maximum.X));
+            var dy = Math.Max(0, Math.Max(left.Minimum.Y - right.Maximum.Y, right.Minimum.Y - left.Maximum.Y));
+            var dz = Math.Max(0, Math.Max(left.Minimum.Z - right.Maximum.Z, right.Minimum.Z - left.Maximum.Z));
+            return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        private static double BoundsBoundaryGap(TripwireBounds inner, TripwireBounds outer, double uncertainty)
+        {
+            return Math.Max(0, Math.Min(
+                Math.Min(Math.Min(inner.Minimum.X - outer.Minimum.X, outer.Maximum.X - inner.Maximum.X),
+                    Math.Min(inner.Minimum.Y - outer.Minimum.Y, outer.Maximum.Y - inner.Maximum.Y)),
+                Math.Min(inner.Minimum.Z - outer.Minimum.Z, outer.Maximum.Z - inner.Maximum.Z)) - uncertainty);
+        }
+
+        private static string BoundsSummary(TripwireBounds bounds)
+        {
+            if (bounds == null || !bounds.IsValid) return "unknown";
+            return "[" + VectorSummary(bounds.Minimum) + ";" + VectorSummary(bounds.Maximum) + "]";
+        }
+
+        private static string VectorSummary(TripwireVector3 value)
+        {
+            return value.X.ToString("R", CultureInfo.InvariantCulture) + "," +
+                   value.Y.ToString("R", CultureInfo.InvariantCulture) + "," +
+                   value.Z.ToString("R", CultureInfo.InvariantCulture);
+        }
+
+        private static bool Finite(double value)
+            => !double.IsNaN(value) && !double.IsInfinity(value);
+    }
+
+    public sealed class VehicleClearanceInput
+    {
+        public TripwireVehicleEnvelope Envelope;
+        public TripwireTrajectory Trajectory;
+        public TripwireObservation Observation;
+        public TripwireBinding ExpectedBinding;
+        public long CurrentTick;
+        public long MaximumObservationAgeTicks = 20;
+        public double MaximumStartPoseErrorMeters = 0.15;
+    }
+}

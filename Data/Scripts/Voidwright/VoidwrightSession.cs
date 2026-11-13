@@ -17,6 +17,7 @@ namespace Voidwright
         private RoutePreviewManager previews;
         private NavigationControllerRegistry navigationControllers;
         private AgentCoreSnapshotFileExporter snapshotExporter;
+        private GroundClearanceObservationProducer groundClearanceObservations;
         private BlockLifecycleDiagnosticExporter blockLifecycleDiagnostic;
         private VirtualCameraMarkerManager cameraMarkers;
         private VoidwrightLabPreflight labPreflight;
@@ -46,6 +47,7 @@ namespace Voidwright
             var labRunId = BootstrapValue(bootstrap, "runId");
             var fixtureId = BootstrapValue(bootstrap, "fixtureId");
             snapshotExporter = new AgentCoreSnapshotFileExporter(sessionLivenessSessionId, labRunId, fixtureId, bootstrapNonce);
+            groundClearanceObservations = new GroundClearanceObservationProducer();
             var diagnosticTarget = ReadBlockLifecycleTarget(fixtureId);
             if (diagnosticTarget != null)
                 blockLifecycleDiagnostic = new BlockLifecycleDiagnosticExporter(diagnosticTarget,
@@ -62,7 +64,10 @@ namespace Voidwright
             TryRegisterTelemetryConsentUi();
             if (MyAPIGateway.Utilities != null && !MyAPIGateway.Utilities.IsDedicated)
                 MyAPIGateway.Utilities.ShowMessage("Voidwright", "observation loaded; place an Agent Core to enroll a grid");
-            MyLog.Default.WriteLineAndConsole("Voidwright: observation loaded; Agent Core enrollment is read-only and control adapters are inactive.");
+            var role = labPreflight == null
+                ? "read-only and control adapters are inactive"
+                : "lab-control capable; actuator commands remain gated by exact live preflight";
+            MyLog.Default.WriteLineAndConsole("Voidwright: observation loaded; Agent Core enrollment is " + role + ".");
         }
 
         private static string ReadLabBootstrap()
@@ -171,6 +176,8 @@ namespace Voidwright
             foreach (var controller in snapshots)
             {
                 active.Add(controller.EntityId);
+                if (groundClearanceObservations != null && controller.Agent != null)
+                    groundClearanceObservations.Update(controller.Agent, simulationTick);
                 var signature = controller.Signature();
                 string previous;
                 if (controllerSignatures.TryGetValue(controller.EntityId, out previous) && previous == signature)
@@ -224,6 +231,8 @@ namespace Voidwright
             var liveness = new VoidwrightSessionLiveness
             {
                 SessionId = sessionLivenessSessionId,
+                RunId = labPreflight == null ? string.Empty : labPreflight.LivenessRunId,
+                OperationId = labPreflight == null ? string.Empty : labPreflight.LivenessOperationId,
                 SimulationTick = tick,
                 PublishedUtc = DateTime.UtcNow,
                 PreflightState = state,

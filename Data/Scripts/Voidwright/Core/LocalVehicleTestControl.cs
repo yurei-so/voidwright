@@ -9,15 +9,80 @@ namespace Voidwright.Core
     public static class LocalVehicleTestBindingPolicy
     {
         public const string FreshInstance = "land-local-test-v4r1-blue-20261022-a";
+        public const string SmoothWInstance = "land-nav-smooth-20261024-w";
         public const long GridId = 105034224363529183L;
         public const long ControllerId = 83468039688685570L;
         public const long CameraId = 0L;
         public const long FreshInstanceCameraId = 91077977706459680L;
+        public const long SmoothWGridId = 73396920176713659L;
+        public const long SmoothWControllerId = 109757373872418233L;
+        public const long SmoothWCameraId = 74011513536052165L;
+        public const long SmoothWAgentCoreId = 159134837473620100L;
+        public static readonly long[] SmoothWSuspensionIds =
+        { 104326076815143335L, 137181966790677954L, 102601932682680356L, 141177257262231226L };
+        public static readonly long[] SmoothWWheelGridIds =
+        { 86279095475440907L, 120341680601426260L, 87749304427643886L, 99652660869926896L };
 
         public static long CameraIdFor(string instance)
         {
-            return string.Equals(instance, FreshInstance, StringComparison.Ordinal)
-                ? FreshInstanceCameraId : CameraId;
+            if (string.Equals(instance, FreshInstance, StringComparison.Ordinal)) return FreshInstanceCameraId;
+            if (string.Equals(instance, SmoothWInstance, StringComparison.Ordinal)) return SmoothWCameraId;
+            return 0;
+        }
+
+        public static bool IsSupportedInstance(string instance)
+        {
+            return string.Equals(instance, FreshInstance, StringComparison.Ordinal) ||
+                string.Equals(instance, SmoothWInstance, StringComparison.Ordinal);
+        }
+
+        public static bool ShouldUpdateDiscoveryBootstrap(bool readOnlyBaseline, string commandKind)
+        {
+            return readOnlyBaseline && string.Equals(commandKind, "discovery-only", StringComparison.Ordinal);
+        }
+
+        public static bool ShouldRouteSmoothWNavigationToHostReview(bool localVehicleTestMode,
+            string instance, bool hostActivationWritten, string commandKind, string motionOwner)
+        {
+            if (!localVehicleTestMode ||
+                !string.Equals(instance, SmoothWInstance, StringComparison.Ordinal) ||
+                !hostActivationWritten ||
+                !ModOwnedCommandRoutingPolicy.ShouldHostReview(commandKind, motionOwner))
+                return false;
+
+            // Stage-two read-only preflight must use the same host review loop
+            // as W navigation so the host can validate the fresh mod heartbeat
+            // and publish its matching approval. This lane performs no writes.
+            if (string.Equals(commandKind, "preflight-only", StringComparison.Ordinal))
+                return string.Equals(motionOwner, "voidwright-mod", StringComparison.Ordinal);
+
+            return string.Equals(commandKind, "drive-to-coordinate-depth", StringComparison.Ordinal);
+        }
+
+        public static long GridIdFor(string instance)
+        {
+            return string.Equals(instance, FreshInstance, StringComparison.Ordinal) ? GridId :
+                string.Equals(instance, SmoothWInstance, StringComparison.Ordinal) ? SmoothWGridId : 0;
+        }
+
+        public static long ControllerIdFor(string instance)
+        {
+            return string.Equals(instance, FreshInstance, StringComparison.Ordinal) ? ControllerId :
+                string.Equals(instance, SmoothWInstance, StringComparison.Ordinal) ? SmoothWControllerId : 0;
+        }
+
+        public static IList<long> WheelIdsFor(string instance)
+        {
+            return string.Equals(instance, FreshInstance, StringComparison.Ordinal) ? WheelIds :
+                string.Equals(instance, SmoothWInstance, StringComparison.Ordinal) ? SmoothWSuspensionIds :
+                new long[0];
+        }
+
+        public static IList<long> WheelGridIdsFor(string instance)
+        {
+            return string.Equals(instance, FreshInstance, StringComparison.Ordinal) ? WheelGridIds :
+                string.Equals(instance, SmoothWInstance, StringComparison.Ordinal) ? SmoothWWheelGridIds :
+                new long[0];
         }
 
         public static readonly long[] WheelIds =
@@ -49,28 +114,42 @@ namespace Voidwright.Core
             return seen.Count == FixtureModIds.Length;
         }
 
+        public static bool HasExactModAllowlistForInstance(string instance, IList<ulong> observed)
+        {
+            return IsSupportedInstance(instance) && HasExactModAllowlist(observed);
+        }
+
         public static bool IsExactRun(string instance, string expectedRunId, string observedRunId,
             long gridId, long controllerId, long cameraId)
         {
-            return string.Equals(instance, FreshInstance, StringComparison.Ordinal) &&
+            return IsSupportedInstance(instance) &&
                 Hex32(expectedRunId) && string.Equals(expectedRunId, observedRunId, StringComparison.Ordinal) &&
-                gridId == GridId && controllerId == ControllerId && cameraId == CameraIdFor(instance);
+                gridId == GridIdFor(instance) && controllerId == ControllerIdFor(instance) &&
+                cameraId == CameraIdFor(instance);
         }
 
         public static bool HasExactWheelMap(IList<long> wheelIds, IList<long> wheelGridIds)
         {
-            if (wheelIds == null || wheelGridIds == null || wheelIds.Count != WheelIds.Length ||
-                wheelGridIds.Count != WheelGridIds.Length) return false;
+            return HasExactWheelMap(FreshInstance, wheelIds, wheelGridIds);
+        }
+
+        public static bool HasExactWheelMap(string instance, IList<long> wheelIds, IList<long> wheelGridIds)
+        {
+            var expectedWheelIds = WheelIdsFor(instance);
+            var expectedWheelGridIds = WheelGridIdsFor(instance);
+            if (wheelIds == null || wheelGridIds == null || expectedWheelIds.Count == 0 ||
+                wheelIds.Count != expectedWheelIds.Count || wheelGridIds.Count != expectedWheelGridIds.Count) return false;
             var seen = new HashSet<int>();
             for (var index = 0; index < wheelIds.Count; index++)
             {
                 var found = -1;
-                for (var expected = 0; expected < WheelIds.Length; expected++)
-                    if (WheelIds[expected] == wheelIds[index] && WheelGridIds[expected] == wheelGridIds[index])
+                for (var expected = 0; expected < expectedWheelIds.Count; expected++)
+                    if (expectedWheelIds[expected] == wheelIds[index] &&
+                        expectedWheelGridIds[expected] == wheelGridIds[index])
                     { found = expected; break; }
                 if (found < 0 || !seen.Add(found)) return false;
             }
-            return seen.Count == WheelIds.Length;
+            return seen.Count == expectedWheelIds.Count;
         }
 
         public static bool AreSubgridsStationary(IList<double> linearSpeeds, IList<double> angularSpeeds,

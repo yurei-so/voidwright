@@ -10,9 +10,18 @@ namespace Voidwright.Core
     public sealed class AgentWireframeModel
     {
         public string AgentId;
+        public long ReferenceEntityId;
         public long CapturedSimulationTick;
         public bool SourceSnapshotComplete = true;
+        public bool AssemblyInventoryComplete = true;
         public readonly List<AgentWireframeBlock> Blocks = new List<AgentWireframeBlock>();
+        // Nominal wheel-subgrid cell geometry for the vehicle portrait only. These boxes are
+        // never promoted to tire collision dimensions; the measured footprint lives separately.
+        public readonly List<AgentWireframeBlock> WheelBlocks = new List<AgentWireframeBlock>();
+        // Geometry from physical-group grids whose vehicle membership is not established.
+        public readonly List<AgentWireframeBlock> UnclassifiedAssemblyBlocks = new List<AgentWireframeBlock>();
+        public readonly List<WheelFootprintEvidence> WheelFootprints = new List<WheelFootprintEvidence>();
+        public readonly List<VehicleAssemblyMember> AssemblyMembers = new List<VehicleAssemblyMember>();
     }
 
     /// <summary>Eight corners in the Agent Core's right/up/forward coordinate frame.</summary>
@@ -25,6 +34,8 @@ namespace Voidwright.Core
         public float DamageRatio;
         public bool IsFunctional;
         public bool HasIntegrityData;
+        public bool IsWheelVisualProxy;
+        public bool IsUnclassifiedAssemblyProxy;
         public readonly List<AgentWireframePoint> Corners = new List<AgentWireframePoint>(8);
     }
 
@@ -93,7 +104,7 @@ namespace Voidwright.Core
         private const string BackgroundColor = "#101722";
         private const string PanelColor = "#172230";
         private const int SvgWidth = 1440;
-        private const int SvgHeight = 500;
+        private const int SvgHeight = 600;
 
         private enum ProfileAxis
         {
@@ -120,8 +131,12 @@ namespace Voidwright.Core
             public string Name;
             public string HorizontalLabel;
             public string VerticalLabel;
-            public ProfileAxis Horizontal;
-            public ProfileAxis Vertical;
+            public double HorizontalRight;
+            public double HorizontalUp;
+            public double HorizontalForward;
+            public double VerticalRight;
+            public double VerticalUp;
+            public double VerticalForward;
             public int X;
             public int Y;
             public int Width;
@@ -137,7 +152,7 @@ namespace Voidwright.Core
             AgentWireframeVisualizationMode visualizationMode = AgentWireframeVisualizationMode.Structural)
         {
             if (model == null) throw new ArgumentNullException("model");
-            if (model.Blocks.Count > MaximumInputBlocks)
+            if ((long)model.Blocks.Count + model.WheelBlocks.Count + model.UnclassifiedAssemblyBlocks.Count > MaximumInputBlocks)
                 throw new ArgumentException("Wireframe input block count exceeds the bounded limit.", "model");
             if (model.AgentId != null && model.AgentId.Length > 128)
                 throw new ArgumentException("Agent identity exceeds the bounded wireframe metadata length.", "model");
@@ -159,7 +174,7 @@ namespace Voidwright.Core
 
             var renderBlocks = new List<RenderBlock>();
             var malformedGeometry = false;
-            foreach (var block in model.Blocks)
+            foreach (var block in model.Blocks.Concat(model.WheelBlocks).Concat(model.UnclassifiedAssemblyBlocks))
             {
                 if (block == null || block.Corners.Count != 8 || block.Corners.Any(point => !Finite(point.X) || !Finite(point.Y) || !Finite(point.Z)))
                 {
@@ -169,7 +184,8 @@ namespace Voidwright.Core
                 var selectionColor = SelectColor(block, validated);
                 var color = selectionColor ?? (visualizationMode == AgentWireframeVisualizationMode.Damage
                     ? DamageColor(block)
-                    : null);
+                    : (block.IsWheelVisualProxy ? "#6E9BFF" :
+                       (block.IsUnclassifiedAssemblyProxy ? "#FFB547" : null)));
                 renderBlocks.Add(new RenderBlock
                 {
                     Source = block,
@@ -189,22 +205,25 @@ namespace Voidwright.Core
             if (renderBlocks.Count > MaximumBlocks)
                 renderBlocks.RemoveRange(MaximumBlocks, renderBlocks.Count - MaximumBlocks);
 
+            var panelWidth = 350;
+            var panelHeight = 260;
             var projections = new[]
             {
-                new Projection { Name = "top", HorizontalLabel = "RIGHT", VerticalLabel = "FORWARD", Horizontal = ProfileAxis.Right, Vertical = ProfileAxis.Forward, X = 16, Y = 62, Width = 456, Height = 420 },
-                new Projection { Name = "side", HorizontalLabel = "FORWARD", VerticalLabel = "UP", Horizontal = ProfileAxis.Forward, Vertical = ProfileAxis.Up, X = 492, Y = 62, Width = 456, Height = 420 },
-                new Projection { Name = "front", HorizontalLabel = "RIGHT", VerticalLabel = "UP", Horizontal = ProfileAxis.Right, Vertical = ProfileAxis.Up, X = 968, Y = 62, Width = 456, Height = 420 }
+                View("front", "RIGHT", "UP", 1, 0, 0, 0, 1, 0, 16, 62, panelWidth, panelHeight),
+                View("rear", "LEFT", "UP", -1, 0, 0, 0, 1, 0, 374, 62, panelWidth, panelHeight),
+                View("left", "FORWARD", "UP", 0, 0, 1, 0, 1, 0, 732, 62, panelWidth, panelHeight),
+                View("right", "BACKWARD", "UP", 0, 0, -1, 0, 1, 0, 1090, 62, panelWidth, panelHeight),
+                View("top", "RIGHT", "FORWARD", 1, 0, 0, 0, 0, 1, 16, 330, panelWidth, panelHeight),
+                View("bottom", "RIGHT", "BACKWARD", 1, 0, 0, 0, 0, -1, 374, 330, panelWidth, panelHeight),
+                View("isometric", "DIAGONAL", "UP / DEPTH", 0.7071067811865476, 0, -0.7071067811865476,
+                    -0.4082482904638631, 0.8164965809277261, -0.4082482904638631, 732, 330, 708, panelHeight)
             };
 
             foreach (var projection in projections)
                 FitProjection(projection, renderBlocks);
 
-            var pathGroups = new[]
-            {
-                new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase),
-                new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase),
-                new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase)
-            };
+            var pathGroups = projections.Select(_ =>
+                new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase)).ToArray();
             var selectedBlockCount = 0;
             var renderedBlockCount = 0;
             var drawnBlocks = new List<AgentWireframeBlock>();
@@ -255,7 +274,8 @@ namespace Voidwright.Core
                     ? knownIntegrity.Count(block => !block.IsFunctional) : 0,
                 UnknownIntegrityBlocks = visualizationMode == AgentWireframeVisualizationMode.Damage
                     ? integrityBlocks.Count - knownIntegrity.Count : 0,
-                Truncated = truncated || model.Blocks.Count > MaximumBlocks
+                Truncated = truncated || model.Blocks.Count + model.WheelBlocks.Count +
+                    model.UnclassifiedAssemblyBlocks.Count > MaximumBlocks
             };
         }
 
@@ -338,8 +358,8 @@ namespace Voidwright.Core
             var maxY = double.MinValue;
             foreach (var point in points)
             {
-                var x = Axis(point, projection.Horizontal);
-                var y = Axis(point, projection.Vertical);
+                var x = Horizontal(point, projection);
+                var y = Vertical(point, projection);
                 minX = Math.Min(minX, x);
                 maxX = Math.Max(maxX, x);
                 minY = Math.Min(minY, y);
@@ -358,8 +378,8 @@ namespace Voidwright.Core
         {
             var projected = block.Corners.Select(point => new ProjectedPoint
             {
-                X = Axis(point, projection.Horizontal),
-                Y = Axis(point, projection.Vertical)
+                X = Horizontal(point, projection),
+                Y = Vertical(point, projection)
             }).ToList();
             var hull = ConvexHull(projected);
             if (hull.Count == 0) return "";
@@ -414,15 +434,24 @@ namespace Voidwright.Core
         private static double Cross(ProjectedPoint origin, ProjectedPoint a, ProjectedPoint b)
             => (a.X - origin.X) * (b.Y - origin.Y) - (a.Y - origin.Y) * (b.X - origin.X);
 
-        private static double Axis(AgentWireframePoint point, ProfileAxis axis)
-        {
-            switch (axis)
+        private static Projection View(string name, string horizontalLabel, string verticalLabel,
+            double hr, double hu, double hf, double vr, double vu, double vf,
+            int x, int y, int width, int height)
+            => new Projection
             {
-                case ProfileAxis.Right: return point.X;
-                case ProfileAxis.Up: return point.Y;
-                default: return point.Z;
-            }
-        }
+                Name = name, HorizontalLabel = horizontalLabel, VerticalLabel = verticalLabel,
+                HorizontalRight = hr, HorizontalUp = hu, HorizontalForward = hf,
+                VerticalRight = vr, VerticalUp = vu, VerticalForward = vf,
+                X = x, Y = y, Width = width, Height = height
+            };
+
+        private static double Horizontal(AgentWireframePoint point, Projection projection)
+            => point.X * projection.HorizontalRight + point.Y * projection.HorizontalUp +
+               point.Z * projection.HorizontalForward;
+
+        private static double Vertical(AgentWireframePoint point, Projection projection)
+            => point.X * projection.VerticalRight + point.Y * projection.VerticalUp +
+               point.Z * projection.VerticalForward;
 
         private static string BuildSvg(
             AgentWireframeModel model,
@@ -439,7 +468,7 @@ namespace Voidwright.Core
                 .Append("\" height=\"").Append(SvgHeight).Append("\" viewBox=\"0 0 ").Append(SvgWidth).Append(' ').Append(SvgHeight)
                 .Append("\" role=\"img\" aria-labelledby=\"title description\">");
             builder.Append("<title id=\"title\">Voidwright agent wireframe: ").Append(Xml(model.AgentId)).Append("</title>");
-            builder.Append("<desc id=\"description\">Three orthographic projections, captured at simulation tick ")
+            builder.Append("<desc id=\"description\">Seven vehicle views, captured at simulation tick ")
                 .Append(model.CapturedSimulationTick.ToString(CultureInfo.InvariantCulture)).Append(". Rendered ")
                 .Append(renderedBlocks).Append(" blocks; selected ").Append(selectedBlocks).Append("; ")
                 .Append(truncated ? "geometry truncated" : "complete geometry").Append(". Mode: ")
@@ -448,14 +477,16 @@ namespace Voidwright.Core
                     ? (model.SourceSnapshotComplete
                         ? "Colors represent current observed integrity only; no historical destruction is inferred."
                         : "Incomplete coverage: omitted block state is unknown; colors represent current observed integrity only and no historical destruction is inferred.")
-                    : "Structural geometry only.")
+                    : "Structural and nominal wheel-grid portrait geometry only; wheel boxes are not verified tire collision shapes.")
                 .Append("</desc>");
             builder.Append("<rect width=\"100%\" height=\"100%\" fill=\"").Append(BackgroundColor).Append("\"/>");
-            builder.Append("<text x=\"20\" y=\"30\" fill=\"#E7EDF5\" font-family=\"sans-serif\" font-size=\"18\" font-weight=\"700\">VOIDWRIGHT BODY · ")
+            builder.Append("<text x=\"20\" y=\"30\" fill=\"#E7EDF5\" font-family=\"sans-serif\" font-size=\"18\" font-weight=\"700\">VOIDWRIGHT VEHICLE · ")
                 .Append(Xml(model.AgentId)).Append("</text>");
             builder.Append("<text x=\"20\" y=\"50\" fill=\"#A5B2C3\" font-family=\"sans-serif\" font-size=\"12\">tick ")
                 .Append(model.CapturedSimulationTick.ToString(CultureInfo.InvariantCulture)).Append(" · ").Append(renderedBlocks).Append("/")
-                .Append(model.Blocks.Count).Append(" blocks · ").Append(selectedBlocks).Append(" selected · ")
+                .Append(model.Blocks.Count).Append(" body blocks + ").Append(model.WheelBlocks.Count)
+                .Append(" nominal wheel-grid blocks + ").Append(model.UnclassifiedAssemblyBlocks.Count)
+                .Append(" unclassified blocks · ").Append(selectedBlocks).Append(" selected · ")
                 .Append(visualizationMode == "damage" ? "DAMAGE MAP" : "STRUCTURAL MAP")
                 .Append(truncated ? " · TRUNCATED" : "").Append("</text>");
 
