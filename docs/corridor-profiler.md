@@ -19,8 +19,9 @@ The core suite can export five JSON records by setting
 `VOIDWRIGHT_TRACE_FIXTURE_DIR` while running `Voidwright.CoreTests`: traversable,
 narrow-valid, blocked, stale-geometry, and unknown-support. The narrow-valid
 fixture tests a tight observed free-space bound; the evaluator returns its own
-TRAVERSABLE classification and clearance lower bound. The viewer intentionally
-does not impose a separate narrow threshold.
+TRAVERSABLE decision and labels its diagnostic band NARROW when either measured
+side margin is no greater than the envelope's configured collision margin.
+This band is display metadata and does not change the traversal decision.
 
 The archived Red Truck log at
 `artifacts/smooth-operator-20261024-followup/red-route-revalidated/game.log`

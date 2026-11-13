@@ -21,7 +21,8 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         page = clearance_trace_viewer.render(trace)
         self.assertIn("wall-A · evaluator conflict", page)
         self.assertIn("wall-B · observed geometry", page)
-        self.assertIn("UNKNOWN · evaluator did not provide station-wise", page)
+        self.assertIn("Available left", page)
+        self.assertIn("UNKNOWN", page)
 
     def test_evaluator_generated_blocked_fixture_preserves_visual_decision(self):
         fixture = Path(__file__).parent / "fixtures/corridor-profiler/blocked.json"
@@ -44,6 +45,9 @@ class ClearanceTraceViewerTests(unittest.TestCase):
                 self.assertEqual(trace["status"], status)
                 page = clearance_trace_viewer.render(trace)
                 self.assertIn("Evaluator decision: " + status, page)
+        narrow = json.loads((root/"narrow-valid.json").read_text())
+        self.assertEqual(narrow["status"], "TRAVERSABLE")
+        self.assertEqual(narrow["segments"][0]["profileClass"], "NARROW")
 
     def test_rejects_wrong_schema(self):
         with self.assertRaises(ValueError):

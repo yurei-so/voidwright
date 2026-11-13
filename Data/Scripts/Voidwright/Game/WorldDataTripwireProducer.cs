@@ -392,6 +392,8 @@ namespace Voidwright.Game
             {
                 Candidate = reversing ? "W reverse candidate" : "W forward candidate",
                 ReferenceEntityId = referenceEntityId,
+                GravityUp = ToTripwire(up),
+                GravityUpKnown = true,
                 DeviationBoundKnown = true,
                 // The line segments approximate the modelled bicycle arc. This
                 // sagitta bound inflates the vehicle envelope between adjacent

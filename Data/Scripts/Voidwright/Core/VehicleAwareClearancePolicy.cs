@@ -216,6 +216,8 @@ namespace Voidwright.Core
     {
         public string Candidate;
         public long ReferenceEntityId;
+        public TripwireVector3 GravityUp;
+        public bool GravityUpKnown;
         public readonly List<TripwireVector3> ReferencePath = new List<TripwireVector3>();
         public bool DeviationBoundKnown;
         public double MaximumDeviationMeters;
@@ -317,9 +319,13 @@ namespace Voidwright.Core
         public TripwireVector3 Start, End;
         public TripwireBounds EvaluatedSweptBounds;
         public string Status = "UNKNOWN";
+        public string ProfileClass = "UNKNOWN";
         public string ObstacleIdentity;
         public TripwireBounds ObstacleBounds;
         public double ClearanceLowerBoundMeters = double.NaN;
+        public double RequiredHalfWidthMeters = double.NaN;
+        public double AvailableLeftMeters = double.NaN, AvailableRightMeters = double.NaN;
+        public double LeftMarginMeters = double.NaN, RightMarginMeters = double.NaN;
     }
 
     /// <summary>
@@ -475,6 +481,7 @@ namespace Voidwright.Core
                     if (intersects)
                     {
                         segmentEvidence.Status = "BLOCKED";
+                        segmentEvidence.ProfileClass = "BLOCKED";
                         segmentEvidence.ObstacleIdentity = obstacle.Identity ?? obstacle.Bounds.Identity;
                         segmentEvidence.ObstacleBounds = CloneBounds(expandedObstacle);
                         segmentEvidence.ClearanceLowerBoundMeters = 0;
@@ -502,6 +509,14 @@ namespace Voidwright.Core
 
                 var covered = false;
                 var segmentBoundaryClearance = double.NegativeInfinity;
+                var bestSideMargin = double.NegativeInfinity;
+                var lateralKnown = path.GravityUpKnown && path.GravityUp.IsFinite;
+                var direction = points[segment + 1] - points[segment];
+                var lateral = lateralKnown ? Cross(path.GravityUp, direction) : new TripwireVector3(0,0,0);
+                var lateralLength = Math.Sqrt(lateral.X*lateral.X + lateral.Y*lateral.Y + lateral.Z*lateral.Z);
+                lateralKnown = lateralKnown && Finite(lateralLength) && lateralLength > 1e-9;
+                if (lateralKnown) lateral = lateral * (1.0 / lateralLength);
+                segmentEvidence.RequiredHalfWidthMeters = effectiveRadius;
                 foreach (var freeVolume in observation.ObservedFreeVolumes)
                 {
                     if (freeVolume != null && freeVolume.IsValid &&
@@ -510,6 +525,20 @@ namespace Voidwright.Core
                         covered = true;
                         segmentBoundaryClearance = Math.Max(segmentBoundaryClearance,
                             BoundsBoundaryGap(sweptBounds, freeVolume, freeVolume.UncertaintyMeters));
+                        if (lateralKnown)
+                        {
+                            var center = (points[segment] + points[segment + 1]) * 0.5;
+                            double left, right;
+                            if (RayBoundsDistances(center, lateral, freeVolume, freeVolume.UncertaintyMeters, out left, out right) &&
+                                Math.Min(left, right) - effectiveRadius > bestSideMargin)
+                            {
+                                bestSideMargin = Math.Min(left, right) - effectiveRadius;
+                                segmentEvidence.AvailableLeftMeters = left;
+                                segmentEvidence.AvailableRightMeters = right;
+                                segmentEvidence.LeftMarginMeters = left - effectiveRadius;
+                                segmentEvidence.RightMarginMeters = right - effectiveRadius;
+                            }
+                        }
                     }
                 }
                 if (!covered)
@@ -521,6 +550,11 @@ namespace Voidwright.Core
                 {
                     segmentEvidence.Status = "TRAVERSABLE";
                     segmentEvidence.ClearanceLowerBoundMeters = segmentBoundaryClearance;
+                    if (lateralKnown && !double.IsNaN(segmentEvidence.LeftMarginMeters) &&
+                        !double.IsNaN(segmentEvidence.RightMarginMeters))
+                        segmentEvidence.ProfileClass = Math.Min(segmentEvidence.LeftMarginMeters,
+                            segmentEvidence.RightMarginMeters) <= input.Envelope.CollisionMarginMeters
+                            ? "NARROW" : "TRAVERSABLE";
                     minimumClearance = Math.Min(minimumClearance, segmentBoundaryClearance);
                 }
             }
@@ -737,6 +771,30 @@ namespace Voidwright.Core
         private static bool Finite(double value)
             => !double.IsNaN(value) && !double.IsInfinity(value);
 
+        private static TripwireVector3 Cross(TripwireVector3 a, TripwireVector3 b)
+            => new TripwireVector3(a.Y*b.Z-a.Z*b.Y, a.Z*b.X-a.X*b.Z, a.X*b.Y-a.Y*b.X);
+
+        private static bool RayBoundsDistances(TripwireVector3 origin, TripwireVector3 axis,
+            TripwireBounds bounds, double uncertainty, out double negative, out double positive)
+        {
+            negative = positive = double.NaN;
+            if (bounds == null || !bounds.IsValid || !Finite(uncertainty) || uncertainty < 0) return false;
+            var min = new TripwireVector3(bounds.Minimum.X+uncertainty,bounds.Minimum.Y+uncertainty,bounds.Minimum.Z+uncertainty);
+            var max = new TripwireVector3(bounds.Maximum.X-uncertainty,bounds.Maximum.Y-uncertainty,bounds.Maximum.Z-uncertainty);
+            var n = double.PositiveInfinity; var p = double.PositiveInfinity;
+            var o = new[] {origin.X,origin.Y,origin.Z}; var d = new[] {axis.X,axis.Y,axis.Z};
+            var lo = new[] {min.X,min.Y,min.Z}; var hi = new[] {max.X,max.Y,max.Z};
+            for (var i=0;i<3;i++)
+            {
+                if (Math.Abs(d[i]) < 1e-12) { if (o[i] < lo[i] || o[i] > hi[i]) return false; continue; }
+                var a=(lo[i]-o[i])/d[i]; var b=(hi[i]-o[i])/d[i];
+                if (d[i] > 0) { p=Math.Min(p,b); n=Math.Min(n,-a); }
+                else { p=Math.Min(p,a); n=Math.Min(n,-b); }
+            }
+            if (!Finite(n) || !Finite(p) || n < 0 || p < 0) return false;
+            negative=n; positive=p; return true;
+        }
+
         private static TripwireBounds CloneBounds(TripwireBounds value) => value == null ? null : new TripwireBounds
         {
             Identity = value.Identity, Minimum = value.Minimum, Maximum = value.Maximum,
@@ -827,7 +885,10 @@ namespace Voidwright.Core
                     trace.CollisionMarginMeters = input.Envelope.CollisionMarginMeters;
                 }
                 if (input.Trajectory != null)
+                {
                     trace.CandidatePath.AddRange(input.Trajectory.ReferencePath);
+                    if (!input.Trajectory.GravityUpKnown) trace.UnknownRegions.Add("gravity-up axis for lateral profile");
+                }
                 if (input.Observation != null)
                 {
                     foreach (var volume in input.Observation.ObservedFreeVolumes)
@@ -842,9 +903,12 @@ namespace Voidwright.Core
                 {
                     Index = segment.Index, Start = segment.Start, End = segment.End,
                     EvaluatedSweptBounds = segment.EvaluatedSweptBounds == null ? null : Clone(segment.EvaluatedSweptBounds),
-                    Status = segment.Status, ObstacleIdentity = segment.ObstacleIdentity,
+                    Status = segment.Status, ProfileClass = segment.ProfileClass, ObstacleIdentity = segment.ObstacleIdentity,
                     ObstacleBounds = segment.ObstacleBounds == null ? null : Clone(segment.ObstacleBounds),
-                    ClearanceLowerBoundMeters = segment.ClearanceLowerBoundMeters
+                    ClearanceLowerBoundMeters = segment.ClearanceLowerBoundMeters,
+                    RequiredHalfWidthMeters = segment.RequiredHalfWidthMeters,
+                    AvailableLeftMeters = segment.AvailableLeftMeters, AvailableRightMeters = segment.AvailableRightMeters,
+                    LeftMarginMeters = segment.LeftMarginMeters, RightMarginMeters = segment.RightMarginMeters
                 });
             return trace;
         }
@@ -890,9 +954,13 @@ namespace Voidwright.Core
                 b.Append("{\"index\":").Append(s.Index.ToString(CultureInfo.InvariantCulture)).Append(",\"start\":"); Vector(b,s.Start);
                 b.Append(",\"end\":"); Vector(b,s.End); b.Append(",\"sweptBounds\":");
                 if (s.EvaluatedSweptBounds == null) b.Append("null"); else Bounds(b,s.EvaluatedSweptBounds);
-                Add(b,"status",s.Status); Add(b,"obstacleIdentity",s.ObstacleIdentity);
+                Add(b,"status",s.Status); Add(b,"profileClass",s.ProfileClass); Add(b,"obstacleIdentity",s.ObstacleIdentity);
                 b.Append(",\"obstacleBounds\":"); if (s.ObstacleBounds == null) b.Append("null"); else Bounds(b,s.ObstacleBounds);
-                Number(b,"clearanceLowerBoundMeters",s.ClearanceLowerBoundMeters); b.Append('}');
+                Number(b,"clearanceLowerBoundMeters",s.ClearanceLowerBoundMeters);
+                Number(b,"requiredHalfWidthMeters",s.RequiredHalfWidthMeters);
+                Number(b,"availableLeftMeters",s.AvailableLeftMeters); Number(b,"availableRightMeters",s.AvailableRightMeters);
+                Number(b,"leftMarginMeters",s.LeftMarginMeters); Number(b,"rightMarginMeters",s.RightMarginMeters);
+                b.Append('}');
             }
             b.Append("],\"lateralWidthProfile\":{\"status\":\"UNKNOWN\",\"reason\":").Append(Q(LateralWidthProfile)).Append("}");
             Add(b, "sourceBuildHash", SourceBuildHash); Add(b, "sourceArtifactHash", SourceArtifactHash);

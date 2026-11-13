@@ -6297,6 +6297,8 @@ static class Program
         {
             Candidate = "offline-candidate",
             ReferenceEntityId = 1003,
+            GravityUp = new TripwireVector3(0,1,0),
+            GravityUpKnown = true,
             DeviationBoundKnown = true,
             MaximumDeviationMeters = 0,
             StoppingDistanceBoundKnown = true,
