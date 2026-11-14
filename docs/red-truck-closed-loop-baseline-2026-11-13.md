@@ -327,3 +327,35 @@ duplicate indices. The full Python suite passes 77/77. The read-only Voidwright 
 checked again and still reports the configured snapshot absent; Agent Core
 listing returns the same missing-file condition. No live Red data, service
 change, or vehicle operation occurred.
+
+## Follow-up: second clone-only stationary discovery (2026-11-14 UTC)
+
+A second disposable clone, `land-red-observe-20261113-d`, was created under
+the separately approved clone-only stationary-observation scope. Its
+discovery-only run had `command=null`, no operation ID or operation events,
+and an `actuator inactive` marker. Agent Core snapshots at ticks 7300 and
+10900 are 60 seconds apart and record identical position and orientation;
+reported linear velocity is zero on all five physical grids. This supports a
+stationary finding at the two sampled times, without claiming continuous
+motion or angular-velocity proof. The clone service was stopped cleanly and
+is inactive. No protected instance was changed and no movement command was
+issued.
+
+This capture improves pose and runtime provenance but does not include a
+planner evaluation, waypoint receipt, clearance result, or wheel-support
+proof. The physical envelope remains unverified, tire collision dimensions
+remain unknown, and body geometry is only nominal grid-cell geometry. It
+therefore does not establish a traversable Red corridor. Exact run bindings,
+hashes, terminal state, and preserved snapshots are in
+`artifacts/red-read-only-observation-20261113/land-red-observe-20261113-d/run-c68362fff6b87cf6ba1853008d862506/validation-receipt.md`.
+
+The receipt-exact archived failure replay remains the only direct evidence
+about the historical `corridor not clear` planner failures: its early
+`input-invalid` events report unknown terrain heights and zero obstacle-cell
+hits. This identifies an observation/evidence gap in those records; it does
+not prove that the corridor was physically clear or explain any later
+vehicle behavior. The least risky next diagnostic improvement is to retain
+the specific unknown-height sample locations and provenance in bounded
+planner receipts, while keeping unknown height fail-closed. Do not substitute
+neighbor heights or label these samples as obstacles or traversable ground
+without authoritative terrain data.
