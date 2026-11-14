@@ -115,7 +115,19 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         )
         log.write_text(text, encoding="utf-8")
         page = render(log, "run:input:2")
-        self.assertIn("Route result ignored: its run identity does not match the selected input.", page)
+        self.assertIn("Route result ignored: its run or grid identity does not match the selected input.", page)
+        self.assertNotIn("land-global-route: found", page)
+        self.assertNotIn('class="footprint"', page)
+
+    def test_ignores_route_result_with_mismatched_grid_identity(self):
+        log = self.fixture_log()
+        text = log.read_text(encoding="utf-8").replace(
+            "type=land-global-route run=run grid=7",
+            "type=land-global-route run=run grid=70",
+        )
+        log.write_text(text, encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("Route result ignored: its run or grid identity does not match the selected input.", page)
         self.assertNotIn("land-global-route: found", page)
         self.assertNotIn('class="footprint"', page)
 
@@ -125,6 +137,20 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         for line in log.read_text(encoding="utf-8").splitlines():
             if "type=land-global-route-pose" in line:
                 line = line.replace("run=run ", "run=other-run ")
+            lines.append(line)
+        log.write_text("\n".join(lines), encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("full-route distance profile is UNKNOWN", page)
+        self.assertNotIn('class="footprint"', page)
+        route = re.search(r'<path class="route" d="([^"]*)"', page).group(1)
+        self.assertEqual(route, "")
+
+    def test_does_not_borrow_waypoints_from_another_grid_with_same_plan_id(self):
+        log = self.fixture_log()
+        lines = []
+        for line in log.read_text(encoding="utf-8").splitlines():
+            if "type=land-global-route-pose" in line:
+                line = line.replace("grid=7 ", "grid=70 ")
             lines.append(line)
         log.write_text("\n".join(lines), encoding="utf-8")
         page = render(log, "run:input:2")
@@ -189,6 +215,28 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
             "Voidwright evidence: type=land-route-search-input data=" + json.dumps({
                 "schema": "voidwright.land-route-search-input.v1", "recordType": "obstacleCells",
                 "inputId": "other:input:1", "chunkIndex": 0, "chunkCount": 1,
+                "cells": cells,
+            }),
+        ])
+        log.write_text("\n".join(lines), encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("No obstacle-cell snapshot was captured for this map.", page)
+        self.assertNotIn("Complete cell snapshot; its hash matches", page)
+
+    def test_does_not_borrow_occupancy_snapshot_from_another_grid(self):
+        log = self.fixture_log()
+        cells = [(-1, 1), (0, 1), (1, 1)]
+        canonical = "".join(f"{x},{z}\n" for x, z in sorted(cells)).encode()
+        foreign_header = header("run:other-grid-input", True, len(cells),
+                                hashlib.sha256(canonical).hexdigest(), 1, True)
+        foreign_header["gridId"] = "70"
+        lines = [line for line in log.read_text(encoding="utf-8").splitlines()
+                 if "run:input:1" not in line]
+        lines.extend([
+            "Voidwright evidence: type=land-route-search-input data=" + json.dumps(foreign_header),
+            "Voidwright evidence: type=land-route-search-input data=" + json.dumps({
+                "schema": "voidwright.land-route-search-input.v1", "recordType": "obstacleCells",
+                "inputId": "run:other-grid-input", "chunkIndex": 0, "chunkCount": 1,
                 "cells": cells,
             }),
         ])

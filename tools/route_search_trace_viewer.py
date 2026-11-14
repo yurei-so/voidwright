@@ -44,6 +44,7 @@ def _snapshot(header, headers, chunks):
     snapshot = next((item for item in headers.values()
                      if item.get("mapSnapshotId") == header.get("mapSnapshotId")
                      and item.get("runId") == header.get("runId")
+                     and str(item.get("gridId")) == str(header.get("gridId"))
                      and item.get("obstacleCellsIncluded")), None)
     if snapshot is None:
         return [], False, "No obstacle-cell snapshot was captured for this map."
@@ -78,13 +79,14 @@ def render(path, input_id):
     latest_result_candidate = result_candidates[-1] if result_candidates else None
     result_events = ([latest_result_candidate]
                      if latest_result_candidate and
-                     latest_result_candidate[1].get("run") == header.get("runId")
+                     latest_result_candidate[1].get("run") == header.get("runId") and
+                     str(latest_result_candidate[1].get("grid")) == str(header.get("gridId"))
                      else [])
     result_kind, result = result_events[-1] if result_events else (None, {})
     if result_events:
-        result_binding_note = "Route result is bound to the selected input and run."
+        result_binding_note = "Route result is bound to the selected input, run, and grid."
     elif result_candidates:
-        result_binding_note = "Route result ignored: its run identity does not match the selected input."
+        result_binding_note = "Route result ignored: its run or grid identity does not match the selected input."
     else:
         result_binding_note = "No route result was recorded for the selected input."
     poses = []
@@ -96,7 +98,8 @@ def render(path, input_id):
         by_index = {}
         duplicate_indices = set()
         for item in pose_candidates:
-            if item.get("run") != result.get("run"):
+            if (item.get("run") != result.get("run") or
+                    str(item.get("grid")) != str(result.get("grid"))):
                 continue
             try:
                 index = int(item.get("index", ""))
