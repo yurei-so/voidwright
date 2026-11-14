@@ -140,6 +140,7 @@ static class Program
         Run("tripwire blocks a narrow passage that centerline clearance misses", TripwireBlocksNarrowPassage);
         Run("tripwire blocks obstacles between ray samples when volume geometry is known", TripwireBlocksBetweenRays);
         Run("tripwire uses exact rotated collision-cell bounds without weakening margins", TripwireUsesRotatedCollisionCellBounds);
+        Run("tripwire segment-to-box distances match deterministic dense geometry references", TripwireSegmentBoxDistanceMatchesDenseReference);
         Run("tripwire uses an orientation-independent envelope for turning overhang", TripwireCoversTurningOverhang);
         Run("tripwire keeps unobserved reverse space unknown", TripwireReverseNeedsObservedSpace);
         Run("wheel support needs central contact and a conservative tread majority", WheelSupportCoverageIsConservative);
@@ -5438,6 +5439,51 @@ static class Program
         Check(result.Status == VehicleClearanceStatus.Blocked &&
               result.ReasonCode == "swept_envelope_intersects_obstacle",
             "the oriented collision cell or its conservative vehicle margin was missed");
+    }
+
+    private static void TripwireSegmentBoxDistanceMatchesDenseReference()
+    {
+        var random = new Random(0x5A17);
+        const int geometryCases = 24;
+        const int subdivisions = 8192;
+        for (var caseIndex = 0; caseIndex < geometryCases; caseIndex++)
+        {
+            Func<double, double, double> sampleCoordinate = (minimum, maximum) =>
+                minimum + random.NextDouble() * (maximum - minimum);
+            var start = new TripwireVector3(sampleCoordinate(-5, 5), sampleCoordinate(-5, 5), sampleCoordinate(-5, 5));
+            var end = new TripwireVector3(sampleCoordinate(-5, 5), sampleCoordinate(-5, 5), sampleCoordinate(-5, 5));
+            if (start.DistanceTo(end) < 0.5) end = end + new TripwireVector3(1, 0, 0);
+            var center = new TripwireVector3(sampleCoordinate(-4, 4), sampleCoordinate(-4, 4), sampleCoordinate(-4, 4));
+            var halfX = sampleCoordinate(0.05, 1.5);
+            var halfY = sampleCoordinate(0.05, 1.5);
+            var halfZ = sampleCoordinate(0.05, 1.5);
+            var bounds = TripwireBoundsBox("distance-reference-" + caseIndex,
+                center.X - halfX, center.Y - halfY, center.Z - halfZ,
+                center.X + halfX, center.Y + halfY, center.Z + halfZ);
+            var input = TripwireInput(TripwirePath(
+                (start.X, start.Y, start.Z), (end.X, end.Y, end.Z)), 0.05);
+            input.Observation.Obstacles.Add(new TripwireObstacle
+            {
+                Identity = bounds.Identity,
+                Bounds = bounds
+            });
+            var decision = VehicleAwareClearancePolicy.Evaluate(input);
+            var reported = decision.DecisionTrace.Segments[0].CenterlineToObstacleDistanceMeters;
+            var denseMinimum = double.PositiveInfinity;
+            for (var sample = 0; sample <= subdivisions; sample++)
+            {
+                var t = sample / (double)subdivisions;
+                var point = start + (end - start) * t;
+                var dx = Math.Max(0, Math.Max(bounds.Minimum.X - point.X, point.X - bounds.Maximum.X));
+                var dy = Math.Max(0, Math.Max(bounds.Minimum.Y - point.Y, point.Y - bounds.Maximum.Y));
+                var dz = Math.Max(0, Math.Max(bounds.Minimum.Z - point.Z, point.Z - bounds.Maximum.Z));
+                denseMinimum = Math.Min(denseMinimum, Math.Sqrt(dx * dx + dy * dy + dz * dz));
+            }
+            var samplingBound = start.DistanceTo(end) / (2.0 * subdivisions) + 1e-9;
+            Check(!double.IsNaN(reported) && !double.IsInfinity(reported) &&
+                  Math.Abs(reported - denseMinimum) <= samplingBound,
+                "exact segment-to-box distance diverged from the bounded dense reference on case " + caseIndex);
+        }
     }
 
     private static void TripwireCoversTurningOverhang()

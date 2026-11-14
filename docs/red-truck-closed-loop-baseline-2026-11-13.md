@@ -833,3 +833,20 @@ compare its enclosing-sphere result with measured articulated vehicle geometry
 and route-bound wheel support, then acquire the corresponding fresh Red
 evidence. The Core suite passes 191/191, including this loop and prior
 binding/coordinate regressions. No runtime was started and no vehicle moved.
+
+## 2026-11-14: distance solver and receipt replay revalidation
+
+Replayed the preserved receipt-sized Red log prefix using both archived route
+and failure replayers. The 1,133,503-byte prefix still matches receipt SHA-256
+`5a7200e5a54de242fc2471cc622a90e9ccefd7edfd4af329e828e226433e827d`. The
+route replay contains the seven-point logged sketch and 68 position samples,
+but records no evaluator segments, support proof, or lateral profile. Failure
+replay reproduces 13 early `input-invalid` records, 1,662–7,939 unknown-height
+footprint rejections, and 37/37 logged sensor ranges. Swept clearance, wheel
+support, and station widths remain UNKNOWN; no geometry was inferred.
+
+The exact segment-to-box solver now also has a deterministic comparison test
+against 24 independent dense references, each sampling 8,193 points along the
+segment. The Core suite passes 192/192 and the full Python suite 89/89. These
+are offline checks only; the configured Red snapshot is still absent, and no
+runtime was started or vehicle moved.
