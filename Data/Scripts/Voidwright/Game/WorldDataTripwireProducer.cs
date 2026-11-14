@@ -1837,6 +1837,8 @@ namespace Voidwright.Game
                     " createdUtc=" + DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) +
                     " status=" + (routeCache.Found ? "found" : "unavailable") +
                     " reason=" + routeCache.Reason +
+                    " plannerModel=2d_occupancy_hypothesis physicalTraversability=UNKNOWN" +
+                    " fullRouteSweptClearance=UNKNOWN fullRouteWheelSupport=UNKNOWN" +
                     " expanded=" + routeCache.ExpandedStates.ToString(CultureInfo.InvariantCulture) +
                     " pathMeters=" + ExactNumber(routeCache.PathMeters) +
                     " forwardMeters=" + ExactNumber(routeCache.ForwardMeters) +

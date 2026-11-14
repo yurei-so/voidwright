@@ -179,6 +179,13 @@ are reproduced as drifting from their measured 0.04566 m/s current velocity.
 Core regression coverage includes drift, low-motion sampled instants, stale
 samples, and incomplete grid coverage.
 
+Global planner-result records now label their input as a
+`2d_occupancy_hypothesis` and explicitly emit physical traversability,
+full-route swept clearance, and full-route wheel support as `UNKNOWN`. The
+planner map viewer displays those result fields beside the route, and defaults
+missing fields in older logs to UNKNOWN. A found planar route therefore stays
+visually separate from a physically validated route.
+
 Each current planner-input trace header now carries
 `routeTerrainEvidenceStatus=UNKNOWN` plus the exact reason: its 2D obstacle-cell
 input contains no route-bound terrain-height or wheel-support samples. The

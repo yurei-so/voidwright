@@ -53,7 +53,7 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
             }),
             "Voidwright evidence: type=land-route-search-input data=" + json.dumps(
                 header("run:input:2", False, len(cells), digest, 0, False)),
-            "Voidwright evidence: type=land-global-route run=run grid=7 vehicle=9 planId=run:plan:1 inputId=run:input:2 status=found reason=finite_radius_route_found_in_observed_map waypoints=2 pathMeters=12 rejectedCollisionPrimitives=5 rejectedOccupiedCellPrimitives=3 rejectedMapBoundaryPrimitives=2 firstReject=planner_occupied_cell firstRejectCell=0,1 firstRejectPose=0.1,-2,0.2",
+            "Voidwright evidence: type=land-global-route run=run grid=7 vehicle=9 planId=run:plan:1 inputId=run:input:2 status=found reason=finite_radius_route_found_in_observed_map plannerModel=2d_occupancy_hypothesis physicalTraversability=UNKNOWN fullRouteSweptClearance=UNKNOWN fullRouteWheelSupport=UNKNOWN waypoints=2 pathMeters=12 rejectedCollisionPrimitives=5 rejectedOccupiedCellPrimitives=3 rejectedMapBoundaryPrimitives=2 firstReject=planner_occupied_cell firstRejectCell=0,1 firstRejectPose=0.1,-2,0.2",
             "Voidwright evidence: type=land-global-route-pose run=run grid=7 planId=run:plan:1 index=0 x=-6 z=-6 world=94,200,294 headingRad=0 gear=1 segmentM=0 cumulativeM=0",
             "Voidwright evidence: type=land-global-route-pose run=run grid=7 planId=run:plan:1 index=1 x=6 z=6 world=106,200,306 headingRad=0.5 gear=1 segmentM=12 cumulativeM=12",
         ]
@@ -70,6 +70,10 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertIn("LAND planner-belief replay", page)
         self.assertIn("Planner-occupied cell (-1, 1)", page)
         self.assertIn("land-global-route: found", page)
+        self.assertIn("model 2d_occupancy_hypothesis", page)
+        self.assertIn("physical traversability UNKNOWN", page)
+        self.assertIn("full-route swept clearance UNKNOWN", page)
+        self.assertIn("wheel support UNKNOWN", page)
         self.assertIn("First planner rejection: planner_occupied_cell", page)
         self.assertIn("First planner-rejected occupied cell (0, 1)", page)
         self.assertIn("occupied cells 3 · map bounds 2 · total 5", page)
@@ -226,16 +230,24 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         lines = []
         for line in log.read_text(encoding="utf-8").splitlines():
             marker = "type=land-route-search-input data="
+            route_marker = "type=land-global-route "
             if marker in line:
                 record = json.loads(line.split(marker, 1)[1])
                 record.pop("routeTerrainEvidenceStatus", None)
                 record.pop("routeTerrainEvidenceReason", None)
                 line = line.split(marker, 1)[0] + marker + json.dumps(record)
+            elif route_marker in line:
+                for field in ("plannerModel=2d_occupancy_hypothesis", "physicalTraversability=UNKNOWN",
+                              "fullRouteSweptClearance=UNKNOWN", "fullRouteWheelSupport=UNKNOWN"):
+                    line = line.replace(" " + field, "")
             lines.append(line)
         log.write_text("\n".join(lines), encoding="utf-8")
         page = render(log, "run:input:2")
         self.assertIn("Terrain evidence supplied to planner", page)
         self.assertIn("UNKNOWN: older route-input record does not include terrain-evidence provenance", page)
+        self.assertIn("physical traversability UNKNOWN", page)
+        self.assertIn("full-route swept clearance UNKNOWN", page)
+        self.assertIn("wheel support UNKNOWN", page)
 
     def test_marks_missing_or_hash_mismatched_occupancy_snapshot_incomplete(self):
         page = render(self.fixture_log(omit_snapshot_chunk=True), "run:input:2")

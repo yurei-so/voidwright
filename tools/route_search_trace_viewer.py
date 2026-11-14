@@ -230,6 +230,13 @@ def render(path, input_id):
         status = html.escape(result.get("status", "UNKNOWN"))
         reason = html.escape(result.get("reason", "UNKNOWN"))
         outcome = f"{result_kind}: {status} · {reason}"
+    if result:
+        physical_status = html.escape(result.get("physicalTraversability", "UNKNOWN"))
+        swept_status = html.escape(result.get("fullRouteSweptClearance", "UNKNOWN"))
+        support_status = html.escape(result.get("fullRouteWheelSupport", "UNKNOWN"))
+        planner_model = html.escape(result.get("plannerModel", "UNKNOWN"))
+        outcome += (f" · model {planner_model} · physical traversability {physical_status} · "
+                    f"full-route swept clearance {swept_status} · wheel support {support_status}")
     else:
         outcome = html.escape(result_binding_note)
     transform_note = (f"Pose world transform: {transform['status']} · "
