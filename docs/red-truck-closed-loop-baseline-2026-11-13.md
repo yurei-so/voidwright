@@ -180,8 +180,8 @@ present, but the exact source revision is not.
 | --- | --- |
 | 1. Deterministic offline fixtures | **Complete.** Numerical synthetic evaluator margins and planner outputs are rendered and regression-tested. |
 | 2. Archived Red replay | **Receipt-exact replay complete with explicit boundaries.** It shows the 13 unknown-height route failures and one receipt-reported later arrival; no archived evaluator clearance profile exists. |
-| 3. Fresh real-vehicle observation | **Not available.** A new disposable clone produced a run-bound Agent Core discovery snapshot, but the observed grid had nonzero reported velocity and no planner/evaluator receipt. The protected/target Red instance is still not running, and the configured read-only snapshot file is absent. |
-| 4. Controlled vehicle validation | **Not authorized by this dispatch.** Requires a separate explicit approval after a fresh stationary geometry/evaluator capture. |
+| 3. Fresh real-vehicle observation | **Partial, disposable clone only.** Clone `land-red-observe-20261113-d` produced two Agent Core snapshots 60 seconds apart with matching pose/orientation and zero reported linear velocity on five physical grids. It produced no planner/evaluator receipt, vehicle-envelope verification, swept clearance, or wheel-support proof. This is not a measurement of the target live Red instance; its configured read-only snapshot remains absent. |
+| 4. Controlled vehicle validation | **Plan prepared; execution not authorized.** Requires a separate explicit approval after fresh, same-run stationary geometry and evaluator evidence. |
 | 5. Iterative real navigation improvement | **Not demonstrated.** Current measured improvement is synthetic only. |
 
 ### Proposed controlled validation plan (not approved for execution)
@@ -220,12 +220,14 @@ present, but the exact source revision is not.
 ### Current blocker and next action
 
 The protected/target Red runtime and its configured read-only snapshot remain
-unavailable. The disposable clone observation below is not a substitute: it
-was not stationary by live velocity evidence and produced no planner or
-evaluator decision. Starting/restarting a service or dispatching movement is
-outside this authorization. Continue offline with receipt-exact replay and
-shared planner/evaluator trace integration; any later live validation requires
-fresh stationary evidence and its own authorization.
+unavailable. The latest disposable clone observation below supports
+stationarity at its two sampled times but produced no planner or evaluator
+decision, so there is no same-run route to compare against the profiler.
+Starting/restarting a service or dispatching movement is outside this
+authorization. A new stationary planner/evaluator capture requires an
+available authorized runtime and the same no-movement boundary; any controlled
+vehicle validation still requires a separate explicit movement plan and
+authorization.
 
 ## Follow-up: clone-only discovery and current replay verification
 
@@ -353,9 +355,40 @@ The receipt-exact archived failure replay remains the only direct evidence
 about the historical `corridor not clear` planner failures: its early
 `input-invalid` events report unknown terrain heights and zero obstacle-cell
 hits. This identifies an observation/evidence gap in those records; it does
-not prove that the corridor was physically clear or explain any later
-vehicle behavior. The least risky next diagnostic improvement is to retain
-the specific unknown-height sample locations and provenance in bounded
-planner receipts, while keeping unknown height fail-closed. Do not substitute
-neighbor heights or label these samples as obstacles or traversable ground
-without authoritative terrain data.
+not prove that the corridor was physically clear or explain later vehicle
+behavior. The replay now exposes `route=nopath` separately from
+`routeValidation=input-invalid`, classifies these records as invalid planner
+inputs, and labels physical traversability UNKNOWN. Receipt-exact verification
+reproduced all 13 records and preserved every prior parsed field. The added
+diagnostic and regression evidence is documented in `docs/corridor-profiler.md`
+and under
+`artifacts/corridor-profiler-20261113/reverification-20261114-classification/`.
+The historical source revision is unavailable, so this replay clarification
+does not repair the old terrain-height acquisition path. Keep unknown height
+fail-closed; do not substitute neighbor heights or label samples as obstacles
+or traversable ground without authoritative terrain data.
+
+## Follow-up: invalid-route classification in archived replay (2026-11-14 UTC)
+
+Current `dev` is commit `641e435` (following stationary-observation receipt
+commit `846f451`). The archived failure replay now keeps logged `route=nopath`
+and `routeValidation=input-invalid` distinct, assigns
+`failureClass=planner_input_invalid`, and carries
+`geometricTraversability=UNKNOWN` into the JSON and event inspector. This does
+not change route selection, evaluator behavior, or safety gates. On the
+receipt-exact 1,133,503-byte prefix, all 13 events retained a matching receipt
+hash and received this classification; every pre-existing parsed field was
+unchanged. The full Python suite passed 81/81. The resulting artifact is under
+`artifacts/corridor-profiler-20261113/reverification-20261114-classification/`.
+
+The offline navigation result remains the previously measured synthetic
+narrow-gate case: baseline path 9.000 m versus the margin-aware 23.925 m detour
+with 553 expansions. That demonstrates a route-policy tradeoff on its fixture,
+not a correction to the historical unknown-height failure or measured Red
+vehicle improvement. The archived producer source revision is unavailable;
+the present dev tree cannot prove what historical height-query implementation
+ran. Next engineering step is to identify and test an authoritative terrain
+height acquisition source in the current game API, retaining UNKNOWN and
+rejecting routes when the measurement is unavailable. Fresh stationary
+planner/evaluator evidence still requires an available authorized runtime; no
+vehicle movement, service restart, deployment, or push is authorized.
