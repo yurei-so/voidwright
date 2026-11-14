@@ -113,6 +113,9 @@ static class Program
         Run("LAND hybrid route planner routes around a barrier with finite turning radius", LandHybridRoutePlannerRoutesAroundBarrier);
         Run("LAND planner result converts to a verified evaluator world trajectory", LandPlannerTrajectoryAdapterBindsWorldPath);
         Run("LAND planner-to-evaluator synthetic loop detects occupancy disagreement", LandPlannerEvaluatorLoopDetectsOccupancyDisagreement);
+        Run("LAND planner retries around known evaluator obstacles and keeps UNKNOWN fail-closed", LandEvaluatorGuidedPlannerReroutesKnownObstacle);
+        Run("LAND evaluator-guided planner stops when support remains UNKNOWN", LandEvaluatorGuidedPlannerStopsOnUnknownSupport);
+        Run("LAND evaluator-guided planner does not retry an obstacle without identity", LandEvaluatorGuidedPlannerRejectsUnidentifiedObstacle);
         Run("LAND route search trace captures bounded exact planner inputs", LandRouteSearchInputTraceIsBoundedAndDeterministic);
         Run("full route validation rejects mixed or discontinuous segment evidence", LandRoute3DValidationRejectsMixedSegments);
         Run("LAND planner candidate alignment is exact-bound and diagnostic only", LandPlannerCandidateAlignmentIsBounded);
@@ -6624,6 +6627,160 @@ static class Program
               disagreement.ReasonCode == "swept_envelope_intersects_obstacle" &&
               disagreement.ObstacleIdentity == "synthetic-barrier",
             "authoritative evaluator failed to catch the obstacle omitted from planner occupancy");
+    }
+
+    private static void LandEvaluatorGuidedPlannerReroutesKnownObstacle()
+    {
+        var initialMap = new HashSet<LandRouteCell>();
+        var input = new LandEvaluatorGuidedRouteSearchInput
+        {
+            ObservedObstacleCells = initialMap,
+            MapOrigin = new TripwireVector3(0, 0, 0),
+            MapAxisX = new TripwireVector3(1, 0, 0),
+            MapAxisZ = new TripwireVector3(0, 0, 1),
+            GravityUp = new TripwireVector3(0, 1, 0),
+            ReferenceEntityId = 1003,
+            StartX = -5, StartZ = 0, StartHeadingRadians = Math.PI / 2,
+            GoalX = 5, GoalZ = 0,
+            MinimumX = -12, MaximumX = 12, MinimumZ = -12, MaximumZ = 12,
+            CellSizeMeters = 1, HalfWidthMeters = 1.1, HalfLengthMeters = 1.1,
+            MinimumTurningRadiusMeters = 3, ArrivalRadiusMeters = 1,
+            PrimitiveLengthMeters = 1, MaximumExpandedStates = 100000,
+            MaximumReplanAttempts = 3, MaximumDeviationMeters = 0,
+            StoppingDistanceMeters = 0,
+            MotionContract = new LandRouteMotionContract
+            {
+                ForwardSupported = true,
+                OrdinaryReverseSupported = false,
+                BoundedRecoverySupported = false,
+                ClearanceMarginMeters = 0.15,
+                MaximumRouteMeters = 100
+            },
+            BuildClearanceInput = plan =>
+            {
+                var template = TripwireInput(TripwirePath((-5, 0, 0), (5, 0, 0)), 1.1);
+                template.RouteId = "synthetic-evaluator-guided-route";
+                template.DecisionId = "synthetic-evaluator-guided-decision";
+                template.CoordinateFrame = "synthetic world meters";
+                template.Envelope.CollisionMarginMeters = 0;
+                template.Observation.Obstacles.Add(TripwireObstacleBox(
+                    "synthetic-barrier", -0.5, -2, -3.5, 0.5, 2, 3.5));
+                return template;
+            }
+        };
+
+        var result = LandEvaluatorGuidedRouteSearch.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Traversable &&
+              result.Attempts.Count == 2 && result.Attempts[0].Clearance != null &&
+              result.Attempts[0].Clearance.Status == VehicleClearanceStatus.Blocked &&
+              result.Attempts[0].AddedObstacleCells > 0 &&
+              result.Attempts[1].Clearance != null &&
+              result.Attempts[1].Clearance.Status == VehicleClearanceStatus.Traversable &&
+              result.Attempts[1].Plan.PathMeters > result.Attempts[0].Plan.PathMeters &&
+              Math.Abs(result.Attempts[0].Plan.PathMeters - 9.0) < 1e-9 &&
+              Math.Abs(result.Plan.PathMeters - 17.942294938223572) < 1e-9 &&
+              result.AddedObstacleCells > 0 && initialMap.Count == 0,
+            "planner did not add only the observed obstacle and find an evaluator-approved detour");
+        var minimumMargin = double.PositiveInfinity;
+        foreach (var segment in result.Clearance.DecisionTrace.Segments)
+            minimumMargin = Math.Min(minimumMargin, segment.CenterlineToEnvelopeClearanceMeters);
+        Check(Math.Abs(minimumMargin - 0.15567684638664425) < 1e-9,
+            "the accepted evaluator-guided detour lost its measured positive envelope margin");
+    }
+
+    private static void LandEvaluatorGuidedPlannerStopsOnUnknownSupport()
+    {
+        var input = new LandEvaluatorGuidedRouteSearchInput
+        {
+            ObservedObstacleCells = new HashSet<LandRouteCell>(),
+            MapOrigin = new TripwireVector3(0, 0, 0),
+            MapAxisX = new TripwireVector3(1, 0, 0),
+            MapAxisZ = new TripwireVector3(0, 0, 1),
+            GravityUp = new TripwireVector3(0, 1, 0),
+            ReferenceEntityId = 1003,
+            StartX = -3, StartZ = 0, StartHeadingRadians = Math.PI / 2,
+            GoalX = 3, GoalZ = 0,
+            MinimumX = -10, MaximumX = 10, MinimumZ = -10, MaximumZ = 10,
+            CellSizeMeters = 1, HalfWidthMeters = 0.55, HalfLengthMeters = 0.95,
+            MinimumTurningRadiusMeters = 3, ArrivalRadiusMeters = 1,
+            PrimitiveLengthMeters = 1, MaximumExpandedStates = 10000,
+            MaximumReplanAttempts = 3, MaximumDeviationMeters = 0,
+            StoppingDistanceMeters = 0,
+            MotionContract = new LandRouteMotionContract
+            {
+                ForwardSupported = true,
+                OrdinaryReverseSupported = false,
+                BoundedRecoverySupported = false,
+                ClearanceMarginMeters = 0,
+                MaximumRouteMeters = 50
+            },
+            BuildClearanceInput = plan =>
+            {
+                var template = TripwireInput(TripwirePath((-3, 0, 0), (3, 0, 0)), 0.8);
+                template.RouteId = "synthetic-unknown-support-route";
+                template.DecisionId = "synthetic-unknown-support-decision";
+                template.CoordinateFrame = "synthetic world meters";
+                template.Observation.ContinuousWheelSupportVerified = false;
+                template.Observation.SupportCoversCandidatePath = false;
+                return template;
+            }
+        };
+
+        var result = LandEvaluatorGuidedRouteSearch.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown &&
+              result.Attempts.Count == 1 && result.Clearance != null &&
+              result.Clearance.Status == VehicleClearanceStatus.Unknown &&
+              result.Reason == "clearance_unknown_fail_closed:wheel_support_unverified" &&
+              result.AddedObstacleCells == 0,
+            "unknown wheel support was converted into a retry or traversable route");
+    }
+
+    private static void LandEvaluatorGuidedPlannerRejectsUnidentifiedObstacle()
+    {
+        var input = new LandEvaluatorGuidedRouteSearchInput
+        {
+            ObservedObstacleCells = new HashSet<LandRouteCell>(),
+            MapOrigin = new TripwireVector3(0, 0, 0),
+            MapAxisX = new TripwireVector3(1, 0, 0),
+            MapAxisZ = new TripwireVector3(0, 0, 1),
+            GravityUp = new TripwireVector3(0, 1, 0),
+            ReferenceEntityId = 1003,
+            StartX = -3, StartZ = 0, StartHeadingRadians = Math.PI / 2,
+            GoalX = 3, GoalZ = 0,
+            MinimumX = -10, MaximumX = 10, MinimumZ = -10, MaximumZ = 10,
+            CellSizeMeters = 1, HalfWidthMeters = 0.8, HalfLengthMeters = 0.8,
+            MinimumTurningRadiusMeters = 3, ArrivalRadiusMeters = 1,
+            PrimitiveLengthMeters = 0, MaximumExpandedStates = 10000,
+            MaximumReplanAttempts = 3, MaximumDeviationMeters = 0,
+            StoppingDistanceMeters = 0,
+            MotionContract = new LandRouteMotionContract
+            {
+                ForwardSupported = true,
+                OrdinaryReverseSupported = false,
+                BoundedRecoverySupported = false,
+                ClearanceMarginMeters = 0
+            },
+            BuildClearanceInput = plan =>
+            {
+                var template = TripwireInput(TripwirePath((-3, 0, 0), (3, 0, 0)), 0.8);
+                template.RouteId = "synthetic-unidentified-obstacle-route";
+                template.DecisionId = "synthetic-unidentified-obstacle-decision";
+                template.CoordinateFrame = "synthetic world meters";
+                template.Observation.Obstacles.Add(new TripwireObstacle
+                {
+                    Bounds = TripwireBoundsBox(null, -0.2, -1, -0.2, 0.2, 1, 0.2)
+                });
+                return template;
+            }
+        };
+
+        var result = LandEvaluatorGuidedRouteSearch.Evaluate(input);
+        Check(result.Status == VehicleClearanceStatus.Unknown &&
+              result.Attempts.Count == 1 && result.Attempts[0].Clearance != null &&
+              result.Attempts[0].Clearance.Status == VehicleClearanceStatus.Blocked &&
+              result.AddedObstacleCells == 0 &&
+              result.Reason == "blocked_candidate_lacks_reroutable_obstacle_geometry",
+            "unidentified evaluator obstacle was converted into inferred planner geometry");
     }
 
     private static void LandHybridRoutePlannerRoutesAroundBarrier()

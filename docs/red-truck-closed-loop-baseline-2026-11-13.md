@@ -872,3 +872,25 @@ protected instance was changed, and no movement command was issued. The
 authorization remains useful once a worker target and current game package
 environment are available; no further permission is required for that same
 stationary clone scope.
+
+## 2026-11-14: evaluator-guided offline obstacle replanning
+
+Added `LandEvaluatorGuidedRouteSearch` as a bounded core planner/evaluator
+loop. It evaluates each proposed route using the existing world-space
+`VehicleAwareClearancePolicy`. Only a BLOCKED result naming one exact observed
+obstacle with valid bounds can update a private copy of the planar occupancy
+map and trigger a retry. Rasterization is capped at 4,096 cells per obstacle.
+UNKNOWN, ambiguous/missing geometry, invalid bounds, or retry exhaustion stop
+with UNKNOWN; caller-owned map state is not mutated. The result is not a
+movement grant, and no runtime caller is wired to it yet.
+
+In the synthetic regression, the initial 9.000 m route crossed a 3D obstacle
+omitted from the planar map and was BLOCKED by the evaluator. The observed
+obstacle was then projected into the planner map, yielding a 17.942 m detour
+that passed the same evaluator with a +0.155677 m minimum envelope margin. A
+separate regression confirms missing wheel-support evidence returns UNKNOWN
+without retry; an unidentified obstacle also stops as UNKNOWN rather than
+creating guessed occupancy. Core tests pass 195/195 and Python tests pass
+89/89. No live Red behavior is demonstrated; the feature remains offline and
+needs a current game build environment and runtime integration review before it
+can influence a vehicle.
