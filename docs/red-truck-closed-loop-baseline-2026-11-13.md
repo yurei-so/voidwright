@@ -524,3 +524,27 @@ non-actuating planner/evaluator capture with exact Red target identity and
 route-bound geometry/support. The existing controlled-motion plan remains
 unapproved, and this verification does not authorize movement. No deployment,
 protected-instance change, cleanup, or push occurred.
+
+## Integration blocker: discovery-only builds cannot profile a Red route (2026-11-14 UTC)
+
+A source-level call-path check confirms why clone E produced no planner/evaluator
+route record. `VoidwrightSession.LoadData` sets `labPreflight=null` in the
+read-only build; the source comment says this build cannot construct the
+component that owns the ordinary wheel-actuation path. `WorldDataTripwireProducer`
+creates its static route map only after its W-bound `Evaluate` pipeline reaches
+that point. Its supported instance, fixture, and controller/grid bindings are
+pinned to the W LAND lab path. The only non-actuating route preview currently
+calls `TryGetRouteCommand` from `TryContinueSmoothWReadOnlyPlannerPreview`,
+which itself accepts only W's exact fixture and hard-codes the Yellow target.
+The other route-command call is inside the lab movement path.
+
+Therefore the approved Red clone's discovery-only build can export Agent Core
+and geometry-tape observations but cannot produce a Red-target planner/evaluator
+trace. Repeating the same discovery run will not close this gap. The required
+engineering step is a Red-bound, actuator-free route-observation path that
+emits the exact planner input/result and waypoint list, then runs the existing
+evaluator only when exact vehicle geometry and route-bound observations are
+available. It must not construct or call the movement adapter; missing 3D
+clearance or support stays UNKNOWN. This should be developed and regression
+checked offline before any clone integration run. No configuration, gate, or
+vehicle-control behavior is changed by this diagnosis.
