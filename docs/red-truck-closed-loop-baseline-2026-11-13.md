@@ -548,3 +548,22 @@ available. It must not construct or call the movement adapter; missing 3D
 clearance or support stays UNKNOWN. This should be developed and regression
 checked offline before any clone integration run. No configuration, gate, or
 vehicle-control behavior is changed by this diagnosis.
+
+## Follow-up: saved clone ground evidence detail (2026-11-14 UTC)
+
+Read-only inspection of stopped clone E's saved world reports the Red Zone GPS
+at `(7693.85, 8728.5, -16156.82)`, 34 GPS targets, and static platform grid
+`99675655745061276` with 5,227 blocks. The captured sector hash is
+`b6d0a0e4c251c57b9b314d9beafb52ad854d10a7718dd2420cebfcb16c5587fb`.
+
+The run-bound ground observation at tick 15100 contains 82 underbody ray hits,
+all against that same static platform; voxel-terrain hits are zero. The sample
+set is marked incomplete and the source explicitly says these underside block
+samples do not verify tire collision bounds or continuous support. The recorded
+minimum point separation (−0.00955 m) is not an evaluator clearance result. A
+separate tape-measure observation attempted eight body probes and measured
+zero; each is UNKNOWN because the sphere-boundary and point-ray surface
+distances disagree. The raw ground record and copied saved-world inputs are
+preserved under `artifacts/corridor-profiler-20261114-goal-audit/clone-e-world/`.
+No terrain, tire-support, or route-clearance claim is inferred from these
+records.
