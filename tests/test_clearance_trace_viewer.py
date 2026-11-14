@@ -1,5 +1,7 @@
 import json
+import os
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +12,29 @@ import clearance_trace_viewer
 
 
 class ClearanceTraceViewerTests(unittest.TestCase):
+    def test_checked_in_fixture_matrix_matches_current_csharp_evaluator(self):
+        repository = Path(__file__).resolve().parents[1]
+        fixture_directory = repository / "tests/fixtures/corridor-profiler"
+        with tempfile.TemporaryDirectory() as directory:
+            generated_directory = Path(directory)
+            environment = os.environ.copy()
+            environment["VOIDWRIGHT_TRACE_FIXTURE_DIR"] = str(generated_directory)
+            result = subprocess.run(
+                ["dotnet", "run", "--project",
+                 str(repository / "tests/Voidwright.CoreTests/Voidwright.CoreTests.csproj")],
+                cwd=repository, env=environment, capture_output=True, text=True,
+                check=True, timeout=120)
+            self.assertIn("188/188", result.stdout)
+            fixture_names = (
+                "blocked.json", "insufficient-width.json", "narrow-valid.json",
+                "near-side-wall.json", "stale-geometry.json", "traversable.json",
+                "unknown-support.json")
+            for name in fixture_names:
+                with self.subTest(fixture=name):
+                    checked_in = (fixture_directory / name).read_bytes()
+                    generated = (generated_directory / name).read_bytes()
+                    self.assertEqual(checked_in, generated)
+
     def test_highlights_only_evaluator_named_obstacle_and_keeps_width_unknown(self):
         trace = {
             "schema": "voidwright.clearance-decision-trace.v1", "status": "BLOCKED",
