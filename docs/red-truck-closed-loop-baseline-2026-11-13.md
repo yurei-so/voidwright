@@ -793,8 +793,18 @@ the path into the authoritative evaluator and that evaluator disagreement is
 visible; it does not claim the planner route is traversable or identify the
 cause of any archived Red failure.
 
+A bounded sensitivity sweep on this same synthetic input used the evaluator's
+0.15 m collision margin. Planner padding 0.15 m found a 17.942 m route in 169
+expanded states, rejected at evaluator segment 5. Padding 0.20 m found a
+17.938 m route in 135 states, rejected at segment 6. Padding 0.25, 0.30, 0.40,
+and 0.50 m returned no route within the fixture bounds (13–20 states expanded).
+So a 5 cm increase alone does not resolve the evaluator's rejection under the
+current envelope/margin pairing, while larger padding eliminates this
+candidate route. These values characterize only this synthetic fixture.
+
 This is a reproducible offline target for the next planner improvement: align
 the planner's bounded footprint model with the evaluator's conservative swept
-envelope without hiding the rejected segment. The full Core suite passes
-191/191, including this loop and the previous binding/coordinate regressions.
-No runtime was started and no vehicle moved.
+envelope without hiding the rejected segment or making search fail closed on
+this case. The full Core suite passes 191/191, including this loop and the
+previous binding/coordinate regressions. No runtime was started and no vehicle
+moved.
