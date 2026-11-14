@@ -286,7 +286,7 @@ def render(trace):
     provenance=' · '.join(html.escape(str(trace.get(k))) for k in ('instance','fixtureId') if trace.get(k)) or 'provenance UNKNOWN'
     rows=[]
     for i,s in enumerate(trace.get('segments') or []):
-        fmt=lambda v: 'UNKNOWN' if v is None else f'{v:.3f} m'
+        fmt=lambda v: f'{v:.3f} m' if isinstance(v,(int,float)) and math.isfinite(v) else 'UNKNOWN'
         station=fmt(s.get('stationStartMeters'))+'–'+fmt(s.get('stationEndMeters'))
         left=s.get('availableLeftMeters'); right=s.get('availableRightMeters')
         available_width=s.get('availableWidthLowerBoundMeters')
@@ -294,9 +294,11 @@ def render(trace):
                     '</td><td>'+fmt(s.get('requiredHalfWidthMeters')*2 if s.get('requiredHalfWidthMeters') is not None else None)+
                     '</td><td>'+fmt(available_width)+
                     '</td><td>'+fmt(s.get('availableLeftMeters'))+'</td><td>'+fmt(s.get('availableRightMeters'))+
-                    '</td><td>'+fmt(s.get('leftMarginMeters'))+'</td><td>'+fmt(s.get('rightMarginMeters'))+'</td></tr>')
-    if not rows: rows.append('<tr><td colspan="9">UNKNOWN · no evaluator segment records</td></tr>')
-    profile='<table><thead><tr><th>Segment</th><th>Station</th><th>Clearance</th><th>Required width</th><th>Available width lower bound</th><th>Available left lower bound</th><th>Available right lower bound</th><th>Left margin</th><th>Right margin</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table>'
+                    '</td><td>'+fmt(s.get('leftMarginMeters'))+'</td><td>'+fmt(s.get('rightMarginMeters'))+
+                    '</td><td>'+fmt(s.get('centerlineToObstacleDistanceMeters'))+
+                    '</td><td>'+fmt(s.get('centerlineToEnvelopeClearanceMeters'))+'</td></tr>')
+    if not rows: rows.append('<tr><td colspan="11">UNKNOWN · no evaluator segment records</td></tr>')
+    profile='<table><thead><tr><th>Segment</th><th>Station</th><th>Clearance</th><th>Required width</th><th>Available width lower bound</th><th>Available left lower bound</th><th>Available right lower bound</th><th>Left margin</th><th>Right margin</th><th>Centerline to obstacle</th><th>Centerline envelope margin</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table>'
     prof=trace.get('lateralWidthProfile') or {}
     measured=[]
     for s in trace.get('segments') or []:

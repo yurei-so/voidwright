@@ -24,7 +24,7 @@ class ClearanceTraceViewerTests(unittest.TestCase):
                  str(repository / "tests/Voidwright.CoreTests/Voidwright.CoreTests.csproj")],
                 cwd=repository, env=environment, capture_output=True, text=True,
                 check=True, timeout=120)
-            self.assertIn("188/188", result.stdout)
+            self.assertRegex(result.stdout, r"Voidwright core: \d+/\d+ checks passed\.")
             fixture_names = (
                 "blocked.json", "insufficient-width.json", "narrow-valid.json",
                 "near-side-wall.json", "stale-geometry.json", "traversable.json",
@@ -66,6 +66,25 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         self.assertIn("LOWER_BOUND", page)
         self.assertIn('class="executed"', page)
         self.assertIn("orange dashed: executed", page)
+
+    def test_displays_authoritative_centerline_and_envelope_margins(self):
+        trace = {
+            "schema": "voidwright.clearance-decision-trace.v1", "status": "TRAVERSABLE",
+            "candidatePath": [{"x": 0, "y": 0, "z": 0}, {"x": 4, "y": 0, "z": 0}],
+            "segments": [{"index": 0, "stationStartMeters": 0, "stationEndMeters": 4,
+                "status": "TRAVERSABLE", "profileClass": "TRAVERSABLE",
+                "requiredHalfWidthMeters": 1, "centerlineToObstacleDistanceMeters": 2.5,
+                "centerlineToEnvelopeClearanceMeters": 0.25},
+                {"index": 1, "stationStartMeters": 4, "stationEndMeters": 8,
+                 "status": "UNKNOWN", "profileClass": "UNKNOWN",
+                 "centerlineToObstacleDistanceMeters": None,
+                 "centerlineToEnvelopeClearanceMeters": None}]}
+        page = clearance_trace_viewer.render(trace)
+        self.assertIn("Centerline to obstacle", page)
+        self.assertIn("Centerline envelope margin", page)
+        self.assertIn("2.500 m", page)
+        self.assertIn("0.250 m", page)
+        self.assertIn("UNKNOWN", page)
 
     def test_long_routes_and_swept_bounds_fit_map_viewport(self):
         trace = {

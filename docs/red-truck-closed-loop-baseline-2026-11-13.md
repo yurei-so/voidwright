@@ -193,6 +193,11 @@ present, but the exact source revision is not.
   errors; packaged C# 6 compile check succeeded with zero warnings or errors.
   Local package SHA-256: `3b856eee2ae6bfc05aa38d9c8408dd204956d6de73422f19f54905675ac0ff4`.
   The package was not staged or loaded, and no game was launched.
+- The clearance viewer now displays both recorded centerline distance and
+  residual envelope margin per evaluator station, showing absent or non-finite
+  measurements as UNKNOWN and performing no collision math. Evaluator JSON
+  fixtures were regenerated from the current core policy. Python suite:
+  89/89; focused clearance-viewer suite: 16/16.
 
 ## Evidence ladder and authorization
 
