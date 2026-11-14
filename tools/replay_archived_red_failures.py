@@ -69,6 +69,18 @@ def parse_height_samples(line):
     return output
 
 
+def parse_number_list(value):
+    if value is None:
+        return []
+    output = []
+    for item in value.split(","):
+        number = parse_number(item)
+        if number is None:
+            return []
+        output.append(number)
+    return output
+
+
 def extract_failures(log_text, operation_id):
     failures = []
     for line_number, line in enumerate(log_text.splitlines(), 1):
@@ -98,12 +110,26 @@ def extract_failures(log_text, operation_id):
             "elapsedTicks": parse_number(field(line, "elapsedTicks")),
             "expanded": expanded,
             "status": field(line, "routeValidation"),
+            "startClearance": parse_number(field(line, "startClearance")),
+            "minimumClearance": parse_number(field(line, "minimumClearance")),
+            "goalKnown": field(line, "goalKnown"),
+            "open": parse_number(field(line, "open")),
+            "frontierNodes": parse_number(field(line, "frontierNodes")),
+            "frontierProgressRejected": parse_number(field(line, "frontierProgressRejected")),
+            "frontierClearanceRejected": parse_number(field(line, "frontierClearanceRejected")),
+            "bestFrontierClearance": parse_number(field(line, "bestFrontierClearance")),
+            "terminalReverseEdgesRejected": parse_number(field(line, "terminalReverseEdgesRejected")),
             "vehicle": [parse_number(x) for x in vehicle] if len(vehicle) == 2 else None,
             "target": [parse_number(x) for x in target] if len(target) == 2 else None,
+            "routeSketch": field(line, "routeSketch"),
             "edgeReject": parse_counter_group(line, "edgeReject"),
             "footprintReject": parse_counter_group(line, "footprintReject"),
             "terrainProbe": terrain,
             "unknownHeightSamples": parse_height_samples(line),
+            "sensorValidRays": field(line, "sensorValidRays"),
+            "sensorFailure": field(line, "sensorFailure"),
+            "sensorClearanceMeters": parse_number_list(field(line, "sensorClearanceMeters")),
+            "collisionContact": field(line, "collisionContact"),
         })
     return failures
 
@@ -175,26 +201,32 @@ def render(report):
         target_mark = f'<path class="goal" d="M{x:.1f},{y-8:.1f}l8,8 -8,8 -8,-8z"><title>Logged targetLocal</title></path>'
 
     rows = []
-    for failure in failures:
+    for index, failure in enumerate(failures):
         terrain = failure["terrainProbe"]
         reject = failure["footprintReject"].get("heightUnknown", "UNKNOWN")
         samples_count = len(failure["unknownHeightSamples"])
-        rows.append("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}/{}</td><td>{}</td></tr>".format(
+        rows.append('<tr class="event-row" data-event-index="{}" tabindex="0" role="button" aria-label="Inspect archived failure at tick {}"><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}/{}</td><td>{}/{}</td><td>{}</td></tr>'.format(
+            index, failure["elapsedTicks"],
             failure["line"], failure["elapsedTicks"], failure["expanded"], reject,
-            terrain.get("surfaceHits", "?"), terrain.get("casts", "?"), samples_count))
+            terrain.get("surfaceHits", "?"), terrain.get("casts", "?"),
+            failure.get("sensorValidRays") or "UNKNOWN", len(failure.get("sensorClearanceMeters") or []),
+            samples_count))
     archive = report["archive"]
     hash_note = "matches" if archive["receiptHashMatchesArchiveCopy"] else "DOES NOT MATCH"
+    report_json = json.dumps(report, ensure_ascii=True).replace("<", "\\u003c")
     return f'''<!doctype html><meta charset="utf-8"><title>Archived Red Truck route failure diagnostics</title>
-<style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:22px}}svg{{background:#18222c;border:1px solid #53606d;max-width:100%}}.unknown{{fill:#d85aff;stroke:#fff;stroke-width:1}}.known{{fill:#56c5a4;stroke:#fff;stroke-width:1}}.truck{{fill:#f05d5e}}.goal{{fill:#e5b84b}}table{{border-collapse:collapse;margin:12px 0}}th,td{{border:1px solid #53606d;padding:6px 10px;text-align:right}}th:first-child,td:first-child{{text-align:left}}.note{{padding:12px;background:#263544;border-left:4px solid #e5b84b}}code{{overflow-wrap:anywhere}}</style>
+<style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:22px}}svg{{background:#18222c;border:1px solid #53606d;max-width:100%}}.unknown{{fill:#d85aff;stroke:#fff;stroke-width:1}}.known{{fill:#56c5a4;stroke:#fff;stroke-width:1}}.truck{{fill:#f05d5e}}.goal{{fill:#e5b84b}}table{{border-collapse:collapse;margin:12px 0}}th,td{{border:1px solid #53606d;padding:6px 10px;text-align:right}}th:first-child,td:first-child{{text-align:left}}.note{{padding:12px;background:#263544;border-left:4px solid #e5b84b}}code{{overflow-wrap:anywhere}}.event-row{{cursor:pointer}}.event-row:hover,.event-row:focus{{background:#344758;outline:2px solid #eee}}#event-inspector{{border:1px solid #53606d;padding:12px;max-width:900px}}pre{{white-space:pre-wrap;max-height:500px;overflow:auto}}</style>
 <h1>Archived Red Truck: route-validation failures</h1>
 <p>Operation {html.escape(report['operationId'])} · {len(failures)} matching failure records · {html.escape(report['coordinateFrame'])}</p>
-<p class="note">This map plots only explicitly logged terrain-height sample coordinates. Magenta means the captured record said height was unknown; teal means the captured sample said height was known. The log lists only a bounded subset of samples per event. These marks are not obstacle bounds, corridor width, swept clearance, or proof of support.</p>
+<p class="note">This map plots only explicitly logged terrain-height sample coordinates. Magenta means the captured record said height was unknown; teal means the captured sample said height was known. The log lists only a bounded subset of samples per event. These marks are not obstacle bounds, corridor width, swept clearance, or proof of support. Sensor readings below remain ordered raw ranges; the archive does not bind historical camera orientation or source build well enough to turn them into world-space obstacles.</p>
 <svg width="{width:.0f}" height="{height:.0f}" viewBox="0 0 {width:.0f} {height:.0f}" role="img" aria-label="Logged local terrain-height samples during archived route failures">
 {''.join(markers)}{vehicle_mark}{target_mark}</svg>
 <p>Magenta: explicit height-unknown sample · teal: explicit height-known sample · red square: logged vehicleLocal · yellow diamond: logged targetLocal. Axes are the archived planner-local x/z plane.</p>
-<h2>Failure timeline</h2><table><thead><tr><th>Log line</th><th>Tick</th><th>Expanded</th><th>Footprint height-unknown rejects</th><th>Surface hits / casts</th><th>Listed height samples</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
+<h2>Failure timeline</h2><p>Select a row to inspect the exact logged planner counters and sensor readings for that event.</p><table><thead><tr><th>Log line</th><th>Tick</th><th>Expanded</th><th>Footprint height-unknown rejects</th><th>Surface hits / casts</th><th>Valid sensor rays</th><th>Listed height samples</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
+<section id="event-inspector" aria-live="polite"><h2>Event inspector</h2><p>Select a failure row above.</p><pre id="event-inspector-data">No failure selected.</pre></section>
 <h2>Evidence limits</h2><ul><li>Available width: {html.escape(report['widthProfile'])}</li><li>3D swept clearance: {html.escape(report['sweptClearance'])}</li><li>Wheel support: {html.escape(report['wheelSupport'])}</li></ul>
 <p>Source log: <code>{html.escape(archive['sourceLog'])}</code>; SHA-256 {archive['sourceLogSha256']}; {archive['sourceLogBytes']} bytes. Receipt hash {hash_note}: {html.escape(str(archive['receiptGameLogSha256']))}.</p>
+<script type="application/json" id="archived-failure-data">{report_json}</script><script>(function(){{const report=JSON.parse(document.getElementById('archived-failure-data').textContent);const output=document.getElementById('event-inspector-data');function show(row){{const event=report.failures[Number(row.dataset.eventIndex)];output.textContent=JSON.stringify({{logLine:event.line,tick:event.elapsedTicks,planner:{{status:event.status,expanded:event.expanded,startClearance:event.startClearance,minimumClearance:event.minimumClearance,goalKnown:event.goalKnown,open:event.open,frontierNodes:event.frontierNodes,frontierProgressRejected:event.frontierProgressRejected,frontierClearanceRejected:event.frontierClearanceRejected,bestFrontierClearance:event.bestFrontierClearance,terminalReverseEdgesRejected:event.terminalReverseEdgesRejected,edgeReject:event.edgeReject,footprintReject:event.footprintReject,routeSketch:event.routeSketch}},terrainProbe:event.terrainProbe,explicitUnknownHeightSamples:event.unknownHeightSamples,sensor:{{validRays:event.sensorValidRays,failure:event.sensorFailure,orderedClearanceMeters:event.sensorClearanceMeters,collisionContact:event.collisionContact}},evidenceBoundary:'Archived planner/sensor fields only. No evaluator swept clearance, corridor width, or wheel-support record.'}},null,2);}}document.querySelectorAll('[data-event-index]').forEach(row=>{{row.addEventListener('click',()=>show(row));row.addEventListener('keydown',event=>{{if(event.key==='Enter'||event.key===' '){{event.preventDefault();show(row);}}}});}});}})();</script>
 '''
 
 

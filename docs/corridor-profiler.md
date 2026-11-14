@@ -30,6 +30,26 @@ and trajectory freshness/deviation/stopping gate inputs. It labels planner
 occupancy as a separate evidence source; clicking a map object does not trigger
 new geometry calculations.
 
+## Evidence audit
+
+The archive supports a planner-diagnostic replay, not a historical evaluator
+profile:
+
+| Evidence class | Present evidence | Boundary |
+| --- | --- | --- |
+| Already recorded and reconstructable | Archived Red events contain planner-local vehicle/target coordinates, route and validation status, frontier/edge/footprint rejection counters, terrain-probe counts, a bounded list of height samples, and 37 ordered sensor-range readings on the selected `red-route-revalidated` events. The replay displays only coordinates explicitly logged and exposes each event's raw counters and range array in its inspector. | These are planner and sensor records. Sensor readings are not converted to map-space obstacles; the historical camera pose/source revision is not bound well enough for that transform. |
+| Computed internally but now exported by the offline diagnostic path | `VehicleAwareClearancePolicy` captures evaluator stations, swept bounds, obstacle identity/bounds, left/right lower bounds, support, observation age, and safety-gate inputs at its decision boundary. The viewer consumes those serialized fields without recomputing collision decisions. | Synthetic fixtures prove the current evaluator-to-viewer path. They do not reconstruct the historical Red evaluator state. |
+| Not computed for the selected historical Red failure | Station-wise swept vehicle geometry, evaluator-owned lateral margins, continuous wheel-support evidence, and an exact obstacle tied to a clearance rejection. | No amount of rendering can recover these absent records from the route-validation counters. |
+| Unavailable or unverifiable | The receipt's game-log digest and byte count do not match the local archive; the exact historical source/build revision is missing; no verified world transform links planner-local x/z to world coordinates. | The archive is not byte-identical to the receipt's claimed log, so the failure replay is evidence from the local copy only. |
+
+The separate W geometry observatory captures real vehicle/body and ground-ray
+observations from W's pinned grid. Its reports document partial underside
+samples, sphere/ray disagreements, 82 static-grid hits and zero voxel-terrain
+hits in the ground scan, and incomplete continuous support. Those captures are
+not Red's route, grid, or run and cannot supply its corridor widths or support.
+See `docs/land-geometry-observatory.md` and the read-only artifacts under
+`/home/alu52/github/vragecage-deploy-baseline-w/deployments/smooth-operator-w-20261028-drive-mode/geometry-observatory/`.
+
 ## Archived Red Truck replay
 
 The archived run is
@@ -70,12 +90,15 @@ For operation `28e334db714b6837e935066cf156e8f2`, the local archive contains 13
 such events at ticks 28 through 268. The logged vehicle-local pose stays
 `(25.185, 7.259)` at the recorded precision. Each event reports 64 terrain
 probes, 63 or 64 surface hits, and between 1,662 and 7,939 footprint rejections
-for unknown height. Eight sample coordinates per event are included in the
+for unknown height. Events also retain the planner's frontier and rejection
+counters, plus 37 ordered sensor ranges. The selectable event inspector exposes
+those exact records. Eight sample coordinates per event are included in the
 log; the map plots only those explicit samples and labels unresolved height
-purple. This is evidence that missing height data blocked route validation in
-those archived attempts, not evidence that the physical corridor was clear or
-blocked. The receipt and local archive hashes still differ. Width, 3D swept
-clearance, and wheel support remain UNKNOWN.
+purple. This is evidence that missing height data invalidated those route
+searches, not evidence that the physical corridor was clear or blocked. Sensor
+ranges remain raw ordered values and are not drawn as world-space geometry.
+The receipt and local archive hashes still differ. Width, 3D swept clearance,
+and wheel support remain UNKNOWN.
 
 Replay command:
 
