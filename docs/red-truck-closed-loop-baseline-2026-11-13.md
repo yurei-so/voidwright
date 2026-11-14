@@ -684,3 +684,33 @@ The next engineering blocker remains a Red-bound, actuator-free planner and
 evaluator observation path. It must connect the exact geometry and clearance
 decision trace to the Red fixture before any corridor visualization can classify
 segments beyond `UNKNOWN`.
+
+## 2026-11-14: current-dev stationary clone discovery
+
+Clone `land-red-observe-20261114-k` was staged from the current `dev` package
+(`4637314`, staged tree SHA-256
+`6806ec508c006bfbe2916028b862b19a7ec3df9998d2ab4e3b8be243667e0b0c`) and the
+latest saved state of inactive clone I. The fresh import tree hash is
+`b8e37769…`; it differs from I's original import receipt (`488c3805…`), so this
+run is explicitly tied to I's later saved state. The clone was started in
+discovery-only mode, produced the expected read-only Agent Core marker, and was
+stopped cleanly. There was no command, operation ID, or fixture edit.
+
+Worker inventory again reported zero live servers and Blue inactive, while OS
+inspection found Magnetar PID 3596462 bound to the protected Blue instance and
+holding `127.0.0.1:27017`. A first clone launch using the default port failed
+with `Address already in use`. K's disposable config was changed to the
+previously successful free ports 27027/8777; Blue was not touched. Clone J was
+also staged but its loopback configuration was refused before server startup;
+it remains inactive.
+
+The K snapshot covers five physical grids and 107 blocks, but labels the
+physical envelope unverified and tire collision dimensions unknown. Motion
+records include both drifting and stable-at-sample intervals and all explicitly
+lack continuous-stop proof. Ground coverage is incomplete, and only 1 of 8
+geometry-tape samples measured. No Red global-route, route-search-input, or
+clearance-decision record appeared. This remains stationary read-only
+observation of a disposable fixture, not Red planner evidence. The full receipt
+and hashed raw artifacts are stored locally under
+`artifacts/red-read-only-observation-20261114/land-red-observe-20261114-k/`;
+private telemetry remains excluded from Git.
