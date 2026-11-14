@@ -623,3 +623,25 @@ used for a source compile check after the earlier SDK lookup missed it. The
 Voidwright game project and packaged-script C# 6 compile check both pass with
 0 warnings and 0 errors. This validates compilation only; no artifact was
 staged or deployed, and no game/runtime session was started.
+
+## Fresh mpai environment status (2026-11-14 UTC)
+
+The local Voidwright MCP process is configured against
+`test_suite_world_v2_r3`, not the Red environment; its snapshot file is absent.
+That endpoint therefore cannot be used as evidence about current Red geometry.
+
+Read-only checks on mpai found `land-nav-smooth-20261024-k` inactive. Its latest
+receipt is cleanly shut down but failed, with the prior `drive-to-coordinate-depth`
+action timing out and one fixture edit recorded. Do not start or reuse this
+instance for stationary observation without separately resolving its persisted
+command and world state. The approved clone E is also inactive and cleanly shut
+down; its discovery loaded observation code but did not produce host-preflight
+success or a planner route. It remains on staged mod-tree hash
+`bf9f541528711a2e6b26fa0eea3d487a4400cccdc32788b27b3f23c42d3af51d`, which
+predates the current read-only motion instrumentation.
+
+The worker's managed-instance inventory reports zero live servers, while a
+separate process listing finds Magnetar PID `3596462` running the protected
+Blue instance `land-nav-v4r1-blue-20261023-p`. This is the known inventory/process
+mismatch; it was left untouched. No Red server process was present in that
+listing. No clone was started, staged, or modified during this audit.
