@@ -3,6 +3,11 @@
 import argparse, html, json, math
 from pathlib import Path
 
+try:
+    from .planner_route_transform import verify_planner_pose_transform
+except ImportError:
+    from planner_route_transform import verify_planner_pose_transform
+
 LOG_MARKER = 'type=land-clearance-decision data='
 ROUTE_INPUT_MARKER = 'type=land-route-search-input data='
 GLOBAL_ROUTE_MARKER = 'type=land-global-route '
@@ -30,29 +35,65 @@ def _attach_global_plan_context(trace, route_results, route_poses, route_inputs)
     if not plan_id or str(plan_id).startswith('UNKNOWN:'):
         return
     result = route_results.get(plan_id)
-    fields = route_poses.get(plan_id, {})
+    pose_candidates = route_poses.get(plan_id, [])
     input_id = result.get('inputId') if result else None
     planner_input = route_inputs.get(input_id) if input_id else None
-    poses = []
-    for index, item in sorted(fields.items()):
-        world = _world_point(item.get('world'))
-        if world is not None:
-            poses.append({'index': index, 'world': world})
     run_matches = bool(result and result.get('run') == trace.get('runId'))
     input_matches = bool(result and trace.get('globalPlannerInputId') == input_id)
     snapshot_matches = bool(planner_input and planner_input.get('runId') == trace.get('runId') and
                             planner_input.get('mapSnapshotId') == trace.get('globalPlannerMapSnapshotId'))
+    grid_matches = bool(result and planner_input and
+                        str(result.get('grid')) == str(planner_input.get('gridId')) and
+                        str(result.get('grid')) == str(trace.get('gridId')))
     transform_known = trace.get('gravityUpKnown') is True
-    binding_matches = run_matches and input_matches and snapshot_matches and transform_known
-    if not binding_matches:
-        poses = []
     try:
         expected = int(result.get('waypoints', '')) if result else None
     except (TypeError, ValueError):
         expected = None
-    complete = bool(binding_matches and result.get('status') == 'found' and expected is not None and
-                    expected > 0 and len(poses) == expected and
-                    [pose['index'] for pose in poses] == list(range(expected)))
+    poses_by_index = {}
+    duplicate_indices = set()
+    pose_sequence_issue = False
+    for item in pose_candidates:
+        if (item.get('run') != (result.get('run') if result else None) or
+                str(item.get('grid')) != str(result.get('grid') if result else None)):
+            continue
+        try:
+            index = int(item.get('index', ''))
+            x, z = float(item['x']), float(item['z'])
+        except (KeyError, TypeError, ValueError):
+            pose_sequence_issue = True
+            continue
+        if index < 0 or not math.isfinite(x) or not math.isfinite(z):
+            pose_sequence_issue = True
+            continue
+        if index in duplicate_indices:
+            pose_sequence_issue = True
+            continue
+        if index in poses_by_index:
+            duplicate_indices.add(index)
+            del poses_by_index[index]
+            pose_sequence_issue = True
+            continue
+        poses_by_index[index] = item
+    ordered_items = [poses_by_index[index] for index in sorted(poses_by_index)]
+    transform = verify_planner_pose_transform(planner_input or {}, ordered_items)
+    pose_indices = sorted(poses_by_index)
+    poses = []
+    for item in ordered_items:
+        world = _world_point(item.get('world'))
+        if world is None:
+            pose_sequence_issue = True
+            continue
+        poses.append({'index': int(item['index']), 'world': world})
+    pose_complete = bool(result and result.get('status') == 'found' and expected is not None and
+                         expected > 0 and not pose_sequence_issue and
+                         pose_indices == list(range(expected)) and len(poses) == expected)
+    transform_matches = transform.get('status') == 'MATCH'
+    binding_matches = run_matches and input_matches and snapshot_matches and grid_matches and transform_known
+    complete = bool(binding_matches and pose_complete and transform_matches)
+    captured_pose_count = len(poses)
+    if not binding_matches or not complete:
+        poses = []
     trace['globalPlannerRoute'] = {
         'planId': plan_id,
         'inputId': trace.get('globalPlannerInputId'),
@@ -61,13 +102,17 @@ def _attach_global_plan_context(trace, route_results, route_poses, route_inputs)
         'runMatches': run_matches,
         'inputMatches': input_matches,
         'mapSnapshotMatches': snapshot_matches,
+        'gridMatches': grid_matches,
         'projectionKnown': transform_known,
         'bindingMatches': binding_matches,
+        'poseSequenceComplete': pose_complete,
+        'worldTransform': transform,
+        'worldTransformMatches': transform_matches,
         'status': result.get('status', 'UNKNOWN') if result else 'UNKNOWN',
         'reason': result.get('reason', 'UNKNOWN') if result else 'UNKNOWN',
         'targetWorld': _world_point(result.get('targetWorld')) if result else None,
         'poseCountExpected': expected,
-        'poseCountCaptured': len(poses),
+        'poseCountCaptured': captured_pose_count,
         'complete': complete,
         'worldPath': [pose['world'] for pose in poses],
     }
@@ -123,7 +168,7 @@ def read_trace(path, decision_id=None):
                 except ValueError:
                     index = -1
                 if index >= 0:
-                    route_poses.setdefault(fields['planId'], {})[index] = fields
+                    route_poses.setdefault(fields['planId'], []).append(fields)
         marker = line.find(LOG_MARKER)
         if marker < 0:
             continue
@@ -290,6 +335,18 @@ def render(trace):
         planner_note = f'Global planner route: {plan_status}; no complete waypoint path with a verified same-run projection was available.'
     else:
         planner_note = 'Global planner route: UNKNOWN; this decision has no linked same-run plan context.'
+    world_transform = global_plan.get('worldTransform') or {}
+    if global_plan.get('complete'):
+        planner_note += (f' World transform {world_transform.get("status", "UNKNOWN")} '
+                         f'({world_transform.get("matched", 0)}/{global_plan.get("poseCountExpected")} poses; '
+                         f'axis basis {world_transform.get("basisStatus", "UNKNOWN")}; '
+                         f'tolerance {world_transform.get("toleranceMeters", "UNKNOWN")} m).')
+    elif global_plan and world_transform.get('status') == 'MISMATCH':
+        planner_note = ('Global planner path withheld: world transform MISMATCH; '
+                        f'{world_transform.get("matched", 0)} pose transforms matched within '
+                        f'{world_transform.get("toleranceMeters", "UNKNOWN")} m.')
+    elif global_plan and not global_plan.get('gridMatches'):
+        planner_note = 'Global planner path withheld: planner grid does not match the evaluator trace grid.'
     execution_legend=('<p>Green: evaluator-clear with support verified · yellow: narrow · red: evaluator blocked · gray dashed: UNKNOWN · '
                       'cyan dashed: global planner route (planner belief only) · orange dashed: executed. '+
                       html.escape(str(trace.get('executedPathEvidence','Executed trajectory was not recorded.'))) + '</p><p>' +

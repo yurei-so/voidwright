@@ -292,6 +292,24 @@ same missing-snapshot condition. No live Red observation or evaluator receipt
 has become available. Real swept clearance, wheel support, and Red reliability
 remain unverified.
 
+## Follow-up: planner coordinate transform verification (2026-11-13)
+
+Both planner views now validate the recorded world waypoint against the exact
+planner-input basis: `world = mapOrigin + mapAxisX*x + mapAxisZ*z`, with a
+0.0001 m numeric tolerance. The basis is checked for unit axes and the
+producer's 0.02 maximum axis dot product. The evaluator viewer suppresses the
+global world-space route overlay if any waypoint transform, grid binding, or
+complete indexed pose sequence fails; it reports transform mismatch separately
+from collision and clearance decisions. The planner-local view reports MATCH,
+MISMATCH, PARTIAL, or UNKNOWN and keeps its local planner map distinct from
+world-space confirmation.
+
+The updated synthetic plan/evaluator artifact reports a MATCH for all 3/3
+world poses. Negative tests cover wrong world coordinates, malformed map axes,
+and cross-grid route data. The full Python suite passes 81/81. This remains
+synthetic evidence; no fresh Red snapshot or evaluator receipt exists, and no
+vehicle operation, deployment, or push occurred.
+
 ## Follow-up: replay identity and waypoint continuity (2026-11-13)
 
 The planner-belief replay now binds the selected route result to its `inputId`,

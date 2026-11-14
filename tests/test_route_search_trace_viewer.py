@@ -76,6 +76,7 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertIn("3D clearance UNKNOWN", page)
         self.assertIn("ground support UNKNOWN", page)
         self.assertIn("Required vehicle width: 2.400 m", page)
+        self.assertIn("Pose world transform: MATCH · 2/2 captured poses matched", page)
 
     def test_synthetic_route_fixture_shows_first_rejection_and_unknown_width(self):
         fixture = Path(__file__).parent / "fixtures/corridor-profiler/synthetic-planner-search.log"
@@ -86,6 +87,27 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertIn("finite_radius_route_found_in_observed_map", page)
         self.assertIn("Rejected motion primitives", page)
         self.assertIn("occupied cells 105 · map bounds 0 · total 105", page)
+        self.assertIn("Pose world transform: UNKNOWN", page)
+
+    def test_reports_world_transform_mismatch_without_claiming_match(self):
+        log = self.fixture_log()
+        text = log.read_text(encoding="utf-8").replace(
+            "world=94,200,294", "world=94.01,200,294",
+        )
+        log.write_text(text, encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("Pose world transform: MISMATCH · 1/2 captured poses matched", page)
+
+    def test_reports_non_unit_map_axes_as_transform_mismatch(self):
+        log = self.fixture_log()
+        text = log.read_text(encoding="utf-8").replace(
+            '"mapAxisX": {"x": 1, "y": 0, "z": 0}',
+            '"mapAxisX": {"x": 2, "y": 0, "z": 0}',
+        )
+        log.write_text(text, encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("Pose world transform: MISMATCH", page)
+        self.assertIn("map-axis basis MISMATCH", page)
 
     def test_marks_map_boundary_rejection_pose_without_inventing_occupied_cell(self):
         log = self.fixture_log()

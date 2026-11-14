@@ -167,6 +167,7 @@ class ClearanceTraceViewerTests(unittest.TestCase):
     def test_overlays_only_the_exact_same_run_global_plan_and_keeps_it_contextual(self):
         trace = {
             "schema": "voidwright.clearance-decision-trace.v1", "runId": "run-1",
+            "gridId": "1001",
             "decisionId": "run-1:100:W forward candidate", "status": "UNKNOWN",
             "candidatePath": [{"x": 0, "y": 0, "z": 0}, {"x": 2, "y": 0, "z": 0}],
             "gravityUpKnown": True, "gravityUp": {"x": 0, "y": 1, "z": 0},
@@ -181,11 +182,14 @@ class ClearanceTraceViewerTests(unittest.TestCase):
                 "Voidwright evidence: type=land-route-search-input data=" + json.dumps({
                     "schema": "voidwright.land-route-search-input.v1", "recordType": "header",
                     "inputId": "run-1:input:1", "mapSnapshotId": "run-1:map:9:tick:90", "runId": "run-1",
+                    "gridId": "1001", "mapOrigin": {"x": 0, "y": 0, "z": 0},
+                    "mapAxisX": {"x": 1, "y": 0, "z": 0},
+                    "mapAxisZ": {"x": 0, "y": 0, "z": 1},
                 }),
-                "Voidwright evidence: type=land-global-route run=run-1 planId=run-1:1 inputId=run-1:input:1 status=found reason=finite_radius_route_found_in_observed_map waypoints=3 targetWorld=3,0,0",
-                "Voidwright evidence: type=land-global-route-pose run=run-1 planId=run-1:1 index=0 world=0,0,0",
-                "Voidwright evidence: type=land-global-route-pose run=run-1 planId=run-1:1 index=1 world=1,0,1",
-                "Voidwright evidence: type=land-global-route-pose run=run-1 planId=run-1:1 index=2 world=3,0,0",
+                "Voidwright evidence: type=land-global-route run=run-1 grid=1001 planId=run-1:1 inputId=run-1:input:1 status=found reason=finite_radius_route_found_in_observed_map waypoints=3 targetWorld=3,0,0",
+                "Voidwright evidence: type=land-global-route-pose run=run-1 grid=1001 planId=run-1:1 index=0 x=0 z=0 world=0,0,0 headingRad=0",
+                "Voidwright evidence: type=land-global-route-pose run=run-1 grid=1001 planId=run-1:1 index=1 x=1 z=1 world=1,0,1 headingRad=0.5",
+                "Voidwright evidence: type=land-global-route-pose run=run-1 grid=1001 planId=run-1:1 index=2 x=3 z=0 world=3,0,0 headingRad=1",
                 "Voidwright evidence: type=land-clearance-decision data=" + json.dumps(trace),
             ]) + "\n")
             joined = clearance_trace_viewer.read_trace(log, trace["decisionId"])
@@ -194,9 +198,75 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         self.assertEqual(joined["globalPlannerRoute"]["poseCountCaptured"], 3)
         self.assertTrue(joined["globalPlannerRoute"]["inputMatches"])
         self.assertTrue(joined["globalPlannerRoute"]["mapSnapshotMatches"])
+        self.assertTrue(joined["globalPlannerRoute"]["gridMatches"])
+        self.assertEqual(joined["globalPlannerRoute"]["worldTransform"]["status"], "MATCH")
         self.assertIn('class="planner-route"', page)
         self.assertIn("cyan dashed: global planner route (planner belief only)", page)
         self.assertIn("target equivalence and full-route evaluator coverage remain UNKNOWN", page)
+        self.assertIn("World transform MATCH (3/3 poses; axis basis MATCH; tolerance 0.0001 m)", page)
+
+    def test_does_not_overlay_global_plan_when_pose_world_transform_mismatches(self):
+        trace = {
+            "schema": "voidwright.clearance-decision-trace.v1", "runId": "run-1",
+            "gridId": "1001", "decisionId": "run-1:decision:transform", "status": "UNKNOWN",
+            "candidatePath": [{"x": 0, "y": 0, "z": 0}],
+            "gravityUpKnown": True, "gravityUp": {"x": 0, "y": 1, "z": 0},
+            "globalPlannerPlanId": "run-1:plan:1", "globalPlannerInputId": "run-1:input:1",
+            "globalPlannerMapSnapshotId": "run-1:map:1",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "game.log"
+            log.write_text("\n".join([
+                "Voidwright evidence: type=land-route-search-input data=" + json.dumps({
+                    "schema": "voidwright.land-route-search-input.v1", "recordType": "header",
+                    "inputId": "run-1:input:1", "mapSnapshotId": "run-1:map:1", "runId": "run-1",
+                    "gridId": "1001", "mapOrigin": {"x": 0, "y": 0, "z": 0},
+                    "mapAxisX": {"x": 1, "y": 0, "z": 0},
+                    "mapAxisZ": {"x": 0, "y": 0, "z": 1},
+                }),
+                "Voidwright evidence: type=land-global-route run=run-1 grid=1001 planId=run-1:plan:1 inputId=run-1:input:1 status=found waypoints=2",
+                "Voidwright evidence: type=land-global-route-pose run=run-1 grid=1001 planId=run-1:plan:1 index=0 x=0 z=0 world=0,0,0 headingRad=0",
+                "Voidwright evidence: type=land-global-route-pose run=run-1 grid=1001 planId=run-1:plan:1 index=1 x=2 z=0 world=2.01,0,0 headingRad=0",
+                "Voidwright evidence: type=land-clearance-decision data=" + json.dumps(trace),
+            ]) + "\n")
+            joined = clearance_trace_viewer.read_trace(log, trace["decisionId"])
+            page = clearance_trace_viewer.render(joined)
+        self.assertEqual(joined["globalPlannerRoute"]["worldTransform"]["status"], "MISMATCH")
+        self.assertFalse(joined["globalPlannerRoute"]["complete"])
+        self.assertEqual(joined["globalPlannerRoute"]["poseCountCaptured"], 2)
+        self.assertEqual(joined["globalPlannerRoute"]["worldPath"], [])
+        self.assertIn("Global planner path withheld: world transform MISMATCH", page)
+        self.assertNotIn('class="planner-route"', page)
+
+    def test_does_not_overlay_plan_from_another_grid(self):
+        trace = {
+            "schema": "voidwright.clearance-decision-trace.v1", "runId": "run-1",
+            "gridId": "1001", "decisionId": "run-1:decision:grid", "status": "UNKNOWN",
+            "candidatePath": [{"x": 0, "y": 0, "z": 0}],
+            "gravityUpKnown": True, "gravityUp": {"x": 0, "y": 1, "z": 0},
+            "globalPlannerPlanId": "run-1:plan:1", "globalPlannerInputId": "run-1:input:1",
+            "globalPlannerMapSnapshotId": "run-1:map:1",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "game.log"
+            log.write_text("\n".join([
+                "Voidwright evidence: type=land-route-search-input data=" + json.dumps({
+                    "schema": "voidwright.land-route-search-input.v1", "recordType": "header",
+                    "inputId": "run-1:input:1", "mapSnapshotId": "run-1:map:1", "runId": "run-1",
+                    "gridId": "1001", "mapOrigin": {"x": 0, "y": 0, "z": 0},
+                    "mapAxisX": {"x": 1, "y": 0, "z": 0}, "mapAxisZ": {"x": 0, "y": 0, "z": 1},
+                }),
+                "Voidwright evidence: type=land-global-route run=run-1 grid=7001 planId=run-1:plan:1 inputId=run-1:input:1 status=found waypoints=2",
+                "Voidwright evidence: type=land-global-route-pose run=run-1 grid=7001 planId=run-1:plan:1 index=0 x=0 z=0 world=0,0,0 headingRad=0",
+                "Voidwright evidence: type=land-global-route-pose run=run-1 grid=7001 planId=run-1:plan:1 index=1 x=2 z=0 world=2,0,0 headingRad=0",
+                "Voidwright evidence: type=land-clearance-decision data=" + json.dumps(trace),
+            ]) + "\n")
+            joined = clearance_trace_viewer.read_trace(log, trace["decisionId"])
+            page = clearance_trace_viewer.render(joined)
+        self.assertFalse(joined["globalPlannerRoute"]["gridMatches"])
+        self.assertFalse(joined["globalPlannerRoute"]["complete"])
+        self.assertEqual(joined["globalPlannerRoute"]["worldPath"], [])
+        self.assertNotIn('class="planner-route"', page)
 
     def test_does_not_overlay_global_plan_from_a_different_run(self):
         trace = {

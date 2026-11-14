@@ -8,6 +8,11 @@ import math
 import re
 from pathlib import Path
 
+try:
+    from .planner_route_transform import verify_planner_pose_transform
+except ImportError:
+    from planner_route_transform import verify_planner_pose_transform
+
 INPUT_MARKER = "type=land-route-search-input data="
 EVENT = re.compile(r"type=(land-global-route|land-forward-opportunity-result|land-global-route-pose)\s+(.*)$")
 
@@ -132,6 +137,7 @@ def render(path, input_id):
     pose_complete = bool(result and result.get("status") == "found" and
                          expected_waypoints > 0 and not pose_sequence_issue and
                          pose_indices == list(range(expected_waypoints)))
+    transform = verify_planner_pose_transform(header, poses)
     reject_pose = None
     try:
         values = [float(value) for value in result.get("firstRejectPose", "").split(",")]
@@ -226,6 +232,10 @@ def render(path, input_id):
         outcome = f"{result_kind}: {status} · {reason}"
     else:
         outcome = html.escape(result_binding_note)
+    transform_note = (f"Pose world transform: {transform['status']} · "
+                      f"{transform['matched']}/{len(poses)} captured poses matched "
+                      f"origin + mapAxisX*x + mapAxisZ*z within {transform['toleranceMeters']:.4f} m · "
+                      f"map-axis basis {transform['basisStatus']}.")
     if result.get("status") == "found" and not pose_complete:
         pose_note = ("Route pose telemetry is incomplete or ambiguous; only consecutive, exact-run "
                      "pose indices are connected and the full-route distance profile is UNKNOWN.")
@@ -259,7 +269,7 @@ def render(path, input_id):
     return f'''<!doctype html><meta charset="utf-8"><title>LAND planner search {html.escape(input_id)}</title>
 <style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:22px}}svg{{background:#18222c;border:1px solid #53606d;max-width:100%}}.occupied{{fill:#e5484d;fill-opacity:.62;stroke:#e5484d}}.rejected{{fill:none;stroke:#ff52d9;stroke-width:3}}.rejected-pose{{fill:none;stroke:#ff52d9;stroke-width:2.5}}.route{{fill:none;stroke:#48a9ff;stroke-width:4}}.footprint{{fill:#48a9ff;fill-opacity:.12;stroke:#48a9ff;stroke-width:1;stroke-dasharray:4 3}}.start{{fill:#48a9ff}}.goal{{fill:#e5b84b}}.profile{{width:880px;height:110px}}.profile text{{fill:#eee;font:14px sans-serif}}pre{{white-space:pre-wrap}}</style>
 <h1>LAND planner-belief replay</h1><p>Run {run_id} · input {html.escape(input_id)} · {purpose} · grid {grid_id}</p>
-<p><strong>{outcome}</strong> · {html.escape(pose_note)}</p><p>Obstacle snapshot {html.escape(str(header.get('mapSnapshotId')))} · {html.escape(snapshot_reason)}. These are planner occupancy cells and are not 3D swept-clearance or wheel-support evidence.</p>
+<p><strong>{outcome}</strong> · {html.escape(pose_note)}</p><p>{html.escape(transform_note)}</p><p>Obstacle snapshot {html.escape(str(header.get('mapSnapshotId')))} · {html.escape(snapshot_reason)}. These are planner occupancy cells and are not 3D swept-clearance or wheel-support evidence.</p>
 <svg width="{width:.0f}" height="{height:.0f}" viewBox="0 0 {width:.0f} {height:.0f}" role="img" aria-label="Planner occupancy map and route">
 {''.join(cell_shapes)}{rejected_shape}<path class="route" d="{route_path}"/>{''.join(footprint_shapes)}{rejected_pose_shape}<circle class="start" cx="{start[0]:.1f}" cy="{start[1]:.1f}" r="7"><title>Search start</title></circle><circle class="goal" cx="{goal[0]:.1f}" cy="{goal[1]:.1f}" r="7"><title>Search goal</title></circle></svg>
 <p>Blue: planner route and modeled vehicle envelope · red: cells treated as occupied by this planner · magenta outline: first planner-rejected occupied cell · magenta crosshair: first rejected sampled pose (planner sample only, not observed geometry) · yellow: goal. Map frame: local meters; cell size {size:g} m.</p><p>{first_reject}</p><p>{rejection_summary}</p>
