@@ -489,3 +489,38 @@ The exact receipt and supporting artifacts are in
 `artifacts/red-read-only-observation-20261113/land-red-observe-20261113-e-f/validation-receipt.md`.
 No protected instance was altered, and this result does not authorize vehicle
 movement.
+
+## Follow-up: current offline regression and receipt-exact replay (2026-11-14 UTC)
+
+Current `dev` HEAD is `159617e`; commits `497afeb` and `159617e` add the
+planner-to-evaluator diagnostic linkage and the corrected clone-discovery
+receipt, respectively. Existing untracked build/output directories remain
+preserved. Revalidation on this checkout passes Voidwright Core 187/187 and
+the Python suite 82/82.
+
+The receipt-sized archived Red prefix replays again at exactly 1,133,503 bytes
+and SHA-256 `5a7200e5a54de242fc2471cc622a90e9ccefd7edfd4af329e828e226433e827d`,
+matching the receipt. Its 13 early `nopath` events remain
+`input-invalid`; the listed footprint samples report unknown height with no
+obstacle. The viewer shows only those logged sample coordinates and explicitly
+keeps physical traversability unknown. The separate route overlay contains the
+seven-point logged planner sketch and 68 recorded position samples, but no
+continuous executed path or evaluator decision. Width, swept clearance, and
+wheel support remain UNKNOWN. Fresh JSON/HTML outputs and their hashes are in
+`artifacts/corridor-profiler-20261114-goal-audit/verification-receipt.md`.
+
+The current synthetic evaluator still exposes an exact spatial rejection:
+`intruding-side-wall`, station 0–2 m, required width 1.200 m, available
+lower-bound width 1.020 m, and right margin −0.200 m. The synthetic same-map
+planner comparison remains 9.000 m baseline versus 23.925 m with the 0.35 m
+additional footprint margin (553 expansions). This is a reproducible offline
+improvement, not evidence of real Red vehicle behavior or a repair of the
+archived missing-height path.
+
+The approved clone E discovery produced no route target or planner/evaluator
+trace; slight sampled pose drift and absent velocity data mean stationarity is
+not proven. The next evidence needed for the real loop is a same-run,
+non-actuating planner/evaluator capture with exact Red target identity and
+route-bound geometry/support. The existing controlled-motion plan remains
+unapproved, and this verification does not authorize movement. No deployment,
+protected-instance change, cleanup, or push occurred.
