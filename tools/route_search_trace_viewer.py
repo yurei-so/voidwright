@@ -72,6 +72,69 @@ def _snapshot(header, headers, chunks):
     return cells, complete, reason
 
 
+def _evidence_gap_items(result, result_binding_note, snapshot_complete,
+                        snapshot_reason, pose_complete, terrain_evidence,
+                        terrain_reason):
+    items = []
+    if not result:
+        items.append((
+            "Planned route",
+            "UNKNOWN",
+            result_binding_note,
+            "LAND planner route-result telemetry",
+            "Capture a same-run result and its plan-bound waypoint records.",
+        ))
+    if not snapshot_complete:
+        items.append((
+            "Planner occupancy snapshot",
+            "UNKNOWN",
+            snapshot_reason,
+            "LAND route-input trace producer",
+            "Capture every obstacle-cell chunk and verify its declared count and SHA-256.",
+        ))
+    elif not pose_complete and result.get("status") == "found":
+        items.append((
+            "Complete route geometry",
+            "UNKNOWN",
+            "The route result reports a path, but the complete plan-bound waypoint sequence is absent or ambiguous.",
+            "LAND global-route pose telemetry",
+            "Capture one unique pose for every waypoint index, bound to the same run, grid, and plan ID.",
+        ))
+    if terrain_evidence.upper() not in ("SUPPORTED", "UNSUPPORTED", "VERIFIED"):
+        items.append((
+            "Terrain along route",
+            "UNKNOWN",
+            terrain_reason,
+            "WorldDataTripwireProducer and LandTerrainVerificationPolicy",
+            "Acquire fresh, route-bound terrain-height and support samples; do not infer terrain from occupancy cells.",
+        ))
+    if result.get("physicalTraversability", "UNKNOWN").upper() == "UNKNOWN":
+        items.append((
+            "Physical traversability",
+            "UNKNOWN",
+            "A 2D occupancy route does not establish the vehicle's swept 3D clearance.",
+            "WorldDataTripwireProducer and VehicleAwareClearancePolicy",
+            "Run the evaluator against the exact plan with complete, fresh obstacle geometry and emit a plan-bound decision trace.",
+        ))
+    if result.get("fullRouteSweptClearance", "UNKNOWN").upper() == "UNKNOWN":
+        items.append((
+            "Full-route swept clearance and lateral margins",
+            "UNKNOWN",
+            "No complete evaluator profile is linked to every segment of this plan.",
+            "VehicleAwareClearancePolicy decision trace",
+            "Capture evaluator decisions for the entire same-run plan, including available width and left/right margins.",
+        ))
+    if result.get("fullRouteWheelSupport", "UNKNOWN").upper() == "UNKNOWN":
+        items.append((
+            "Wheel support",
+            "UNKNOWN",
+            "Planner occupancy cells and isolated ground rays do not establish per-wheel support across the route.",
+            "WorldDataTripwireProducer.VerifyGroundAndBody",
+            "Capture fresh per-wheel contact/support evidence at every evaluated route station.",
+        ))
+    return items
+
+
 def render(path, input_id):
     headers, chunks, events = parse_log(path)
     header = headers.get(input_id)
@@ -258,6 +321,20 @@ def render(path, input_id):
     terrain_reason = html.escape(str(header.get(
         "routeTerrainEvidenceReason",
         "older route-input record does not include terrain-evidence provenance")))
+    gap_items = _evidence_gap_items(result, result_binding_note, snapshot_complete,
+                                    snapshot_reason, pose_complete,
+                                    str(header.get("routeTerrainEvidenceStatus", "UNKNOWN")),
+                                    str(header.get("routeTerrainEvidenceReason",
+                                        "older route-input record does not include terrain-evidence provenance")))
+    gap_html = "<p>No UNKNOWN evidence gaps remain in the fields represented by this trace.</p>"
+    if gap_items:
+        rows = []
+        for label, status, why, producer, action in gap_items:
+            rows.append("<li><strong>" + html.escape(label) + " — " +
+                        html.escape(status) + ":</strong> " + html.escape(why) +
+                        " <strong>Producer:</strong> " + html.escape(producer) +
+                        ". <strong>Acquisition:</strong> " + html.escape(action) + "</li>")
+        gap_html = "<ul>" + "".join(rows) + "</ul>"
     rejection_summary = ("Rejected motion primitives: "
         f"occupied cells {html.escape(result.get('rejectedOccupiedCellPrimitives', 'UNKNOWN'))} · "
         f"map bounds {html.escape(result.get('rejectedMapBoundaryPrimitives', 'UNKNOWN'))} · "
@@ -287,6 +364,7 @@ def render(path, input_id):
 <h2>Width by route distance</h2><p>{html.escape(profile_text)}</p>{profile_svg}
 <h2>Search parameters</h2><pre>{html.escape(json.dumps({k: header.get(k) for k in ('vehicleHalfWidthMeters','vehicleHalfLengthMeters','minimumTurningRadiusMeters','clearanceMarginMeters','startHeadingRadians','arrivalRadiusMeters','maximumExpandedStates','primitiveLengthMeters','motionContractProvided','forwardSupported','ordinaryReverseSupported','boundedRecoverySupported','maximumRecoveryMeters','maximumRouteMeters','obstacleCellCount','capturedObstacleCellCount','cellSnapshotComplete','obstacleCellsSha256')}, indent=2))}</pre>
 <h2>Terrain evidence supplied to planner</h2><p>{terrain_evidence}: {terrain_reason}. This describes planner input only; it does not replace the separate swept-clearance or wheel-support evaluation.</p>
+<h2>UNKNOWN evidence and how to acquire it</h2>{gap_html}<p>This viewer is offline and issues no vehicle command. Any new runtime deployment or restart requires separate authorization; the planned-route evaluation itself does not authorize movement.</p>
 '''
 
 

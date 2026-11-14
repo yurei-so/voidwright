@@ -86,6 +86,50 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertIn("Required vehicle width: 2.400 m", page)
         self.assertIn("Pose world transform: MATCH · 2/2 captured poses matched", page)
 
+    def test_unknown_evidence_names_missing_measurement_owner_and_acquisition(self):
+        page = render(self.fixture_log(), "run:input:2")
+        self.assertIn("UNKNOWN evidence and how to acquire it", page)
+        self.assertIn("Physical traversability — UNKNOWN", page)
+        self.assertIn("swept 3D clearance", page)
+        self.assertIn("WorldDataTripwireProducer and VehicleAwareClearancePolicy", page)
+        self.assertIn("plan-bound decision trace", page)
+        self.assertIn("Full-route swept clearance and lateral margins — UNKNOWN", page)
+        self.assertIn("available width and left/right margins", page)
+        self.assertIn("Wheel support — UNKNOWN", page)
+        self.assertIn("WorldDataTripwireProducer.VerifyGroundAndBody", page)
+        self.assertIn("fresh per-wheel contact/support evidence", page)
+        self.assertIn("requires separate authorization", page)
+        self.assertIn("planned-route evaluation itself does not authorize movement", page)
+
+    def test_missing_route_result_reports_its_producer_and_required_records(self):
+        log = self.fixture_log()
+        log.write_text("\n".join(
+            line for line in log.read_text().splitlines()
+            if "type=land-global-route " not in line and
+               "type=land-global-route-pose " not in line))
+        page = render(log, "run:input:2")
+        self.assertIn("Planned route — UNKNOWN", page)
+        self.assertIn("LAND planner route-result telemetry", page)
+        self.assertIn("same-run result and its plan-bound waypoint records", page)
+
+    def test_known_unsupported_terrain_is_not_relabelled_unknown(self):
+        log = self.fixture_log()
+        lines = []
+        for line in log.read_text().splitlines():
+            marker = "type=land-route-search-input data="
+            if marker in line:
+                prefix, payload = line.split(marker, 1)
+                record = json.loads(payload)
+                if record.get("recordType") == "header" and record.get("inputId") == "run:input:2":
+                    record["routeTerrainEvidenceStatus"] = "UNSUPPORTED"
+                    record["routeTerrainEvidenceReason"] = "fresh route-bound hazard measurement"
+                line = prefix + marker + json.dumps(record)
+            lines.append(line)
+        log.write_text("\n".join(lines))
+        page = render(log, "run:input:2")
+        self.assertNotIn("Terrain along route — UNKNOWN", page)
+        self.assertIn("UNSUPPORTED: fresh route-bound hazard measurement", page)
+
     def test_synthetic_route_fixture_shows_first_rejection_and_unknown_width(self):
         fixture = Path(__file__).parent / "fixtures/corridor-profiler/synthetic-planner-search.log"
         page = render(fixture, "synthetic:red:input:1")
@@ -96,6 +140,7 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertIn("Rejected motion primitives", page)
         self.assertIn("occupied cells 105 · map bounds 0 · total 105", page)
         self.assertIn("Pose world transform: UNKNOWN", page)
+        self.assertIn("synthetic map contains 2D planner occupancy only", page)
 
     def test_reports_world_transform_mismatch_without_claiming_match(self):
         log = self.fixture_log()
