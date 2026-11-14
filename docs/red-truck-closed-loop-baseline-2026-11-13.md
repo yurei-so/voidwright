@@ -567,3 +567,9 @@ distances disagree. The raw ground record and copied saved-world inputs are
 preserved under `artifacts/corridor-profiler-20261114-goal-audit/clone-e-world/`.
 No terrain, tire-support, or route-clearance claim is inferred from these
 records.
+
+The saved-sector truck translation and `Right`/`Up`/`Forward` axes at 0.5 m
+cell spacing place the Agent Core cell `[0,7,-4]` within 0.02092 m of the
+Core position in the tick-9400 runtime snapshot. This cross-capture check
+supports the grid-local/world transform; it is not same-tick proof and adds no
+terrain, clearance, support, or traversability evidence.
