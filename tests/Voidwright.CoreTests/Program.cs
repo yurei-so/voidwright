@@ -5423,8 +5423,13 @@ static class Program
             TripwirePath((0.75, 0.75, -0.2), (0.75, 0.75, 0.2)), 0.1);
         outsideActualCell.Observation.Obstacles.Add(obstacle);
         var result = VehicleAwareClearancePolicy.Evaluate(outsideActualCell);
-        Check(result.Status == VehicleClearanceStatus.Traversable,
-            "the rotated cell's larger world AABB created a false swept-volume collision");
+        var orientedEvidence = result.DecisionTrace.Segments[0];
+        var expectedOrientedDistance = 0.75 * Math.Sqrt(2.0) - half;
+        Check(result.Status == VehicleClearanceStatus.Traversable &&
+              Math.Abs(orientedEvidence.CenterlineToObstacleDistanceMeters - expectedOrientedDistance) < 1e-9 &&
+              Math.Abs(orientedEvidence.CenterlineToEnvelopeClearanceMeters -
+                  (expectedOrientedDistance - orientedEvidence.RequiredHalfWidthMeters)) < 1e-9,
+            "the rotated cell's exact centerline distance or residual envelope margin was incorrect");
 
         var touchingActualCell = TripwireInput(
             TripwirePath((0.3, 0.3, -0.2), (0.3, 0.3, 0.2)), 0.1);
@@ -5520,7 +5525,9 @@ static class Program
         var incompleteDecision = VehicleAwareClearancePolicy.Evaluate(incompleteObstacle);
         Check(incompleteDecision.Status == VehicleClearanceStatus.Unknown &&
               incompleteDecision.DecisionTrace.LateralWidthProfileStatus == "UNKNOWN" &&
-              double.IsNaN(incompleteDecision.DecisionTrace.Segments[0].AvailableWidthLowerBoundMeters),
+              double.IsNaN(incompleteDecision.DecisionTrace.Segments[0].AvailableWidthLowerBoundMeters) &&
+              double.IsNaN(incompleteDecision.DecisionTrace.Segments[0].CenterlineToObstacleDistanceMeters) &&
+              double.IsNaN(incompleteDecision.DecisionTrace.Segments[0].CenterlineToEnvelopeClearanceMeters),
             "invalid obstacle geometry was skipped while reporting a complete width lower bound");
 
         var blocked = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
@@ -6534,6 +6541,13 @@ static class Program
               detourDecision.ConflictSegment == 6 &&
               detourDecision.ObstacleIdentity == "synthetic-barrier",
             "the evaluator did not expose its first swept-envelope conflict on the planner detour");
+        var conflictEvidence = detourDecision.DecisionTrace.Segments[detourDecision.ConflictSegment];
+        Check(!double.IsNaN(conflictEvidence.CenterlineToObstacleDistanceMeters) &&
+              !double.IsInfinity(conflictEvidence.CenterlineToObstacleDistanceMeters) &&
+              !double.IsNaN(conflictEvidence.CenterlineToEnvelopeClearanceMeters) &&
+              !double.IsInfinity(conflictEvidence.CenterlineToEnvelopeClearanceMeters) &&
+              detourDecision.DecisionTrace.ToJson().Contains("\"centerlineToEnvelopeClearanceMeters\":"),
+            "the blocked segment did not report finite centerline and residual envelope margins");
 
         var missingPlannerObstacle = LandHybridRoutePlanner.Plan(new HashSet<LandRouteCell>(),
             -5, 0, Math.PI / 2, 5, 0, -12, 12, -12, 12, 1,

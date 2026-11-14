@@ -174,6 +174,24 @@ present, but the exact source revision is not.
   and packaged C# 6 builds passed with 0 warnings/errors. No game was launched
   and no vehicle moved in this baseline task.
 
+### 2026-11-14 offline follow-up
+
+- Added diagnostic-only per-segment Euclidean distance from the route
+  centerline to the nearest uncertainty-expanded obstacle box, plus residual
+  clearance after subtracting the evaluator's effective vehicle envelope.
+  Oriented obstacle projections retain their local orthonormal frame for this
+  measurement. The existing conservative intersection calculation and its
+  BLOCKED/UNKNOWN outcomes are unchanged.
+- The synthetic barrier replay still finds a planner detour and the evaluator
+  still blocks it at segment 6. The decision trace now records finite centerline
+  and residual envelope measurements for that segment. An oriented-cell test
+  independently checks its expected Euclidean distance and envelope residual.
+  These are synthetic measurements only, not Red geometry.
+- Verification: Core suite 191/191; mod build succeeded with zero warnings or
+  errors; packaged C# 6 compile check succeeded with zero warnings or errors.
+  Local package SHA-256: `6d5d91e9a84e224d6f7824261a4c55c7391ff6508403e737c9d6d625516ec583`.
+  The package was not staged or loaded, and no game was launched.
+
 ## Evidence ladder and authorization
 
 | Level | Status |

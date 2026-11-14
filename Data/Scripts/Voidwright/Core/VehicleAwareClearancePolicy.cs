@@ -325,6 +325,10 @@ namespace Voidwright.Core
         public string ObstacleIdentity;
         public TripwireBounds ObstacleBounds;
         public double ClearanceLowerBoundMeters = double.NaN;
+        // Diagnostic only: Euclidean centerline distance to uncertainty-expanded obstacle bounds,
+        // and the residual after subtracting the conservative spherical vehicle envelope.
+        public double CenterlineToObstacleDistanceMeters = double.NaN;
+        public double CenterlineToEnvelopeClearanceMeters = double.NaN;
         public double RequiredHalfWidthMeters = double.NaN;
         public double AvailableWidthLowerBoundMeters = double.NaN;
         public double AvailableLeftMeters = double.NaN, AvailableRightMeters = double.NaN;
@@ -487,6 +491,17 @@ namespace Voidwright.Core
                         result.UnknownRegions.Add("obstacle uncertainty bounds");
                         continue;
                     }
+                    var centerlineStart = hasOrientedBounds ? obstacleStart : points[segment];
+                    var centerlineEnd = hasOrientedBounds ? obstacleEnd : points[segment + 1];
+                    var centerlineDistance = SegmentToBoundsDistance(centerlineStart, centerlineEnd,
+                        expandedObstacle);
+                    if (Finite(centerlineDistance) &&
+                        (!Finite(segmentEvidence.CenterlineToObstacleDistanceMeters) ||
+                         centerlineDistance < segmentEvidence.CenterlineToObstacleDistanceMeters))
+                    {
+                        segmentEvidence.CenterlineToObstacleDistanceMeters = centerlineDistance;
+                        segmentEvidence.CenterlineToEnvelopeClearanceMeters = centerlineDistance - effectiveRadius;
+                    }
                     var intersects = hasOrientedBounds
                         ? SegmentIntersectsBounds(obstacleStart, obstacleEnd,
                             expandedObstacle.Expanded(effectiveRadius))
@@ -506,6 +521,13 @@ namespace Voidwright.Core
                         : sweptBounds;
                     minimumClearance = Math.Min(minimumClearance,
                         BoundsGapLowerBound(obstacleSweepBounds, expandedObstacle));
+                }
+                if (!obstacleGeometryComplete)
+                {
+                    // Do not present a nearest-obstacle diagnostic as complete when any member
+                    // of the observed obstacle inventory lacks usable geometry.
+                    segmentEvidence.CenterlineToObstacleDistanceMeters = double.NaN;
+                    segmentEvidence.CenterlineToEnvelopeClearanceMeters = double.NaN;
                 }
 
                 var covered = false;
@@ -797,6 +819,80 @@ namespace Voidwright.Core
             return ClipAxis(start.X, end.X - start.X, bounds.Minimum.X, bounds.Maximum.X, ref tMinimum, ref tMaximum) &&
                    ClipAxis(start.Y, end.Y - start.Y, bounds.Minimum.Y, bounds.Maximum.Y, ref tMinimum, ref tMaximum) &&
                    ClipAxis(start.Z, end.Z - start.Z, bounds.Minimum.Z, bounds.Maximum.Z, ref tMinimum, ref tMaximum);
+        }
+
+        // Diagnostic only. Find the Euclidean minimum between a line segment and an AABB by
+        // splitting the segment where each coordinate crosses a box face. Distance is quadratic
+        // on each interval, so its interval minimum is either an endpoint or the quadratic vertex.
+        private static double SegmentToBoundsDistance(TripwireVector3 start, TripwireVector3 end,
+            TripwireBounds bounds)
+        {
+            if (bounds == null || !bounds.IsValid || !start.IsFinite || !end.IsFinite) return double.NaN;
+            var direction = end - start;
+            var breaks = new List<double> { 0.0, 1.0 };
+            AddAxisBreaks(breaks, start.X, direction.X, bounds.Minimum.X, bounds.Maximum.X);
+            AddAxisBreaks(breaks, start.Y, direction.Y, bounds.Minimum.Y, bounds.Maximum.Y);
+            AddAxisBreaks(breaks, start.Z, direction.Z, bounds.Minimum.Z, bounds.Maximum.Z);
+            breaks.Sort();
+
+            var bestSquared = double.PositiveInfinity;
+            for (var i = 0; i < breaks.Count - 1; i++)
+            {
+                var low = breaks[i];
+                var high = breaks[i + 1];
+                bestSquared = Math.Min(bestSquared, PointBoundsDistanceSquared(start + direction * low, bounds));
+                bestSquared = Math.Min(bestSquared, PointBoundsDistanceSquared(start + direction * high, bounds));
+                if (high - low <= 1e-12) continue;
+
+                var middle = (low + high) * 0.5;
+                var quadratic = 0.0;
+                var linear = 0.0;
+                AccumulateDistanceQuadratic(start.X, direction.X, middle, bounds.Minimum.X, bounds.Maximum.X,
+                    ref quadratic, ref linear);
+                AccumulateDistanceQuadratic(start.Y, direction.Y, middle, bounds.Minimum.Y, bounds.Maximum.Y,
+                    ref quadratic, ref linear);
+                AccumulateDistanceQuadratic(start.Z, direction.Z, middle, bounds.Minimum.Z, bounds.Maximum.Z,
+                    ref quadratic, ref linear);
+                if (quadratic > 1e-18)
+                {
+                    var vertex = Math.Max(low, Math.Min(high, -linear / quadratic));
+                    bestSquared = Math.Min(bestSquared,
+                        PointBoundsDistanceSquared(start + direction * vertex, bounds));
+                }
+            }
+            if (breaks.Count == 1)
+                bestSquared = PointBoundsDistanceSquared(start + direction * breaks[0], bounds);
+            return Finite(bestSquared) && bestSquared >= 0 ? Math.Sqrt(bestSquared) : double.NaN;
+        }
+
+        private static void AddAxisBreaks(List<double> breaks, double origin, double delta,
+            double minimum, double maximum)
+        {
+            if (Math.Abs(delta) < 1e-12) return;
+            var toMinimum = (minimum - origin) / delta;
+            var toMaximum = (maximum - origin) / delta;
+            if (toMinimum > 0 && toMinimum < 1) breaks.Add(toMinimum);
+            if (toMaximum > 0 && toMaximum < 1) breaks.Add(toMaximum);
+        }
+
+        private static void AccumulateDistanceQuadratic(double origin, double delta, double t,
+            double minimum, double maximum, ref double quadratic, ref double linear)
+        {
+            var coordinate = origin + delta * t;
+            double offset;
+            if (coordinate < minimum) offset = origin - minimum;
+            else if (coordinate > maximum) offset = origin - maximum;
+            else return;
+            quadratic += delta * delta;
+            linear += delta * offset;
+        }
+
+        private static double PointBoundsDistanceSquared(TripwireVector3 point, TripwireBounds bounds)
+        {
+            var dx = Math.Max(0, Math.Max(bounds.Minimum.X - point.X, point.X - bounds.Maximum.X));
+            var dy = Math.Max(0, Math.Max(bounds.Minimum.Y - point.Y, point.Y - bounds.Maximum.Y));
+            var dz = Math.Max(0, Math.Max(bounds.Minimum.Z - point.Z, point.Z - bounds.Maximum.Z));
+            return dx * dx + dy * dy + dz * dz;
         }
 
         private static bool ClipAxis(double origin, double delta, double minimum, double maximum,
@@ -1138,6 +1234,8 @@ namespace Voidwright.Core
                     ObstacleIdentity = segment.ObstacleIdentity,
                     ObstacleBounds = segment.ObstacleBounds == null ? null : Clone(segment.ObstacleBounds),
                     ClearanceLowerBoundMeters = segment.ClearanceLowerBoundMeters,
+                    CenterlineToObstacleDistanceMeters = segment.CenterlineToObstacleDistanceMeters,
+                    CenterlineToEnvelopeClearanceMeters = segment.CenterlineToEnvelopeClearanceMeters,
                     RequiredHalfWidthMeters = segment.RequiredHalfWidthMeters,
                     AvailableWidthLowerBoundMeters = segment.AvailableWidthLowerBoundMeters,
                     AvailableLeftMeters = segment.AvailableLeftMeters, AvailableRightMeters = segment.AvailableRightMeters,
@@ -1267,6 +1365,8 @@ namespace Voidwright.Core
                 Add(b,"obstacleIdentity",s.ObstacleIdentity);
                 b.Append(",\"obstacleBounds\":"); if (s.ObstacleBounds == null) b.Append("null"); else Bounds(b,s.ObstacleBounds);
                 Number(b,"clearanceLowerBoundMeters",s.ClearanceLowerBoundMeters);
+                Number(b,"centerlineToObstacleDistanceMeters",s.CenterlineToObstacleDistanceMeters);
+                Number(b,"centerlineToEnvelopeClearanceMeters",s.CenterlineToEnvelopeClearanceMeters);
                 Number(b,"requiredHalfWidthMeters",s.RequiredHalfWidthMeters);
                 Number(b,"availableWidthLowerBoundMeters",s.AvailableWidthLowerBoundMeters);
                 Number(b,"availableLeftMeters",s.AvailableLeftMeters); Number(b,"availableRightMeters",s.AvailableRightMeters);
