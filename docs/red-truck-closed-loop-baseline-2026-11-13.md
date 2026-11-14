@@ -759,3 +759,22 @@ out-of-order samples, and a 0.02 m path gap. The Voidwright Core suite passes
 packaged-script C# 6 compile each pass with 0 warnings and 0 errors;
 `git diff --check` passes. These are offline compile and policy results only.
 No game was started, no service was deployed, and no vehicle command was issued.
+
+## 2026-11-14: planner-to-evaluator world trajectory contract
+
+Added `LandPlannerTrajectoryAdapter` to convert a complete
+`LandHybridRouteResult` from planner map coordinates into the world-space
+`TripwireTrajectory` consumed by `VehicleAwareClearancePolicy`. It rejects an
+absent or incomplete route, invalid/non-orthogonal map axes or gravity basis,
+invalid identity or motion bounds, non-finite poses, and any transformed path
+whose length differs from the planner's recorded length by more than 0.01 m.
+It preserves every waypoint and does not assign clearance, support, or
+traversability.
+
+Synthetic regressions verify world-coordinate conversion and reject a bad map
+basis, a planner path-length mismatch, and an incomplete waypoint list. The
+Voidwright Core suite passes 190/190; the full mod build and packaged C# 6
+compile pass with 0 warnings and 0 errors. This creates a checked core boundary
+for future same-run route evaluation, but no game producer calls the adapter
+yet and the Red clone still has no route receipt. No game or vehicle was
+started.

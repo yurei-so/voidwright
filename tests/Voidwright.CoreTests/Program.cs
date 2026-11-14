@@ -111,6 +111,7 @@ static class Program
         Run("LAND curvature planner respects finite wheel turning geometry", LandCurvaturePlannerRespectsTurningGeometry);
         Run("LAND detour preview screens the observed side and uses a real turning arc", LandDetourPreviewScreensObservedSide);
         Run("LAND hybrid route planner routes around a barrier with finite turning radius", LandHybridRoutePlannerRoutesAroundBarrier);
+        Run("LAND planner result converts to a verified evaluator world trajectory", LandPlannerTrajectoryAdapterBindsWorldPath);
         Run("LAND route search trace captures bounded exact planner inputs", LandRouteSearchInputTraceIsBoundedAndDeterministic);
         Run("full route validation rejects mixed or discontinuous segment evidence", LandRoute3DValidationRejectsMixedSegments);
         Run("LAND planner candidate alignment is exact-bound and diagnostic only", LandPlannerCandidateAlignmentIsBounded);
@@ -6458,6 +6459,47 @@ static class Program
               regressedObservation.FirstUnverifiedSegment == 1 &&
               regressedObservation.Reason == "segment_observation_order_regressed",
             "out-of-order segment evidence was merged into one route");
+    }
+
+    private static void LandPlannerTrajectoryAdapterBindsWorldPath()
+    {
+        var plan = LandHybridRoutePlanner.Plan(new HashSet<LandRouteCell>(),
+            0, 0, 0, 0, 5, -10, 10, -10, 10, 1,
+            0.55, 0.95, 3, 0.5, 10000);
+        var origin = new TripwireVector3(100, 20, -50);
+        var axisX = new TripwireVector3(1, 0, 0);
+        var axisZ = new TripwireVector3(0, 0, 1);
+        var up = new TripwireVector3(0, 1, 0);
+        var built = LandPlannerTrajectoryAdapter.Build(plan, origin, axisX, axisZ, up,
+            9001, 0.1, 0.5);
+        Check(built.Available && built.Trajectory != null &&
+              built.Trajectory.ReferenceEntityId == 9001 &&
+              built.Trajectory.ReferencePath.Count == plan.Poses.Count &&
+              built.Trajectory.GravityUpKnown && built.Trajectory.StoppingDistanceBoundKnown,
+            "valid planner route did not produce a bound evaluator trajectory");
+        var firstPose = plan.Poses[0];
+        var expectedFirst = origin + axisX * firstPose.X + axisZ * firstPose.Z;
+        Check(built.Trajectory.ReferencePath[0].DistanceTo(expectedFirst) < 1e-9,
+            "planner-local first pose was transformed into the wrong world coordinate");
+
+        var badBasis = LandPlannerTrajectoryAdapter.Build(plan, origin, axisX,
+            new TripwireVector3(0, 1, 0), up, 9001, 0.1, 0.5);
+        Check(!badBasis.Available && badBasis.Reason == "planner_map_basis_invalid",
+            "invalid map axes were accepted for evaluator coordinates");
+
+        var badLength = new LandHybridRouteResult { Found = true, PathMeters = plan.PathMeters + 1 };
+        badLength.Poses.AddRange(plan.Poses);
+        var mismatch = LandPlannerTrajectoryAdapter.Build(badLength, origin, axisX, axisZ,
+            up, 9001, 0.1, 0.5);
+        Check(!mismatch.Available && mismatch.Reason == "planner_pose_length_mismatch",
+            "route telemetry with a mismatched world path length was accepted");
+
+        var incomplete = new LandHybridRouteResult { Found = true, PathMeters = 1 };
+        incomplete.Poses.Add(new LandRoutePose(0, 0, 0, 1));
+        var missing = LandPlannerTrajectoryAdapter.Build(incomplete, origin, axisX, axisZ,
+            up, 9001, 0.1, 0.5);
+        Check(!missing.Available && missing.Reason == "planner_route_missing_or_incomplete",
+            "incomplete planner waypoint sequence produced an evaluator trajectory");
     }
 
     private static void LandHybridRoutePlannerRoutesAroundBarrier()
