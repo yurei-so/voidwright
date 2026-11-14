@@ -51,6 +51,7 @@ for source in \
   NavigationPathBudgetPolicy.cs \
   LandArrivalSettlePolicy.cs \
   VehicleAwareClearancePolicy.cs \
+  VehicleClearanceBuildInfo.cs \
   VehicleGeometryEvidencePolicy.cs \
   AgentWireframeRenderer.cs \
   DepthGridBindingPolicy.cs \

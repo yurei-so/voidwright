@@ -27,6 +27,7 @@
     <Compile Include="../../Data/Scripts/Voidwright/Core/NavigationPathBudgetPolicy.cs" Link="Core/NavigationPathBudgetPolicy.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/LandArrivalSettlePolicy.cs" Link="Core/LandArrivalSettlePolicy.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/VehicleAwareClearancePolicy.cs" Link="Core/VehicleAwareClearancePolicy.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/VehicleClearanceBuildInfo.cs" Link="Core/VehicleClearanceBuildInfo.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/VehicleGeometryEvidencePolicy.cs" Link="Core/VehicleGeometryEvidencePolicy.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/AgentWireframeRenderer.cs" Link="Core/AgentWireframeRenderer.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/DepthGridBindingPolicy.cs" Link="Core/DepthGridBindingPolicy.cs" />
