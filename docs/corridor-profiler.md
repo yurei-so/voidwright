@@ -183,8 +183,16 @@ overall decision UNKNOWN because support is independently unverified.
   replay as exact evidence for the receipt's run.
 - Bind a reproducible source/build hash into that trace and correlate it with
   the deployed mod artifact.
-- Supply a terrain-height acquisition path when the planner receives static-grid
-  ray hits without a measured surface height; unknown height must continue to
-  fail closed.
+- The current `GroundClearanceObservationProducer` uses
+  `MyAPIGateway.Physics.CastRay` to capture actual hit positions, normals, and
+  entity kinds for at most 128 gravity-down underbody samples, with a 12 m ray
+  range and 300-tick publish interval. Its root-grid path is restricted to the
+  supported grid ID `73396920176713659`. These are local underbody/support
+  observations, not a route-corridor terrain-height map; the latest clone
+  discovery artifact contains no ground-clearance observation file. The
+  configured world snapshot remains absent. A route-corridor query must bind
+  measured hit positions to the exact run, grid, gravity basis, tick, and
+  sampled route footprint; missing coverage stays UNKNOWN and blocks route
+  authorization. Do not reuse underbody samples as corridor-wide proof.
 - Validate the margin-aware route behavior against the exact staged game build
   when the Space Engineers API assemblies and package root are available.

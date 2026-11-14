@@ -387,8 +387,12 @@ with 553 expansions. That demonstrates a route-policy tradeoff on its fixture,
 not a correction to the historical unknown-height failure or measured Red
 vehicle improvement. The archived producer source revision is unavailable;
 the present dev tree cannot prove what historical height-query implementation
-ran. Next engineering step is to identify and test an authoritative terrain
-height acquisition source in the current game API, retaining UNKNOWN and
-rejecting routes when the measurement is unavailable. Fresh stationary
+ran. The current game path already has `MyAPIGateway.Physics.CastRay`, but
+`GroundClearanceObservationProducer` uses it only for bounded underbody
+samples; it does not produce route-corridor height coverage. Next engineering
+step is to test a route-footprint query that retains exact hit position, normal,
+surface identity, run/grid binding, gravity basis, and observation tick, while
+keeping UNKNOWN and rejecting routes when required samples are missing or
+incomplete. Fresh stationary
 planner/evaluator evidence still requires an available authorized runtime; no
 vehicle movement, service restart, deployment, or push is authorized.
