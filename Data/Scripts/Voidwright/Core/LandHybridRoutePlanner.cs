@@ -40,6 +40,8 @@ namespace Voidwright.Core
         public int PrunedRecoveryLimit;
         public int PrunedRouteBudget;
         public int RejectedCollisionPrimitives;
+        public int RejectedOccupiedCellPrimitives;
+        public int RejectedMapBoundaryPrimitives;
         public bool FirstCollisionRecorded;
         public bool FirstCollisionWasOccupiedCell;
         public int FirstCollisionCellX, FirstCollisionCellZ;
@@ -250,6 +252,7 @@ namespace Voidwright.Core
                         var z = current.Z;
                         var heading = current.Heading;
                         var valid = true;
+                        var rejectedByOccupiedCell = false;
                         for (var sample = 0; sample < Math.Max(2, (int)Math.Ceiling(step / (cellSize * 0.2))); sample++)
                         {
                             var yawRate = gear * turn * curvature;
@@ -266,11 +269,18 @@ namespace Voidwright.Core
                             {
                                 RecordFirstCollision(x, z, heading, current.X, current.Z,
                                     gear, turn, collisionCell, collisionWasOccupiedCell);
+                                rejectedByOccupiedCell = collisionWasOccupiedCell;
                                 valid = false;
                                 break;
                             }
                         }
-                        if (!valid) { result.RejectedCollisionPrimitives++; continue; }
+                        if (!valid)
+                        {
+                            result.RejectedCollisionPrimitives++;
+                            if (rejectedByOccupiedCell) result.RejectedOccupiedCellPrimitives++;
+                            else result.RejectedMapBoundaryPrimitives++;
+                            continue;
+                        }
                         var pose = new LandRoutePose(x, z, heading, gear);
                         var key = MakeKey(pose, gear, minimumX, minimumZ, cellSize, headingBins);
                         if (motion != null)

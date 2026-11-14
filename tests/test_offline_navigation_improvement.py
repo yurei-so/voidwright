@@ -23,6 +23,10 @@ class OfflineNavigationImprovementTests(unittest.TestCase):
         variants = {item["variant"]: item for item in result["variants"]}
         baseline = variants["recorded_planner_policy"]
         margin_aware = variants["margin_aware_route_hypothesis"]
+        for variant in variants.values():
+            self.assertEqual(variant["rejectedCollisionPrimitives"],
+                             variant["rejectedOccupiedCellPrimitives"] +
+                             variant["rejectedMapBoundaryPrimitives"])
         self.assertTrue(baseline["found"] and margin_aware["found"])
         self.assertAlmostEqual(baseline["pathMeters"], 9.0)
         self.assertGreater(margin_aware["pathMeters"], baseline["pathMeters"] + 3.0)

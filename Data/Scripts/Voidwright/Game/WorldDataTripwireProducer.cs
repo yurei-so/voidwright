@@ -1653,6 +1653,8 @@ namespace Voidwright.Game
                     " pathMeters=" + ExactNumber(result.PathMeters) +
                     " reverseMeters=" + ExactNumber(result.ReverseMeters) +
                     " rejectedCollisionPrimitives=" + result.RejectedCollisionPrimitives.ToString(CultureInfo.InvariantCulture) +
+                    " rejectedOccupiedCellPrimitives=" + result.RejectedOccupiedCellPrimitives.ToString(CultureInfo.InvariantCulture) +
+                    " rejectedMapBoundaryPrimitives=" + result.RejectedMapBoundaryPrimitives.ToString(CultureInfo.InvariantCulture) +
                     " waypoints=" + result.Poses.Count.ToString(CultureInfo.InvariantCulture) +
                     " " + FirstPlannerCollisionFields(result));
             }
@@ -1779,6 +1781,8 @@ namespace Voidwright.Game
                     " prunedReverseUnsupported=" + routeCache.PrunedUnsupportedReverse.ToString(CultureInfo.InvariantCulture) +
                     " prunedRecoveryLimit=" + routeCache.PrunedRecoveryLimit.ToString(CultureInfo.InvariantCulture) +
                     " rejectedCollisionPrimitives=" + routeCache.RejectedCollisionPrimitives.ToString(CultureInfo.InvariantCulture) +
+                    " rejectedOccupiedCellPrimitives=" + routeCache.RejectedOccupiedCellPrimitives.ToString(CultureInfo.InvariantCulture) +
+                    " rejectedMapBoundaryPrimitives=" + routeCache.RejectedMapBoundaryPrimitives.ToString(CultureInfo.InvariantCulture) +
                     " " + FirstPlannerCollisionFields(routeCache) +
                     " motionContract=" + (diagnosticOnly ? "hypothetical_unconstrained" :
                         boundedReverseAuthorized ?

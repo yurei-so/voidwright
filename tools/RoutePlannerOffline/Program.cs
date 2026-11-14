@@ -59,6 +59,8 @@ static class Program
             prunedRecoveryLimit = result.PrunedRecoveryLimit,
             prunedRouteBudget = result.PrunedRouteBudget,
             rejectedCollisionPrimitives = result.RejectedCollisionPrimitives,
+            rejectedOccupiedCellPrimitives = result.RejectedOccupiedCellPrimitives,
+            rejectedMapBoundaryPrimitives = result.RejectedMapBoundaryPrimitives,
             minimumTurningRadiusMeters = Number(fixture, "turningRadiusMeters"),
             motionFeasibility = !result.Found ? "NO_ROUTE" : contract == null
                 ? "HYPOTHETICAL_UNCONSTRAINED" : "PRIMITIVES_WITHIN_PLANNER_CONSTRAINTS",
@@ -190,6 +192,8 @@ static class Program
             found = result.Found, reason = result.Reason, expanded = result.ExpandedStates,
             pathMeters = result.PathMeters, forwardMeters = result.ForwardMeters,
             reverseMeters = result.ReverseMeters, rejectedCollisionPrimitives = result.RejectedCollisionPrimitives,
+            rejectedOccupiedCellPrimitives = result.RejectedOccupiedCellPrimitives,
+            rejectedMapBoundaryPrimitives = result.RejectedMapBoundaryPrimitives,
             firstCollision = result.FirstCollisionRecorded ? new {
                 kind = result.FirstCollisionWasOccupiedCell ? "planner_occupied_cell" : "planner_map_bounds",
                 cell = result.FirstCollisionWasOccupiedCell ? new[] { result.FirstCollisionCellX, result.FirstCollisionCellZ } : null,

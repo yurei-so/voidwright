@@ -161,6 +161,12 @@ def render(path, input_id):
                     f"cell {html.escape(result.get('firstRejectCell','UNKNOWN'))} · "
                     f"sample pose {html.escape(result.get('firstRejectPose','UNKNOWN'))}.") if result else \
                    "First planner rejection: UNKNOWN (no linked result record)."
+    rejection_summary = ("Rejected motion primitives: "
+        f"occupied cells {html.escape(result.get('rejectedOccupiedCellPrimitives', 'UNKNOWN'))} · "
+        f"map bounds {html.escape(result.get('rejectedMapBoundaryPrimitives', 'UNKNOWN'))} · "
+        f"total {html.escape(result.get('rejectedCollisionPrimitives', 'UNKNOWN'))}. "
+        "UNKNOWN means this older or partial record did not include the breakdown.") if result else \
+        "Rejected motion primitives: UNKNOWN (no linked route result record)."
     grid_id = html.escape(str(header.get("gridId", "UNKNOWN")))
     run_id = html.escape(str(header.get("runId", "UNKNOWN")))
     purpose = html.escape(str(header.get("purpose", "UNKNOWN")))
@@ -180,7 +186,7 @@ def render(path, input_id):
 <p><strong>{outcome}</strong> · {html.escape(pose_note)}</p><p>Obstacle snapshot {html.escape(str(header.get('mapSnapshotId')))} · {html.escape(snapshot_reason)}. These are planner occupancy cells and are not 3D swept-clearance or wheel-support evidence.</p>
 <svg width="{width:.0f}" height="{height:.0f}" viewBox="0 0 {width:.0f} {height:.0f}" role="img" aria-label="Planner occupancy map and route">
 {''.join(cell_shapes)}{rejected_shape}<path class="route" d="{route_path}"/>{''.join(footprint_shapes)}<circle class="start" cx="{start[0]:.1f}" cy="{start[1]:.1f}" r="7"><title>Search start</title></circle><circle class="goal" cx="{goal[0]:.1f}" cy="{goal[1]:.1f}" r="7"><title>Search goal</title></circle></svg>
-<p>Blue: planner route and modeled vehicle envelope · red: cells treated as occupied by this planner · magenta outline: first planner-rejected occupied cell · yellow: goal. Map frame: local meters; cell size {size:g} m.</p><p>{first_reject}</p>
+<p>Blue: planner route and modeled vehicle envelope · red: cells treated as occupied by this planner · magenta outline: first planner-rejected occupied cell · yellow: goal. Map frame: local meters; cell size {size:g} m.</p><p>{first_reject}</p><p>{rejection_summary}</p>
 <h2>Width by route distance</h2><p>{html.escape(profile_text)}</p>{profile_svg}
 <h2>Search parameters</h2><pre>{html.escape(json.dumps({k: header.get(k) for k in ('vehicleHalfWidthMeters','vehicleHalfLengthMeters','minimumTurningRadiusMeters','clearanceMarginMeters','startHeadingRadians','arrivalRadiusMeters','maximumExpandedStates','primitiveLengthMeters','motionContractProvided','forwardSupported','ordinaryReverseSupported','boundedRecoverySupported','maximumRecoveryMeters','maximumRouteMeters','obstacleCellCount','capturedObstacleCellCount','cellSnapshotComplete','obstacleCellsSha256')}, indent=2))}</pre>
 '''

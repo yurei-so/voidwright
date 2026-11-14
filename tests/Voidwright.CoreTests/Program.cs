@@ -6328,6 +6328,9 @@ static class Program
               result.PathMeters < 45 && result.ExpandedStates > 0 &&
               result.Poses.Exists(pose => pose.Z > 4.0) &&
               result.FirstCollisionRecorded && result.FirstCollisionWasOccupiedCell &&
+              result.RejectedOccupiedCellPrimitives > 0 &&
+              result.RejectedCollisionPrimitives == result.RejectedOccupiedCellPrimitives +
+                  result.RejectedMapBoundaryPrimitives &&
               obstacles.Contains(new LandRouteCell(result.FirstCollisionCellX, result.FirstCollisionCellZ)),
             "hybrid route search did not find a finite-radius path around the observed barrier opening");
         var incremental = LandHybridRoutePlanner.BeginSearch(obstacles,
@@ -6358,6 +6361,15 @@ static class Program
               noRoute.FirstCollisionRecorded && noRoute.FirstCollisionWasOccupiedCell &&
               blocked.Contains(new LandRouteCell(noRoute.FirstCollisionCellX, noRoute.FirstCollisionCellZ)),
             "hybrid route search accepted an occupied starting footprint");
+
+        var edgeLimited = LandHybridRoutePlanner.Plan(new HashSet<LandRouteCell>(),
+            0.0, 0.0, 0.0, 0.0, 4.0,
+            -5.0, 5.0, -2.0, 2.0, 1.0,
+            0.5, 0.5, 3.0, 0.5, 1000);
+        Check(!edgeLimited.Found && edgeLimited.RejectedMapBoundaryPrimitives > 0 &&
+              edgeLimited.RejectedOccupiedCellPrimitives == 0 &&
+              edgeLimited.RejectedCollisionPrimitives == edgeLimited.RejectedMapBoundaryPrimitives,
+            "map-boundary route rejections were not separated from occupied-cell rejections");
     }
 
     private static void LandRouteSearchInputTraceIsBoundedAndDeterministic()

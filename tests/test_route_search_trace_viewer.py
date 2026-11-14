@@ -50,7 +50,7 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
             }),
             "Voidwright evidence: type=land-route-search-input data=" + json.dumps(
                 header("run:input:2", False, len(cells), digest, 0, False)),
-            "Voidwright evidence: type=land-global-route run=run grid=7 vehicle=9 planId=run:plan:1 inputId=run:input:2 status=found reason=finite_radius_route_found_in_observed_map waypoints=2 pathMeters=12 firstReject=planner_occupied_cell firstRejectCell=0,1 firstRejectPose=0.1,-2,0.2",
+            "Voidwright evidence: type=land-global-route run=run grid=7 vehicle=9 planId=run:plan:1 inputId=run:input:2 status=found reason=finite_radius_route_found_in_observed_map waypoints=2 pathMeters=12 rejectedCollisionPrimitives=5 rejectedOccupiedCellPrimitives=3 rejectedMapBoundaryPrimitives=2 firstReject=planner_occupied_cell firstRejectCell=0,1 firstRejectPose=0.1,-2,0.2",
             "Voidwright evidence: type=land-global-route-pose run=run grid=7 planId=run:plan:1 index=0 x=-6 z=-6 world=94,200,294 headingRad=0 gear=1 segmentM=0 cumulativeM=0",
             "Voidwright evidence: type=land-global-route-pose run=run grid=7 planId=run:plan:1 index=1 x=6 z=6 world=106,200,306 headingRad=0.5 gear=1 segmentM=12 cumulativeM=12",
         ]
@@ -69,6 +69,7 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertIn("land-global-route: found", page)
         self.assertIn("First planner rejection: planner_occupied_cell", page)
         self.assertIn("First planner-rejected occupied cell (0, 1)", page)
+        self.assertIn("occupied cells 3 · map bounds 2 · total 5", page)
         self.assertIn("All reported route poses are present", page)
         self.assertIn("available corridor width UNKNOWN", page)
         self.assertIn("3D clearance UNKNOWN", page)
@@ -82,6 +83,19 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertIn("First planner-rejected occupied cell (0, 0)", page)
         self.assertIn("available corridor width UNKNOWN", page)
         self.assertIn("finite_radius_route_found_in_observed_map", page)
+        self.assertIn("Rejected motion primitives", page)
+        self.assertIn("occupied cells 105 · map bounds 0 · total 105", page)
+
+    def test_legacy_route_result_keeps_missing_rejection_breakdown_unknown(self):
+        log = self.fixture_log()
+        text = log.read_text(encoding="utf-8")
+        text = text.replace(
+            " rejectedCollisionPrimitives=5 rejectedOccupiedCellPrimitives=3 rejectedMapBoundaryPrimitives=2",
+            " rejectedCollisionPrimitives=5",
+        )
+        log.write_text(text, encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("occupied cells UNKNOWN · map bounds UNKNOWN · total 5", page)
 
     def test_marks_missing_or_hash_mismatched_occupancy_snapshot_incomplete(self):
         page = render(self.fixture_log(omit_snapshot_chunk=True), "run:input:2")

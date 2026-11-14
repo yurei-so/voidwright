@@ -8,6 +8,8 @@ The cell set is planner belief derived from static support-grid blocks above the
 
 `land-global-route` and `land-forward-opportunity-result` link their result to `inputId`. The first planner collision rejection reports its sampled pose and, when an occupied cell caused it, the exact planner cell coordinate. It is a diagnostic of a rejected primitive, not proof that this cell alone explains a no-route result.
 
+Newer route-result records also split rejected motion primitives into `rejectedOccupiedCellPrimitives` and `rejectedMapBoundaryPrimitives`; their sum equals `rejectedCollisionPrimitives`. This distinguishes observed-map occupancy rejections from search-boundary rejections over the full search, rather than inferring the cause from the first rejected sample. Start-pose collision is reported separately and is not counted as a motion primitive. Older records render a missing split as `UNKNOWN`, not zero.
+
 The evaluator trace also records observation age and limit, maximum start-pose error, trajectory reference identity, deviation and stopping-distance bounds, and the observed vehicle reference identity/position. The viewer's station/obstacle inspector presents these as recorded gate inputs, or UNKNOWN when an older trace predates them.
 
 ## Evaluator acquisition and station profile
@@ -47,6 +49,8 @@ The matching receipt reports `passed=true`, completion at 4.951 m from target an
 `tests/fixtures/corridor-profiler/synthetic-planner-search.log` exercises a finite-radius route around a synthetic seven-cell barrier. Its vehicle dimensions and obstacle map belong only to that fixture. The rendered example under `artifacts/corridor-profiler-20261113/synthetic-planner-search.html` demonstrates the viewer and first-rejection marker; it is not Red Truck evidence.
 
 On the checked-in fixture, exact replay currently matches the recorded status/reason, 13.947 m route length, and 183 expanded states. The planner took a detour around the barrier after rejecting 105 motion primitives; the first sampled rejected primitive intersects planner cell `(0, 0)`. This shows what the trace can explain about the planner's 2D belief, while the viewer correctly leaves physical clearance and support UNKNOWN.
+
+The updated replay reports that synthetic case as 105 occupied-cell primitive rejections, 0 map-boundary primitive rejections, and 105 total. This is an exact breakdown of that planner search only; it does not establish any physical Red Truck corridor geometry.
 
 The evaluator fixture matrix also includes a narrow but valid passage and an insufficient-width passage. In the latter, the evaluator identifies `intruding-side-wall` at station `0.000–2.000 m`, reports a required width of `1.200 m`, available lower bound `1.020 m`, and a `-0.200 m` right margin, then marks that interval `BLOCKED`. This is synthetic, evaluator-produced evidence, not Red Truck telemetry. The interactive artifact is `artifacts/corridor-profiler-20261113/insufficient-width.html`; its screenshot is `artifacts/corridor-profiler-20261113/insufficient-width.png`.
 
