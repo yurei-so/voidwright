@@ -645,3 +645,42 @@ separate process listing finds Magnetar PID `3596462` running the protected
 Blue instance `land-nav-v4r1-blue-20261023-p`. This is the known inventory/process
 mismatch; it was left untouched. No Red server process was present in that
 listing. No clone was started, staged, or modified during this audit.
+
+## 2026-11-14: map evidence propagation and Red observation attempt
+
+Commit `49d8e9c` closes a viewer integration gap: the overhead navigation map
+now carries the planner's `2d_occupancy_hypothesis` model and explicit physical
+traversability, whole-route swept-clearance, and wheel-support fields through
+the route summary into the map's SVG and click inspector. Old logs default all
+four fields to `UNKNOWN`. The Python suite passed 84 tests; the 188-check core
+suite, mod package C# 6 compile, and server-plugin compile also passed.
+
+With clone-only authorization, a new clone of `land-red-observe-20261113-e`
+was staged from commit `49d8e9c`; Agent Core, Red target, package hash, and
+command-free discovery state were verified. The first boot failed at the
+default server port because the protected Blue process already held it. No
+protected instance was changed. A separate clone on checked-unused ports
+27027/8777 reached game-ready and loaded the read-only Agent Core marker. Its
+terminal receipt records no command, operation, or fixture edit; the clone was
+stopped cleanly.
+
+The 43 motion records initially reported drift up to 0.050860 m/s, followed by
+stable sampled readings from ticks 3300–4400. Those records explicitly say
+`continuousStopProof=false`; they do not certify a continuous stop. The final
+Agent Core snapshot contains five grids but marks the physical envelope
+unverified and tire dimensions unknown. No planner route, route-search input,
+or clearance-evaluator trace was emitted. This did not produce a Red planner
+receipt or corridor profile.
+
+The Agent Core snapshot producer run ID and the VRageCage terminal receipt's
+`lab_run_id` are distinct and are preserved as separate provenance fields.
+
+An unused empty clone stub remains inactive after the installed
+`stage-world --local` wrapper returned `KeyError`. No cleanup was attempted.
+The complete receipt and raw observation artifacts are under
+`artifacts/red-read-only-observation-20261114/`.
+
+The next engineering blocker remains a Red-bound, actuator-free planner and
+evaluator observation path. It must connect the exact geometry and clearance
+decision trace to the Red fixture before any corridor visualization can classify
+segments beyond `UNKNOWN`.
