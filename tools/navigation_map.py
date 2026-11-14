@@ -192,6 +192,13 @@ def fields(line: str) -> dict[str, str]:
     return dict(FIELD.findall(line.split("Voidwright evidence: ", 1)[-1]))
 
 
+def route_physical_evidence(data: dict[str, str]) -> dict[str, str]:
+    """Keep planner model and physical-route claims visible; legacy logs fail closed."""
+    return {key: data.get(key) or "UNKNOWN" for key in (
+        "plannerModel", "physicalTraversability", "fullRouteSweptClearance",
+        "fullRouteWheelSupport")}
+
+
 def source_time(line: str) -> str | None:
     match = LOG_TIME.match(line)
     return match.group(1) if match else None
@@ -315,6 +322,7 @@ def attempt_from_segment(segment: dict[str, Any], root: Path, logs_dir: Path,
                     "halfWidthM": _float(data.get("halfWidthM")),
                     "halfLengthM": _float(data.get("halfLengthM")),
                     "turningRadiusM": _float(data.get("turningRadiusM")),
+                    **route_physical_evidence(data),
                     "sourceLine": line_number})
             if kind == "land-global-route-pose" and data.get("run") == run_id and full_log:
                 plan_id = data.get("planId")
@@ -420,6 +428,10 @@ def attempt_from_segment(segment: dict[str, Any], root: Path, logs_dir: Path,
                 "static-grid origin and axes; vehicle-center height along the route is not observed")
             plan["wholeRouteClearance"] = "UNKNOWN"
             plan["wholeRouteSupport"] = "UNKNOWN"
+            plan["plannerModel"] = summary.get("plannerModel", "UNKNOWN")
+            plan["physicalTraversability"] = summary.get("physicalTraversability", "UNKNOWN")
+            plan["fullRouteSweptClearance"] = summary.get("fullRouteSweptClearance", "UNKNOWN")
+            plan["fullRouteWheelSupport"] = summary.get("fullRouteWheelSupport", "UNKNOWN")
             if summary["startWorld"] is not None:
                 delta = sub(summary["startWorld"], summary["mapOrigin"])
                 start_x = dot(delta, summary["mapAxisX"])
@@ -917,7 +929,7 @@ def render_svg(snapshot: dict[str, Any], options: dict, output_dir: Path):
             over_budget = pose["cumulativeM"] > snapshot["mission"]["legRemainingM"]
             color = "#ee516b" if over_recovery else "#ffb56c" if pose["gear"] < 0 else "#8df3a2"
             classes = "planned-segment " + ("reverse-violation " if over_recovery else "") + ("budget-violation" if over_budget else "")
-            svg.append(f'<path class="{classes.strip()}" data-plan="{_svg_escape(plan["planId"])}" data-index="{pose["index"]}" d="M {a[0]:.2f} {a[1]:.2f} L {b[0]:.2f} {b[1]:.2f}" stroke="{color}" stroke-width="5" fill="none" opacity=".8" aria-label="Recorded planner segment {pose["index"]}; clearance and support UNKNOWN; W recovery-only limit exceeded: {over_recovery}; leg budget exceeded: {over_budget}"/>')
+            svg.append(f'<path class="{classes.strip()}" data-plan="{_svg_escape(plan["planId"])}" data-index="{pose["index"]}" d="M {a[0]:.2f} {a[1]:.2f} L {b[0]:.2f} {b[1]:.2f}" stroke="{color}" stroke-width="5" fill="none" opacity=".8" aria-label="Recorded planner segment {pose["index"]}; model {_svg_escape(plan.get("plannerModel", "UNKNOWN"))}; physical traversability {_svg_escape(plan.get("physicalTraversability", "UNKNOWN"))}; swept clearance {_svg_escape(plan.get("fullRouteSweptClearance", "UNKNOWN"))}; wheel support {_svg_escape(plan.get("fullRouteWheelSupport", "UNKNOWN"))}; W recovery-only limit exceeded: {over_recovery}; leg budget exceeded: {over_budget}"/>')
             svg.append(f'<path class="clearance-unknown" d="M {a[0]:.2f} {a[1]:.2f} L {b[0]:.2f} {b[1]:.2f}" stroke="#f7dc75" stroke-width="1.5" stroke-dasharray="3 7" fill="none" aria-label="No full 3D swept-clearance certificate for segment {pose["index"]}"/>')
             svg.append(f'<path class="support-unknown" d="M {a[0]:.2f} {a[1]:.2f} L {b[0]:.2f} {b[1]:.2f}" stroke="#c697f4" stroke-width="1" stroke-dasharray="1 8" fill="none" aria-label="No continuous ground-support certificate for segment {pose["index"]}"/>')
             if previous_gear is not None and pose["gear"] != previous_gear:
@@ -1010,6 +1022,10 @@ def render_svg(snapshot: dict[str, Any], options: dict, output_dir: Path):
         "poses":p["poses"], "waypointWorldBasis":p.get("waypointWorldBasis"),
         "legRemainingM":snapshot["mission"]["legRemainingM"], "recoveryLimitM":2.0,
         "motionContract":p.get("motionContract") or "historical_unconstrained_hypothesis",
+        "plannerModel":p.get("plannerModel", "UNKNOWN"),
+        "physicalTraversability":p.get("physicalTraversability", "UNKNOWN"),
+        "fullRouteSweptClearance":p.get("fullRouteSweptClearance", "UNKNOWN"),
+        "fullRouteWheelSupport":p.get("fullRouteWheelSupport", "UNKNOWN"),
         "wholeRouteClearance":p.get("wholeRouteClearance"),
         "wholeRouteSupport":p.get("wholeRouteSupport")} for p in plans[-8:]}
     embedded_segments=json.dumps(segment_data,ensure_ascii=False).replace('<','\\u003c')
@@ -1024,7 +1040,7 @@ def render_svg(snapshot: dict[str, Any], options: dict, output_dir: Path):
 <main><div id="map">{rendered}</div><aside id="details">Select an overlay. Attention outlines are priorities derived from planner waypoints or runtime attention telemetry, not observed clearance. Historical attempts lack waypoint coordinates.</aside></main>
 <script>const hotspots={embedded},plans={embedded_segments},probes={embedded_probes},awareness={embedded_awareness},recovery={embedded_recovery};const svg=document.querySelector('#map svg');const base=svg.getAttribute('viewBox');
 document.querySelectorAll('.hotspot').forEach(n=>n.addEventListener('click',()=>{{const h=hotspots[n.dataset.hotspot];document.querySelector('#details').textContent=JSON.stringify(h,null,2)}}));
-document.querySelectorAll('.planned-segment').forEach(n=>n.addEventListener('click',()=>{{const p=plans[n.dataset.plan],i=Number(n.dataset.index),pose=p.poses[i],prior=p.poses[i-1],reverseMeters=p.poses.slice(1,i+1).filter(x=>x.gear<0).reduce((a,x)=>a+x.segmentM,0);document.querySelector('#details').textContent=JSON.stringify({{planId:n.dataset.plan,segmentId:i,start:prior,end:pose,travelDirection:pose.gear<0?'reverse':'forward',motionPrimitive:pose.gear<0?'planner_reverse_hypothesis':'forward_arc',segmentLengthM:pose.segmentM,reverseTravelThroughSegmentM:reverseMeters,recoveryLimitM:p.recoveryLimitM,reverseLimitScope:'W bounded recovery only; ordinary reverse would require a separate controller and authority contract',recoveryLimitExceeded:reverseMeters>p.recoveryLimitM,legRemainingM:p.legRemainingM,legBudgetExceeded:pose.cumulativeM>p.legRemainingM,motionContract:p.motionContract,controllerCompatibility:pose.gear<0?'ordinary_reverse_unavailable; bounded_recovery_requires_independent_gate':'forward_primitive_supported',clearance:'UNKNOWN',groundSupport:'UNKNOWN',rejectionReason:reverseMeters>p.recoveryLimitM?'RECOVERY_LIMIT_EXCEEDED':pose.cumulativeM>p.legRemainingM?'LEG_BUDGET_EXCEEDED':'3D_CLEARANCE_AND_SUPPORT_UNKNOWN',waypointWorldBasis:p.waypointWorldBasis,sourceLogSha256:p.sourceLogSha256}},null,2)}}));
+document.querySelectorAll('.planned-segment').forEach(n=>n.addEventListener('click',()=>{{const p=plans[n.dataset.plan],i=Number(n.dataset.index),pose=p.poses[i],prior=p.poses[i-1],reverseMeters=p.poses.slice(1,i+1).filter(x=>x.gear<0).reduce((a,x)=>a+x.segmentM,0);document.querySelector('#details').textContent=JSON.stringify({{planId:n.dataset.plan,segmentId:i,start:prior,end:pose,travelDirection:pose.gear<0?'reverse':'forward',motionPrimitive:pose.gear<0?'planner_reverse_hypothesis':'forward_arc',segmentLengthM:pose.segmentM,reverseTravelThroughSegmentM:reverseMeters,recoveryLimitM:p.recoveryLimitM,reverseLimitScope:'W bounded recovery only; ordinary reverse would require a separate controller and authority contract',recoveryLimitExceeded:reverseMeters>p.recoveryLimitM,legRemainingM:p.legRemainingM,legBudgetExceeded:pose.cumulativeM>p.legRemainingM,motionContract:p.motionContract,controllerCompatibility:pose.gear<0?'ordinary_reverse_unavailable; bounded_recovery_requires_independent_gate':'forward_primitive_supported',plannerModel:p.plannerModel,physicalTraversability:p.physicalTraversability,fullRouteSweptClearance:p.fullRouteSweptClearance,fullRouteWheelSupport:p.fullRouteWheelSupport,clearance:p.fullRouteSweptClearance,groundSupport:p.fullRouteWheelSupport,rejectionReason:reverseMeters>p.recoveryLimitM?'RECOVERY_LIMIT_EXCEEDED':pose.cumulativeM>p.legRemainingM?'LEG_BUDGET_EXCEEDED':'3D_CLEARANCE_AND_SUPPORT_UNKNOWN',waypointWorldBasis:p.waypointWorldBasis,sourceLogSha256:p.sourceLogSha256}},null,2)}}));
 document.querySelectorAll('.local-probe').forEach(n=>n.addEventListener('click',()=>document.querySelector('#details').textContent=JSON.stringify(probes[n.dataset.run],null,2)));
 document.querySelectorAll('.awareness').forEach(n=>n.addEventListener('click',()=>document.querySelector('#details').textContent=JSON.stringify(awareness[n.dataset.region],null,2)));
 document.querySelectorAll('.recovery-preview').forEach(n=>n.addEventListener('click',()=>document.querySelector('#details').textContent=JSON.stringify(recovery[n.dataset.candidate],null,2)));
