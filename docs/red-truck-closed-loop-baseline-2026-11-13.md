@@ -455,3 +455,37 @@ The exact receipts and the captured failure-log tails are in
 `artifacts/red-read-only-observation-20261113/land-red-observe-20261113-e-f/`.
 Do not retry on an alternate port until the current startup failure is
 understood. No movement, protected-instance change, or push occurred.
+
+## Correction: clone discovery recovered on an alternate port (2026-11-14 UTC)
+
+The earlier clone startup blocker above was resolved for the disposable clone,
+not by changing the Blue instance. Process-level inspection found Magnetar PID
+`3596462` (PPID 1) still running from
+`land-nav-v4r1-blue-20261023-p` and holding UDP `127.0.0.1:27017`, while the
+managed service unit was inactive. The VRageCage managed-instance inventory
+reported zero live servers and did not include this process. Clone F's
+`0.0.0.0:27017` bind failure was therefore explained by that observed socket.
+The process and Blue instance were left untouched.
+
+A fresh disposable clone E used the supported ports 27018/8768 and completed
+read-only discovery with game readiness and scripts loaded. Its run ID is
+`2f9e9ef7ef484ec4b3020e96aaae301a`; it shut down cleanly with no command,
+operation ID, or operation events. Clones A, D, E, and F are inactive in the
+captured managed-instance status. This does not claim all worker processes are
+stopped, because the separate Blue Magnetar process remains active.
+
+Two complete Core/discovery samples 75 seconds apart cover five physical grids
+and 107 blocks. The truck-root position changed by about 0.0461 m, Core
+position by 0.0255 m, and Core forward axis by about 0.582 degrees; the
+snapshots contain no velocity. No movement command was issued, but stationarity
+is not established. The tape-measure artifact attempted eight probes and
+measured zero, so clearance coverage is incomplete. Tire contact/support
+remains unknown. No route target was enabled and no planner route or evaluator
+candidate was captured. The planner-to-evaluator diagnostic linkage therefore
+remains unexercised live; route target equivalence, swept clearance, and ground
+support remain UNKNOWN.
+
+The exact receipt and supporting artifacts are in
+`artifacts/red-read-only-observation-20261113/land-red-observe-20261113-e-f/validation-receipt.md`.
+No protected instance was altered, and this result does not authorize vehicle
+movement.
