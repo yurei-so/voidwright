@@ -180,7 +180,7 @@ present, but the exact source revision is not.
 | --- | --- |
 | 1. Deterministic offline fixtures | **Complete.** Numerical synthetic evaluator margins and planner outputs are rendered and regression-tested. |
 | 2. Archived Red replay | **Receipt-exact replay complete with explicit boundaries.** It shows the 13 unknown-height route failures and one receipt-reported later arrival; no archived evaluator clearance profile exists. |
-| 3. Fresh real-vehicle observation | **Not available now.** The Red instance is not running, the configured read-only snapshot file is absent, and no synchronized fresh Red observation was captured. |
+| 3. Fresh real-vehicle observation | **Not available.** A new disposable clone produced a run-bound Agent Core discovery snapshot, but the observed grid had nonzero reported velocity and no planner/evaluator receipt. The protected/target Red instance is still not running, and the configured read-only snapshot file is absent. |
 | 4. Controlled vehicle validation | **Not authorized by this dispatch.** Requires a separate explicit approval after a fresh stationary geometry/evaluator capture. |
 | 5. Iterative real navigation improvement | **Not demonstrated.** Current measured improvement is synthetic only. |
 
@@ -219,10 +219,49 @@ present, but the exact source revision is not.
 
 ### Current blocker and next action
 
-The exact Red runtime and fresh observation are unavailable: no Red server is
-running and the configured read-only snapshot is absent. The next smallest
-step is to make a fresh read-only Red snapshot or an already-running disposable
-Red session available. Starting/restarting a service or dispatching movement
-is outside this authorization. Once stationary evidence exists, bind planner
-and evaluator records by a shared plan/input ID, then review the specific
-failure before requesting approval for the bounded 2 m test.
+The protected/target Red runtime and its configured read-only snapshot remain
+unavailable. The disposable clone observation below is not a substitute: it
+was not stationary by live velocity evidence and produced no planner or
+evaluator decision. Starting/restarting a service or dispatching movement is
+outside this authorization. Continue offline with receipt-exact replay and
+shared planner/evaluator trace integration; any later live validation requires
+fresh stationary evidence and its own authorization.
+
+## Follow-up: clone-only discovery and current replay verification
+
+After a separate approval for clone-only stationary discovery, a new disposable
+clone `land-red-observe-20261113-a` was given an Agent Core and the current
+read-only package. The initial package failed Magnetar compilation because
+bounded trace code used `ArgumentOutOfRangeException` and framework SHA-256
+APIs. Commit `eb0d4f0` replaces those exception types with supported
+`ArgumentException` and routes cell hashing through the existing in-mod
+`Sha256Digest` implementation. The fix does not change planner classification,
+clearance decisions, or movement gates.
+
+The current `dev` checkout verifies at 186/186 core checks, mod build with 0
+warnings/errors, and C# 6 package compile with 0 warnings/errors. Nineteen
+focused viewer, route replay, archived failure, planner comparison, and
+route-search viewer tests pass. Replaying the receipt-sized Red log prefix
+through both archived-replay tools reproduced the checked-in failure JSON and
+route JSON byte-for-byte (SHA-256 `251f9060f56d1ad2938532f3dff1c760f4b5acd30e32f977132f325c00d81fa1`
+and `3a00254a216862768aa072e925c361a9644352e5acbb7bfb0107feba99654225`).
+Fresh HTML/JSON outputs are under
+`artifacts/corridor-profiler-20261113/reverification-20261113/`.
+
+The clone discovery session loaded successfully with the read-only marker and
+`actuator inactive`; its terminal receipt has no command action, operation ID,
+or operation events. The mod snapshot and discovery receipt bind the clone
+fixture, runner run, session, snapshot run, tick, and fingerprint. Between
+snapshot ticks 4000 and 5500, the main-grid origin changed 0.01552 m and
+reported linear speed was about 0.05 m/s. Stationarity is therefore not
+verified; the cause is unknown. The clone was stopped cleanly and is inactive.
+Its snapshot marks the physical envelope unverified and tire collision
+dimensions unknown. It contains no planner evaluation or waypoint receipt.
+The clone-only run and hashes are recorded in
+`artifacts/red-read-only-observation-20261113/land-red-observe-20261113-a/run-76e1d4f32c909cfef0ba70cb96249157/`.
+
+This follow-up does not change the archived Red diagnosis: the historical early
+route failures are tied to unknown terrain heights, while complete occupancy,
+swept collision geometry, and wheel-support evidence remain unavailable for
+that run. Neither archived replay nor the clone discovery establishes a real
+Red corridor clearance result or reliable navigation.
