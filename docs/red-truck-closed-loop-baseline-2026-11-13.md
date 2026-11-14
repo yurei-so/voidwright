@@ -476,14 +476,15 @@ stopped, because the separate Blue Magnetar process remains active.
 
 Two complete Core/discovery samples 75 seconds apart cover five physical grids
 and 107 blocks. The truck-root position changed by about 0.0461 m, Core
-position by 0.0255 m, and Core forward axis by about 0.582 degrees; the
-snapshots contain no velocity. No movement command was issued, but stationarity
-is not established. The tape-measure artifact attempted eight probes and
-measured zero, so clearance coverage is incomplete. Tire contact/support
-remains unknown. No route target was enabled and no planner route or evaluator
-candidate was captured. The planner-to-evaluator diagnostic linkage therefore
-remains unexercised live; route target equivalence, swept clearance, and ground
-support remain UNKNOWN.
+position by 0.0255 m, and Core forward axis by about 0.582 degrees. The root
+grid reports 0.04956 m/s and 0.04566 m/s linear velocity at the two ticks. The
+clone was measurably drifting; no movement command or actuator operation was
+issued, and the cause of drift is unknown. The tape-measure artifact attempted
+eight probes and measured zero, so clearance coverage is incomplete. Tire
+contact/support remains unknown. No route target was enabled and no planner
+route or evaluator candidate was captured. The planner-to-evaluator diagnostic
+linkage therefore remains unexercised live; route target equivalence, swept
+clearance, and ground support remain UNKNOWN.
 
 The exact receipt and supporting artifacts are in
 `artifacts/red-read-only-observation-20261113/land-red-observe-20261113-e-f/validation-receipt.md`.
@@ -518,8 +519,8 @@ improvement, not evidence of real Red vehicle behavior or a repair of the
 archived missing-height path.
 
 The approved clone E discovery produced no route target or planner/evaluator
-trace; slight sampled pose drift and absent velocity data mean stationarity is
-not proven. The next evidence needed for the real loop is a same-run,
+trace; it records nonzero linear velocity and measurable pose drift. The next
+evidence needed for the real loop is a same-run,
 non-actuating planner/evaluator capture with exact Red target identity and
 route-bound geometry/support. The existing controlled-motion plan remains
 unapproved, and this verification does not authorize movement. No deployment,
@@ -573,3 +574,21 @@ cell spacing place the Agent Core cell `[0,7,-4]` within 0.02092 m of the
 Core position in the tick-9400 runtime snapshot. This cross-capture check
 supports the grid-local/world transform; it is not same-tick proof and adds no
 terrain, clearance, support, or traversability evidence.
+
+## Read-only motion evidence instrumentation (2026-11-14 UTC)
+
+`LandObservationMotionPolicy` now compares consecutive exact Agent Core
+snapshots by run, core, and physical-grid identity. The read-only session emits
+the maximum grid-reported linear speed, position-derived speed, orientation
+axis rate, and position delta. Incomplete coverage or a stale low-motion
+comparison remains UNKNOWN. Reported speed above 0.01 m/s can establish
+`drifting` even across a stale interval; a low-motion result is named
+`stable_at_samples`, never continuously stationary. No actuator API is called.
+
+Core suite result: 188/188 checks passed, including replay of clone E's 0.04566
+m/s latest grid velocity, low-motion sampled instants, stale evidence, and
+incomplete coverage. This improves the next observation record but does not
+produce the missing Red-target planner/evaluator receipt. The live configured
+snapshot endpoint currently reports no snapshot file, so no fresh runtime
+evidence or deployment was performed. Remaining route, swept-clearance, and
+wheel-support evidence stays UNKNOWN; movement remains unauthorized.

@@ -89,6 +89,7 @@ static class Program
         Run("depth arrival cross-checks reported speed against fresh position motion", DepthArrivalCrossChecksPositionMotion);
         Run("depth arrival keeps braking until three-dimensional motion is stationary", DepthArrivalBrakesUntilStationary);
         Run("LAND arrival waits for exact-bound stationary dwell with applied brake", LandArrivalRequiresStationaryDwell);
+        Run("read-only LAND observation distinguishes drift from stable sampled instants", LandObservationMotionIsFailClosedAndNonAuthoritative);
         Run("depth arrival requires a sustained stationary pose window", DepthArrivalRequiresStationaryPoseWindow);
         Run("depth navigation stops before its cumulative path budget", DepthNavigationPathBudgetIsBounded);
         Run("LAND mission lifecycle replans from fresh exact evidence and never self-confirms arrival", LandMissionLifecycleIsFailClosed);
@@ -4175,6 +4176,49 @@ static class Program
         Check(LandArrivalPolicy.ApproachSpeedTarget(double.NaN, 3.2, 3.1) == 0 &&
               LandArrivalPolicy.ApproachSpeedTarget(baseTarget, double.NaN, 3.1) == 0,
             "invalid LAND approach speed evidence did not fail closed");
+    }
+
+    private static void LandObservationMotionIsFailClosedAndNonAuthoritative()
+    {
+        LandObservationMotionSample Sample(long tick, double x, double speed, bool complete = true)
+        {
+            var sample = new LandObservationMotionSample
+            {
+                RunId = "red-read-only-run", AgentCoreId = 991, Tick = tick,
+                GridCoverageComplete = complete
+            };
+            sample.Grids.Add(new LandObservationGridSample
+            {
+                GridId = 992,
+                Position = new[] { x, 0.0, 0.0 },
+                Right = new[] { 1.0, 0.0, 0.0 },
+                Up = new[] { 0.0, 1.0, 0.0 },
+                Forward = new[] { 0.0, 0.0, -1.0 },
+                LinearVelocity = new[] { speed, 0.0, 0.0 }
+            });
+            return sample;
+        }
+
+        var redDrift = LandObservationMotionPolicy.Compare(
+            Sample(4900, 7693.0, 0.0495624330), Sample(9400, 7693.0461, 0.0456592822));
+        Check(redDrift.Status == LandObservationMotionStatus.Drifting &&
+              Math.Abs(redDrift.MaximumReportedSpeedMetersPerSecond - 0.0456592822) < 1e-8 &&
+              redDrift.Reason == "motion_exceeds_read_only_sample_threshold",
+            "measured Red clone drift was not classified from the exported grid velocities");
+
+        var stableSamples = LandObservationMotionPolicy.Compare(
+            Sample(100, 1, 0.001), Sample(130, 1.001, 0.002));
+        Check(stableSamples.Status == LandObservationMotionStatus.StableAtSamples &&
+              stableSamples.Reason == "within_threshold_at_two_samples_only",
+            "low-motion observations were mislabeled as continuous stationary proof");
+
+        var incomplete = LandObservationMotionPolicy.Compare(
+            Sample(100, 1, 0, false), Sample(130, 1, 0));
+        var stale = LandObservationMotionPolicy.Compare(
+            Sample(100, 1, 0), Sample(221, 1, 0));
+        Check(incomplete.Status == LandObservationMotionStatus.Unknown &&
+              stale.Status == LandObservationMotionStatus.Unknown,
+            "incomplete or stale observation evidence did not remain UNKNOWN");
     }
 
     private static void LandArrivalRequiresStationaryDwell()

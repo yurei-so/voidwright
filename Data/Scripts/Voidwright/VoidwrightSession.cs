@@ -23,6 +23,8 @@ namespace Voidwright
         private VoidwrightLabPreflight labPreflight;
         private readonly Dictionary<long, string> observedSignatures = new Dictionary<long, string>();
         private readonly Dictionary<long, string> controllerSignatures = new Dictionary<long, string>();
+        private readonly Dictionary<long, LandObservationMotionSample> previousMotionSamples =
+            new Dictionary<long, LandObservationMotionSample>();
         private int updateCountdown = 100;
         private long simulationTick;
         private string sessionLivenessSessionId;
@@ -178,6 +180,7 @@ namespace Voidwright
                 active.Add(controller.EntityId);
                 if (groundClearanceObservations != null && controller.Agent != null)
                     groundClearanceObservations.Update(controller.Agent, simulationTick);
+                EmitObservationMotion(controller);
                 var signature = controller.Signature();
                 string previous;
                 if (controllerSignatures.TryGetValue(controller.EntityId, out previous) && previous == signature)
@@ -212,7 +215,73 @@ namespace Voidwright
             var removed = new List<long>();
             foreach (var id in controllerSignatures.Keys)
                 if (!active.Contains(id)) removed.Add(id);
-            foreach (var id in removed) controllerSignatures.Remove(id);
+            foreach (var id in removed)
+            {
+                controllerSignatures.Remove(id);
+                previousMotionSamples.Remove(id);
+            }
+        }
+
+        private void EmitObservationMotion(NavigationControllerSnapshot controller)
+        {
+            if (controller == null || controller.Agent == null || snapshotExporter == null) return;
+            var agent = controller.Agent;
+            var current = new LandObservationMotionSample
+            {
+                RunId = snapshotExporter.RunId,
+                AgentCoreId = agent.CoreEntityId,
+                Tick = agent.CapturedSimulationTick,
+                GridCoverageComplete = agent.GridCoverageComplete
+            };
+            var grids = new List<AgentGridSnapshot>(agent.PhysicalGrids);
+            grids.Sort((left, right) => left.EntityId.CompareTo(right.EntityId));
+            foreach (var grid in grids)
+            {
+                current.Grids.Add(new LandObservationGridSample
+                {
+                    GridId = grid.EntityId,
+                    Position = VectorArray(grid.Position),
+                    Right = VectorArray(grid.Right),
+                    Up = VectorArray(grid.Up),
+                    Forward = VectorArray(grid.Forward),
+                    LinearVelocity = VectorArray(grid.LinearVelocity)
+                });
+            }
+            LandObservationMotionSample previous;
+            if (previousMotionSamples.TryGetValue(controller.EntityId, out previous))
+            {
+                var evidence = LandObservationMotionPolicy.Compare(previous, current);
+                MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=observation-motion" +
+                    " run=" + current.RunId + " agent=" + current.AgentCoreId.ToString(CultureInfo.InvariantCulture) +
+                    " previousTick=" + previous.Tick.ToString(CultureInfo.InvariantCulture) +
+                    " tick=" + current.Tick.ToString(CultureInfo.InvariantCulture) +
+                    " grids=" + current.Grids.Count.ToString(CultureInfo.InvariantCulture) +
+                    " status=" + MotionStatus(evidence.Status) +
+                    " reason=" + evidence.Reason +
+                    " maxReportedSpeedMps=" + FormatNumber(evidence.MaximumReportedSpeedMetersPerSecond) +
+                    " maxPositionSpeedMps=" + FormatNumber(evidence.MaximumPositionSpeedMetersPerSecond) +
+                    " maxOrientationSpeedRadps=" + FormatNumber(evidence.MaximumOrientationSpeedRadiansPerSecond) +
+                    " maxPositionDeltaM=" + FormatNumber(evidence.MaximumPositionDeltaMeters) +
+                    " authority=none continuousStopProof=false");
+            }
+            previousMotionSamples[controller.EntityId] = current;
+        }
+
+        private static double[] VectorArray(VRageMath.Vector3D value)
+            => new[] { value.X, value.Y, value.Z };
+
+        private static string FormatNumber(double value)
+            => double.IsNaN(value) || double.IsInfinity(value)
+                ? "unknown" : value.ToString("0.######", CultureInfo.InvariantCulture);
+
+        private static string MotionStatus(LandObservationMotionStatus value)
+        {
+            switch (value)
+            {
+                case LandObservationMotionStatus.Drifting: return "drifting";
+                case LandObservationMotionStatus.StableAtSamples: return "stable_at_samples";
+                default: return "unknown";
+            }
         }
 
         private static string FormatVector(VRageMath.Vector3D value)

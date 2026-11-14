@@ -168,6 +168,17 @@ the margin-expanded footprint is rejected, plus a narrow gate where the
 margin-aware planner selects a longer route through a wider detour. The route
 planner also continues to be tested against its finite-radius barrier fixture.
 
+Read-only Agent Core observation now emits a bound two-sample motion record for
+each enrolled assembly. It compares every reported physical-grid velocity,
+position delta, and orientation-axis delta, and labels the result `drifting`,
+`stable_at_samples`, or `unknown`. A stale interval may still identify drift
+from fresh reported velocity, but it cannot establish pose stability. The
+stable label explicitly means only the two sampled instants; it is not a
+continuous stop proof and carries no control authority. The clone E captures
+are reproduced as drifting from their measured 0.04566 m/s current velocity.
+Core regression coverage includes drift, low-motion sampled instants, stale
+samples, and incomplete grid coverage.
+
 Each current planner-input trace header now carries
 `routeTerrainEvidenceStatus=UNKNOWN` plus the exact reason: its 2D obstacle-cell
 input contains no route-bound terrain-height or wheel-support samples. The
@@ -198,20 +209,33 @@ incomplete-path, and invalid-gravity cases.
 
 - Capture a fresh evaluator decision trace and run-bound geometry record from a
   real Red Truck evaluation before claiming a measured route profile.
-- Resolve the archived game-log receipt/copy hash mismatch before treating the
-  replay as exact evidence for the receipt's run.
+- Preserve the historical source/build revision gap; the receipt-sized log
+  prefix is now hash-verified, but the original source revision remains
+  unavailable and the longer copy still contains post-receipt records.
 - Bind a reproducible source/build hash into that trace and correlate it with
   the deployed mod artifact.
 - The current `GroundClearanceObservationProducer` uses
   `MyAPIGateway.Physics.CastRay` to capture actual hit positions, normals, and
   entity kinds for at most 128 gravity-down underbody samples, with a 12 m ray
   range and 300-tick publish interval. Its root-grid path is restricted to the
-  supported grid ID `73396920176713659`. These are local underbody/support
-  observations, not a route-corridor terrain-height map; the latest clone
-  discovery artifact contains no ground-clearance observation file. The
-  configured world snapshot remains absent. A route-corridor query must bind
+  supported grid ID `73396920176713659`. Clone E's tick-15100 capture reports
+  82 static-platform hits, zero voxel-terrain hits, and incomplete sample
+  coverage. These are local underbody observations, not a route-corridor
+  terrain-height map or tire-support proof. The configured world snapshot
+  remains absent. A route-corridor query must bind
   measured hit positions to the exact run, grid, gravity basis, tick, and
   sampled route footprint; missing coverage stays UNKNOWN and blocks route
   authorization. Do not reuse underbody samples as corridor-wide proof.
 - Validate the margin-aware route behavior against the exact staged game build
   when the Space Engineers API assemblies and package root are available.
+
+## Unknown evidence and acquisition plan
+
+| Unknown | Current evidence and why it is unknown | Producing subsystem / smallest acquisition step | Authorization boundary |
+| --- | --- | --- | --- |
+| Red planner input, route, and waypoint linkage | Clone E had no enabled target. Read-only `VoidwrightSession` disables `labPreflight`; the existing no-actuator preview is pinned to W/Yellow, while the other route call is in the lab movement loop. | Add an opt-in Red-only observer path that reads a target and map, emits exact run/grid/input/map IDs, planner result, and waypoints, and has no actuator references. | Offline code and tests are within scope. Staging and starting a clone with a Red route target exceeds the prior discovery-only run; get explicit authorization before that runtime check. No vehicle movement. |
+| Stationary pose and angular motion | Clone E root-grid speeds were 0.04956 and 0.04566 m/s; pose moved 0.0461 m and forward axis changed 0.582 degrees over 75 seconds. Cause and angular velocity are unknown. | The new read-only motion record compares synchronized pose, axes, and linear velocity. It does not capture angular velocity or stop/brake state and only calls low-motion results stable at sampled instants. | Offline code is covered. A new runtime capture requires an authorized disposable session. Do not issue a stop or brake command without separate approval. |
+| Historical Red terrain height and occupancy | The receipt-exact archive has 13 `input-invalid` events and bounded unknown-height samples; no full map snapshot or exact historical producer revision exists. Samples with `obstacle=false` are not free-space proof. | A current Red observer must export complete, hash-bound terrain/occupancy input, distinguishing voxel, static-grid, and unknown cells with tick and transform. | Offline replay is in scope. A new runtime scan requires explicit authorization for the disposable clone; no movement. |
+| Red swept clearance and physical envelope | No Red evaluator trace exists. Clone E's geometry tape measured 0/8 samples because sphere-boundary and point-ray results disagreed. | Resolve the query disagreement; validate physical chassis and wheel extents, then capture evaluator-owned swept bounds and station widths on the exact candidate. | Offline diagnostics are in scope. Any clone load for new capture needs explicit approval; UNKNOWN remains fail-closed. |
+| Route-bound wheel support | Clone E recorded 82 underbody hits on static platform grid `99675655745061276`, zero voxel hits, incomplete coverage; these points do not establish loaded tire contact or continuous route support. | The support producer must sample every wheel footprint along candidate and stopping stations, bind each result to run/grid/tick, and preserve gaps as UNKNOWN. | Read-only physics queries require a disposable runtime approval. No propulsion or steering command. |
+| Executed path and navigation reliability | Clone E had no operation or movement command. The archive contains one receipt-reported arrival but no matched evaluator trace or repeated-run rate. | After route/evaluator evidence is available, run a separately approved bounded movement experiment with planned/executed telemetry and explicit stop/rollback gates; repeat only under approved plans. | Not authorized by the current clone-discovery scope. Each vehicle movement requires a separate exact test-plan approval. |
