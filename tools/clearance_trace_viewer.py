@@ -4,6 +4,73 @@ import argparse, html, json, math
 from pathlib import Path
 
 LOG_MARKER = 'type=land-clearance-decision data='
+ROUTE_INPUT_MARKER = 'type=land-route-search-input data='
+GLOBAL_ROUTE_MARKER = 'type=land-global-route '
+GLOBAL_ROUTE_POSE_MARKER = 'type=land-global-route-pose '
+
+def _log_fields(text):
+    fields = {}
+    for token in text.split():
+        if '=' in token:
+            key, value = token.split('=', 1)
+            fields[key] = value
+    return fields
+
+def _world_point(text):
+    try:
+        values = [float(value) for value in text.split(',')]
+    except (AttributeError, ValueError):
+        return None
+    if len(values) != 3 or not all(math.isfinite(value) for value in values):
+        return None
+    return {'x': values[0], 'y': values[1], 'z': values[2]}
+
+def _attach_global_plan_context(trace, route_results, route_poses, route_inputs):
+    plan_id = trace.get('globalPlannerPlanId')
+    if not plan_id or str(plan_id).startswith('UNKNOWN:'):
+        return
+    result = route_results.get(plan_id)
+    fields = route_poses.get(plan_id, {})
+    input_id = result.get('inputId') if result else None
+    planner_input = route_inputs.get(input_id) if input_id else None
+    poses = []
+    for index, item in sorted(fields.items()):
+        world = _world_point(item.get('world'))
+        if world is not None:
+            poses.append({'index': index, 'world': world})
+    run_matches = bool(result and result.get('run') == trace.get('runId'))
+    input_matches = bool(result and trace.get('globalPlannerInputId') == input_id)
+    snapshot_matches = bool(planner_input and planner_input.get('runId') == trace.get('runId') and
+                            planner_input.get('mapSnapshotId') == trace.get('globalPlannerMapSnapshotId'))
+    transform_known = trace.get('gravityUpKnown') is True
+    binding_matches = run_matches and input_matches and snapshot_matches and transform_known
+    if not binding_matches:
+        poses = []
+    try:
+        expected = int(result.get('waypoints', '')) if result else None
+    except (TypeError, ValueError):
+        expected = None
+    complete = bool(binding_matches and result.get('status') == 'found' and expected is not None and
+                    expected > 0 and len(poses) == expected and
+                    [pose['index'] for pose in poses] == list(range(expected)))
+    trace['globalPlannerRoute'] = {
+        'planId': plan_id,
+        'inputId': trace.get('globalPlannerInputId'),
+        'mapSnapshotId': trace.get('globalPlannerMapSnapshotId'),
+        'relation': trace.get('globalPlannerRelation', 'UNKNOWN'),
+        'runMatches': run_matches,
+        'inputMatches': input_matches,
+        'mapSnapshotMatches': snapshot_matches,
+        'projectionKnown': transform_known,
+        'bindingMatches': binding_matches,
+        'status': result.get('status', 'UNKNOWN') if result else 'UNKNOWN',
+        'reason': result.get('reason', 'UNKNOWN') if result else 'UNKNOWN',
+        'targetWorld': _world_point(result.get('targetWorld')) if result else None,
+        'poseCountExpected': expected,
+        'poseCountCaptured': len(poses),
+        'complete': complete,
+        'worldPath': [pose['world'] for pose in poses],
+    }
 
 def display_class(trace, segment):
     """Classify this station only from evaluator status and required support proof."""
@@ -30,7 +97,33 @@ def read_trace(path, decision_id=None):
         return trace
 
     records = []
+    route_inputs = {}
+    route_results = {}
+    route_poses = {}
     for line_number, line in enumerate(text.splitlines(), 1):
+        input_marker = line.find(ROUTE_INPUT_MARKER)
+        if input_marker >= 0:
+            try:
+                planner_input = json.loads(line[input_marker + len(ROUTE_INPUT_MARKER):].strip())
+            except json.JSONDecodeError:
+                planner_input = None
+            if planner_input and planner_input.get('recordType') == 'header' and planner_input.get('inputId'):
+                route_inputs[planner_input['inputId']] = planner_input
+        route_marker = line.find(GLOBAL_ROUTE_MARKER)
+        if route_marker >= 0:
+            fields = _log_fields(line[route_marker + len(GLOBAL_ROUTE_MARKER):])
+            if fields.get('planId'):
+                route_results[fields['planId']] = fields
+        pose_marker = line.find(GLOBAL_ROUTE_POSE_MARKER)
+        if pose_marker >= 0:
+            fields = _log_fields(line[pose_marker + len(GLOBAL_ROUTE_POSE_MARKER):])
+            if fields.get('planId') and fields.get('index') is not None:
+                try:
+                    index = int(fields['index'])
+                except ValueError:
+                    index = -1
+                if index >= 0:
+                    route_poses.setdefault(fields['planId'], {})[index] = fields
         marker = line.find(LOG_MARKER)
         if marker < 0:
             continue
@@ -47,16 +140,21 @@ def read_trace(path, decision_id=None):
         matches = [record for record in records if record.get('decisionId') == decision_id]
         if not matches:
             raise ValueError(f"decision id {decision_id!r} was not found in {path}")
-        return matches[-1]
-    if not records:
+        trace = matches[-1]
+    elif records:
+        trace = records[-1]
+    else:
         raise ValueError(f"no {LOG_MARKER.strip()} records found in {path}")
-    return records[-1]
+    _attach_global_plan_context(trace, route_results, route_poses, route_inputs)
+    return trace
 
 def render(trace):
     if trace.get('schema') != 'voidwright.clearance-decision-trace.v1':
         raise ValueError('unsupported clearance trace schema')
     path=trace.get('candidatePath') or []
     executed_path=trace.get('executedPath') or []
+    global_plan=trace.get('globalPlannerRoute') or {}
+    global_plan_world_path=global_plan.get('worldPath') or []
     obstacles=trace.get('observedObstacles') or []
     if not path: raise ValueError('trace has no candidate path')
     up=trace.get('gravityUp') or {'x':0,'y':1,'z':0}
@@ -72,8 +170,10 @@ def render(trace):
     project=lambda p:(sum(p[k]*right[k] for k in right),sum(p[k]*forward[k] for k in forward))
     projected=[project(p) for p in path]
     executed_projected=[project(p) for p in executed_path]
+    global_plan_projected=[project(p) for p in global_plan_world_path]
     xs=[p[0] for p in projected]; zs=[p[1] for p in projected]
     xs += [p[0] for p in executed_projected]; zs += [p[1] for p in executed_projected]
+    xs += [p[0] for p in global_plan_projected]; zs += [p[1] for p in global_plan_projected]
     for o in obstacles:
         b=o.get('bounds')
         if b:
@@ -91,6 +191,8 @@ def render(trace):
     route=' '.join(('M' if i==0 else 'L')+f'{x:.1f},{y:.1f}' for i,(x,y) in enumerate(pp))
     ep=[xy(x,z) for x,z in executed_projected]
     executed_route=' '.join(('M' if i==0 else 'L')+f'{x:.1f},{y:.1f}' for i,(x,y) in enumerate(ep))
+    gpp=[xy(x,z) for x,z in global_plan_projected]
+    planner_route=' '.join(('M' if i==0 else 'L')+f'{x:.1f},{y:.1f}' for i,(x,y) in enumerate(gpp))
     route_segments=[]
     route_colors={'TRAVERSABLE':'#3aa675','NARROW':'#e5b84b','BLOCKED':'#e5484d','UNKNOWN':'#89919a'}
     for index,segment in enumerate(trace.get('segments') or []):
@@ -175,8 +277,23 @@ def render(trace):
     else:
         chart='<p>UNKNOWN · no route stations with bounded profile evidence</p>'
     width_profile=f'<p>Profile status: {html.escape(str(prof.get("status","UNKNOWN")))} · {html.escape(str(prof.get("reason","No profile explanation supplied.")))}</p>{chart}<p>Blue: available width lower bound (left + right). Dashed white: required width. Shading follows evaluator segment classification; gray means UNKNOWN.</p>'
-    execution_svg=f'<path class="executed" d="{executed_route}"/>' if executed_route else ''
-    execution_legend='<p>Green: evaluator-clear with support verified · yellow: narrow · red: evaluator blocked · gray dashed: UNKNOWN · orange dashed: executed. '+html.escape(str(trace.get('executedPathEvidence','Executed trajectory was not recorded.')))+'</p>'
+    execution_svg=f'<path class="planner-route" d="{planner_route}"/>' if planner_route else ''
+    if executed_route: execution_svg += f'<path class="executed" d="{executed_route}"/>'
+    plan_status = html.escape(str(global_plan.get('status', 'UNKNOWN')))
+    if global_plan.get('complete'):
+        planner_note = (f'Global planner route: {plan_status}, all {global_plan.get("poseCountExpected")} recorded waypoints present. '
+                        'This is planner-belief context only; target equivalence and full-route evaluator coverage remain UNKNOWN.')
+    elif global_plan.get('worldPath'):
+        planner_note = (f'Global planner route: {plan_status}, showing {global_plan.get("poseCountCaptured")} captured waypoints; '
+                        'the pose record is incomplete. Clearance remains governed only by the evaluator decision.')
+    elif trace.get('globalPlannerPlanId') and not str(trace.get('globalPlannerPlanId')).startswith('UNKNOWN:'):
+        planner_note = f'Global planner route: {plan_status}; no complete waypoint path with a verified same-run projection was available.'
+    else:
+        planner_note = 'Global planner route: UNKNOWN; this decision has no linked same-run plan context.'
+    execution_legend=('<p>Green: evaluator-clear with support verified · yellow: narrow · red: evaluator blocked · gray dashed: UNKNOWN · '
+                      'cyan dashed: global planner route (planner belief only) · orange dashed: executed. '+
+                      html.escape(str(trace.get('executedPathEvidence','Executed trajectory was not recorded.'))) + '</p><p>' +
+                      html.escape(planner_note) + '</p>')
     trace_script=json.dumps(trace,ensure_ascii=True).replace('<','\\u003c')
     inspector='''<section id="decision-inspector" aria-live="polite"><h3>Decision inspector</h3><p>Choose a route station or obstacle on the map or in the station table.</p><pre id="decision-inspector-data">No station selected.</pre></section>
 <script type="application/json" id="evaluator-trace-data">'''+trace_script+'''</script>
@@ -198,7 +315,7 @@ function inspect(target){
     selected:kind==='station'?'evaluator route station':'evaluator obstacle geometry',
     evidenceType:'Authoritative VehicleAwareClearancePolicy evaluator decision',
     plannerBeliefRelationship:'This view renders the independent evaluator record. Planner occupancy belief is a separate evidence source and does not establish clearance.',
-    decision:{runId:trace.runId,routeId:trace.routeId,decisionId:trace.decisionId,status:trace.status,reasonCode:trace.reasonCode,summary:trace.summary,decisionTick:trace.decisionTick,observationTick:trace.observationTick,observationAgeTicks:trace.observationAgeTicks??'UNKNOWN: age not recorded',maximumObservationAgeTicks:trace.maximumObservationAgeTicks??'UNKNOWN: limit not recorded',coordinateFrame:trace.coordinateFrame,units:trace.units},
+    decision:{runId:trace.runId,routeId:trace.routeId,decisionId:trace.decisionId,status:trace.status,reasonCode:trace.reasonCode,summary:trace.summary,decisionTick:trace.decisionTick,observationTick:trace.observationTick,observationAgeTicks:trace.observationAgeTicks??'UNKNOWN: age not recorded',maximumObservationAgeTicks:trace.maximumObservationAgeTicks??'UNKNOWN: limit not recorded',coordinateFrame:trace.coordinateFrame,units:trace.units,globalPlannerPlanId:trace.globalPlannerPlanId??'UNKNOWN',globalPlannerInputId:trace.globalPlannerInputId??'UNKNOWN',globalPlannerMapSnapshotId:trace.globalPlannerMapSnapshotId??'UNKNOWN',globalPlannerStatus:trace.globalPlannerStatus??'UNKNOWN',globalPlannerRelation:trace.globalPlannerRelation??'UNKNOWN',globalPlannerRoute:trace.globalPlannerRoute??null},
     station:station,
     obstacle:obstacle,
     envelope:{known:trace.envelopeKnown,version:trace.envelopeVersion,referenceEntityId:trace.envelopeReferenceEntityId,vehicleBoundingRadiusMeters:trace.vehicleBoundingRadiusMeters,collisionMarginMeters:trace.collisionMarginMeters,assemblyInventoryComplete:trace.envelopeAssemblyInventoryComplete,wheelCollisionExtentBounded:trace.envelopeWheelCollisionExtentBounded,articulationAndSuspensionBounded:trace.envelopeArticulationAndSuspensionBounded},
@@ -214,11 +331,11 @@ document.querySelectorAll('[data-inspect-kind]').forEach(target=>{
   target.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();inspect(target);}});
 });
 })();</script>'''
-    return f'''<!doctype html><meta charset="utf-8"><title>Clearance trace</title><style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:20px}}svg{{background:#18222c;border:1px solid #53606d}}table{{border-collapse:collapse;margin:12px 0;max-width:100%}}th,td{{border:1px solid #53606d;padding:6px;text-align:left}}th{{background:#253441}}.route{{fill:none;stroke:#89919a;stroke-width:2}}.executed{{fill:none;stroke:#f59e0b;stroke-width:4;stroke-dasharray:8 5}}.unknown{{fill:#666;opacity:.2}}pre{{white-space:pre-wrap}}.inspect-target{{cursor:pointer}}.inspect-target:focus{{outline:2px solid #f5f5f5;outline-offset:2px}}.station-row:hover,.station-row:focus{{background:#344758}}#decision-inspector{{border:1px solid #53606d;padding:12px;margin-top:18px;max-width:880px}}#decision-inspector-data{{max-height:460px;overflow:auto}}</style>
+    return f'''<!doctype html><meta charset="utf-8"><title>Clearance trace</title><style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:20px}}svg{{background:#18222c;border:1px solid #53606d}}table{{border-collapse:collapse;margin:12px 0;max-width:100%}}th,td{{border:1px solid #53606d;padding:6px;text-align:left}}th{{background:#253441}}.route{{fill:none;stroke:#89919a;stroke-width:2}}.planner-route{{fill:none;stroke:#42c9ed;stroke-width:3;stroke-dasharray:9 5}}.executed{{fill:none;stroke:#f59e0b;stroke-width:4;stroke-dasharray:8 5}}.unknown{{fill:#666;opacity:.2}}pre{{white-space:pre-wrap}}.inspect-target{{cursor:pointer}}.inspect-target:focus{{outline:2px solid #f5f5f5;outline-offset:2px}}.station-row:hover,.station-row:focus{{background:#344758}}#decision-inspector{{border:1px solid #53606d;padding:12px;margin-top:18px;max-width:880px}}#decision-inspector-data{{max-height:460px;overflow:auto}}</style>
 <h2>Evaluator decision: {status}</h2><p>Reason: <code>{reason}</code> · run {html.escape(str(trace.get('runId') or 'UNKNOWN'))} · tick {trace.get('decisionTick')} · {provenance}</p>
 <svg width="880" height="430" viewBox="0 0 880 430" role="img" aria-label="Evaluator route, swept bounds, and observed obstacles. Click a station or obstacle for details.">{''.join(shapes)}<path class="route" d="{route}"/>{''.join(route_segments)}{execution_svg}{''.join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="#89919a"/>' for x,y in pp)}</svg>{execution_legend}<p>Click a colored route segment, swept bound, obstacle, or station row to inspect its exact recorded evaluator evidence.</p>
 <h3>Width lower-bound profile by route station</h3>{width_profile}{profile}
-<h3>Decision evidence</h3><pre>{html.escape(json.dumps({k:trace.get(k) for k in ('summary','obstacleIdentity','conflictSegment','minimumClearanceLowerBoundMeters','envelopeKnown','envelopeReferenceEntityId','envelopeVersion','vehicleBoundingRadiusMeters','collisionMarginMeters','envelopeAssemblyInventoryComplete','envelopeWheelCollisionExtentBounded','envelopeArticulationAndSuspensionBounded','supportVerified','supportCapturedTick','supportConfidence','supportEvidenceSource','wheelSupportStatus','wheelSupportReason','chassisClearanceStatus','chassisClearanceReason','chassisClearanceEvidenceSource','minimumChassisClearanceMeasuredMeters','minimumChassisClearanceLowerBoundMeters','minimumTreadSupportFraction','candidatePathPointsOmitted','freeVolumeRecordsOmitted','observedObstacleRecordsOmitted','segmentRecordsOmitted','unknownRegionRecordsOmitted','unknownRegions','lateralWidthProfile','executedPathEvidence','archiveEvidence','coordinateFrame','units','observationSource','observationTick','sourceBuildHash','sourceArtifactHash','segments')},indent=2))}</pre>{inspector}'''
+<h3>Decision evidence</h3><pre>{html.escape(json.dumps({k:trace.get(k) for k in ('summary','obstacleIdentity','conflictSegment','minimumClearanceLowerBoundMeters','envelopeKnown','envelopeReferenceEntityId','envelopeVersion','vehicleBoundingRadiusMeters','collisionMarginMeters','envelopeAssemblyInventoryComplete','envelopeWheelCollisionExtentBounded','envelopeArticulationAndSuspensionBounded','supportVerified','supportCapturedTick','supportConfidence','supportEvidenceSource','wheelSupportStatus','wheelSupportReason','chassisClearanceStatus','chassisClearanceReason','chassisClearanceEvidenceSource','minimumChassisClearanceMeasuredMeters','minimumChassisClearanceLowerBoundMeters','minimumTreadSupportFraction','candidatePathPointsOmitted','freeVolumeRecordsOmitted','observedObstacleRecordsOmitted','segmentRecordsOmitted','unknownRegionRecordsOmitted','unknownRegions','lateralWidthProfile','globalPlannerPlanId','globalPlannerInputId','globalPlannerMapSnapshotId','globalPlannerStatus','globalPlannerRelation','globalPlannerRoute','executedPathEvidence','archiveEvidence','coordinateFrame','units','observationSource','observationTick','sourceBuildHash','sourceArtifactHash','segments')},indent=2))}</pre>{inspector}'''
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('trace',type=Path);p.add_argument('output',type=Path);p.add_argument('--decision-id');a=p.parse_args()

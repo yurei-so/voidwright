@@ -5299,6 +5299,7 @@ static class Program
             File.WriteAllText(traceFixturePath, jsonTrace);
         Check(jsonTrace.Contains("\"status\":\"BLOCKED\"") &&
               jsonTrace.Contains("\"obstacleIdentity\":\"left-wall\"") &&
+              jsonTrace.Contains("\"globalPlannerPlanId\":\"UNKNOWN: no same-run global plan context was attached\"") &&
               result.DecisionTrace.LateralWidthProfileStatus != "UNKNOWN" &&
               jsonTrace.Contains("\"lateralWidthProfile\":{\"status\":\"" +
                   result.DecisionTrace.LateralWidthProfileStatus + "\"") &&
@@ -5306,6 +5307,23 @@ static class Program
               jsonTrace.Contains("\"maximumUpProjectionMeters\":null") &&
               jsonTrace.Contains("\"candidatePath\":["),
             "JSON trace export omitted evaluator classification, envelope, obstacle, path, or measured width profile");
+        result.DecisionTrace.GlobalPlannerPlanId = "run:plan:7";
+        result.DecisionTrace.GlobalPlannerInputId = "run:input:3";
+        result.DecisionTrace.GlobalPlannerMapSnapshotId = "run:map:99:tick:20";
+        result.DecisionTrace.GlobalPlannerStatus = "FOUND";
+        result.DecisionTrace.GlobalPlannerRelation = "same-run cached global-plan context only";
+        result.DecisionTrace.GlobalPlannerTargetKnown = true;
+        result.DecisionTrace.GlobalPlannerTargetWorld = new TripwireVector3(8, 0, 9);
+        var linkedJson = result.DecisionTrace.ToJson();
+        using (var document = JsonDocument.Parse(linkedJson))
+        {
+            var linked = document.RootElement;
+            Check(linked.GetProperty("globalPlannerPlanId").GetString() == "run:plan:7" &&
+                  linked.GetProperty("globalPlannerInputId").GetString() == "run:input:3" &&
+                  linked.GetProperty("globalPlannerMapSnapshotId").GetString() == "run:map:99:tick:20" &&
+                  linked.GetProperty("globalPlannerTargetWorld").GetProperty("x").GetDouble() == 8,
+                "global planner context linkage was not preserved in the evaluator trace");
+        }
         using (var document = JsonDocument.Parse(jsonTrace))
             Check(document.RootElement.GetProperty("observedObstacles")[0]
                     .GetProperty("bounds").GetProperty("min").GetProperty("x").GetDouble() == 2,

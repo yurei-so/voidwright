@@ -164,6 +164,92 @@ class ClearanceTraceViewerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "was not found"):
                 clearance_trace_viewer.read_trace(log, "missing")
 
+    def test_overlays_only_the_exact_same_run_global_plan_and_keeps_it_contextual(self):
+        trace = {
+            "schema": "voidwright.clearance-decision-trace.v1", "runId": "run-1",
+            "decisionId": "run-1:100:W forward candidate", "status": "UNKNOWN",
+            "candidatePath": [{"x": 0, "y": 0, "z": 0}, {"x": 2, "y": 0, "z": 0}],
+            "gravityUpKnown": True, "gravityUp": {"x": 0, "y": 1, "z": 0},
+            "globalPlannerPlanId": "run-1:1", "globalPlannerInputId": "run-1:input:1",
+            "globalPlannerMapSnapshotId": "run-1:map:9:tick:90",
+            "globalPlannerStatus": "FOUND",
+            "globalPlannerRelation": "same-run cached global-plan context only; target equivalence UNKNOWN",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "game.log"
+            log.write_text("\n".join([
+                "Voidwright evidence: type=land-route-search-input data=" + json.dumps({
+                    "schema": "voidwright.land-route-search-input.v1", "recordType": "header",
+                    "inputId": "run-1:input:1", "mapSnapshotId": "run-1:map:9:tick:90", "runId": "run-1",
+                }),
+                "Voidwright evidence: type=land-global-route run=run-1 planId=run-1:1 inputId=run-1:input:1 status=found reason=finite_radius_route_found_in_observed_map waypoints=3 targetWorld=3,0,0",
+                "Voidwright evidence: type=land-global-route-pose run=run-1 planId=run-1:1 index=0 world=0,0,0",
+                "Voidwright evidence: type=land-global-route-pose run=run-1 planId=run-1:1 index=1 world=1,0,1",
+                "Voidwright evidence: type=land-global-route-pose run=run-1 planId=run-1:1 index=2 world=3,0,0",
+                "Voidwright evidence: type=land-clearance-decision data=" + json.dumps(trace),
+            ]) + "\n")
+            joined = clearance_trace_viewer.read_trace(log, trace["decisionId"])
+            page = clearance_trace_viewer.render(joined)
+        self.assertTrue(joined["globalPlannerRoute"]["complete"])
+        self.assertEqual(joined["globalPlannerRoute"]["poseCountCaptured"], 3)
+        self.assertTrue(joined["globalPlannerRoute"]["inputMatches"])
+        self.assertTrue(joined["globalPlannerRoute"]["mapSnapshotMatches"])
+        self.assertIn('class="planner-route"', page)
+        self.assertIn("cyan dashed: global planner route (planner belief only)", page)
+        self.assertIn("target equivalence and full-route evaluator coverage remain UNKNOWN", page)
+
+    def test_does_not_overlay_global_plan_from_a_different_run(self):
+        trace = {
+            "schema": "voidwright.clearance-decision-trace.v1", "runId": "run-1",
+            "decisionId": "run-1:100:W forward candidate", "status": "UNKNOWN",
+            "candidatePath": [{"x": 0, "y": 0, "z": 0}],
+            "globalPlannerPlanId": "run-2:1",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "game.log"
+            log.write_text("\n".join([
+                "Voidwright evidence: type=land-global-route run=run-2 planId=run-2:1 inputId=run-2:input:1 status=found waypoints=1 targetWorld=1,0,0",
+                "Voidwright evidence: type=land-global-route-pose run=run-2 planId=run-2:1 index=0 world=0,0,0",
+                "Voidwright evidence: type=land-clearance-decision data=" + json.dumps(trace),
+            ]) + "\n")
+            joined = clearance_trace_viewer.read_trace(log, trace["decisionId"])
+            page = clearance_trace_viewer.render(joined)
+        self.assertFalse(joined["globalPlannerRoute"]["runMatches"])
+        self.assertEqual(joined["globalPlannerRoute"]["worldPath"], [])
+        self.assertNotIn('class="planner-route"', page)
+
+    def test_requires_exact_planner_input_and_map_snapshot_bindings(self):
+        for field, value, expected_input, expected_snapshot in [
+            ("globalPlannerInputId", "run-1:input:stale", False, True),
+            ("globalPlannerMapSnapshotId", "run-1:map:stale", True, False),
+        ]:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as directory:
+                trace = {
+                    "schema": "voidwright.clearance-decision-trace.v1", "runId": "run-1",
+                    "decisionId": "run-1:decision:1", "status": "UNKNOWN",
+                    "candidatePath": [{"x": 0, "y": 0, "z": 0}],
+                    "gravityUpKnown": True, "gravityUp": {"x": 0, "y": 1, "z": 0},
+                    "globalPlannerPlanId": "run-1:plan:1",
+                    "globalPlannerInputId": "run-1:input:1",
+                    "globalPlannerMapSnapshotId": "run-1:map:1",
+                }
+                trace[field] = value
+                log = Path(directory) / "game.log"
+                log.write_text("\n".join([
+                    "Voidwright evidence: type=land-route-search-input data=" + json.dumps({
+                        "schema": "voidwright.land-route-search-input.v1", "recordType": "header",
+                        "inputId": "run-1:input:1", "mapSnapshotId": "run-1:map:1", "runId": "run-1",
+                    }),
+                    "Voidwright evidence: type=land-global-route run=run-1 planId=run-1:plan:1 inputId=run-1:input:1 status=found waypoints=1 targetWorld=0,0,0",
+                    "Voidwright evidence: type=land-global-route-pose run=run-1 planId=run-1:plan:1 index=0 world=0,0,0",
+                    "Voidwright evidence: type=land-clearance-decision data=" + json.dumps(trace),
+                ]) + "\n")
+                joined = clearance_trace_viewer.read_trace(log, trace["decisionId"])
+                self.assertFalse(joined["globalPlannerRoute"]["bindingMatches"])
+                self.assertEqual(joined["globalPlannerRoute"]["inputMatches"], expected_input)
+                self.assertEqual(joined["globalPlannerRoute"]["mapSnapshotMatches"], expected_snapshot)
+                self.assertEqual(joined["globalPlannerRoute"]["worldPath"], [])
+
     def test_reports_game_log_without_evaluator_trace(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "game.log"

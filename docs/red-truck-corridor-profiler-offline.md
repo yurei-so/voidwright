@@ -12,6 +12,8 @@ Newer route-result records also split rejected motion primitives into `rejectedO
 
 The evaluator trace also records observation age and limit, maximum start-pose error, trajectory reference identity, deviation and stopping-distance bounds, and the observed vehicle reference identity/position. The viewer's station/obstacle inspector presents these as recorded gate inputs, or UNKNOWN when an older trace predates them.
 
+When an evaluator decision is emitted while a completed global route is cached for the same run, it carries the exact planner `planId`, `inputId`, map snapshot ID, route status, and target. The relation is explicitly `same-run cached global-plan context only`: it does not prove target equivalence, pointwise route overlap, or evaluator coverage of the full plan. The clearance viewer overlays global route poses only when run, plan, input, and map-snapshot IDs match and the gravity projection is known. That cyan dashed line is planner belief, while colored local stations remain the evaluator's decision. Missing bindings or pose records stay UNKNOWN.
+
 ## Evaluator acquisition and station profile
 
 `WorldDataTripwireProducer.Evaluate` supplies the candidate reference path, conservative vehicle envelope, per-block external-grid bounds, observed query volume, and support observations. `CollectWorldObstacles` captures bounded entity/block geometry. `VerifyGroundAndBody` runs collision and wheel-contact probes along the candidate and stopping stations. `VehicleAwareClearancePolicy.EvaluateCore` is the authoritative decision point: it builds a swept bound at each route station, checks captured obstacles, checks query-volume coverage and support, and calculates left/right lower bounds and margins from the same evidence.

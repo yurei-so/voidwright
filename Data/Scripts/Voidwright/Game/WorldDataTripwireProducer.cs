@@ -84,6 +84,9 @@ namespace Voidwright.Game
         private string routeCacheRunId;
         private Vector3D routeCacheTarget;
         private LandHybridRouteResult routeCache;
+        private string routeCachePlanId;
+        private string routeCacheInputId;
+        private string routeCacheMapSnapshotId;
         private LandHybridRoutePlanner.Search routeSearch;
         private string routeSearchRunId;
         private Vector3D routeSearchTarget;
@@ -296,6 +299,9 @@ namespace Voidwright.Game
                     }
                     routeCache = null;
                     routeCacheRunId = null;
+                    routeCachePlanId = null;
+                    routeCacheInputId = null;
+                    routeCacheMapSnapshotId = null;
                     routeSearch = null;
                     routeSearchRunId = null;
                     forwardOnlyOpportunitySearch = null;
@@ -1555,6 +1561,21 @@ namespace Voidwright.Game
         private void EmitClearanceDecisionTrace(string currentRunId,
             VehicleClearanceDecisionTrace trace)
         {
+            if (trace != null && routeCache != null && routeCacheRunId == currentRunId &&
+                !string.IsNullOrEmpty(routeCachePlanId))
+            {
+                trace.GlobalPlannerPlanId = routeCachePlanId;
+                trace.GlobalPlannerInputId = routeCacheInputId ??
+                    "UNKNOWN: cached route has no linked planner input";
+                trace.GlobalPlannerMapSnapshotId = routeCacheMapSnapshotId ??
+                    "UNKNOWN: cached route has no linked map snapshot";
+                trace.GlobalPlannerStatus = routeCache.Found ? "FOUND" : "UNAVAILABLE";
+                trace.GlobalPlannerRelation =
+                    "same-run cached global-plan context only; target equivalence and full-route evaluator coverage are UNKNOWN";
+                trace.GlobalPlannerTargetKnown = Finite(routeCacheTarget);
+                if (trace.GlobalPlannerTargetKnown)
+                    trace.GlobalPlannerTargetWorld = ToTripwire(routeCacheTarget);
+            }
             var record = clearanceTraceRecorder.TryRecord(currentRunId, trace);
             if (record == null) return;
             if (record.Included)
@@ -1695,6 +1716,9 @@ namespace Voidwright.Game
                 routeSearch = null;
                 routeCache = null;
                 routeTelemetryPlanId = null;
+                routeCachePlanId = null;
+                routeCacheInputId = null;
+                routeCacheMapSnapshotId = null;
             }
             if (routeCache == null || routeCacheRunId != runId ||
                 routeSearchDiagnosticOnly != diagnosticOnly ||
@@ -1740,6 +1764,9 @@ namespace Voidwright.Game
                     routeCacheRunId = runId;
                     routeCacheTarget = target;
                     routeCache = null;
+                    routeCachePlanId = null;
+                    routeCacheInputId = null;
+                    routeCacheMapSnapshotId = null;
                     routeCacheWaypoint = 0;
                     MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=land-global-route-search-start" +
                         " run=" + runId + " grid=" + map.GridId.ToString(CultureInfo.InvariantCulture) +
@@ -1761,6 +1788,9 @@ namespace Voidwright.Game
                 routeCacheTarget = target;
                 routeCacheWaypoint = 0;
                 var planId = runId + ":" + (++routeTelemetrySequence).ToString(CultureInfo.InvariantCulture);
+                routeCachePlanId = planId;
+                routeCacheInputId = routeSearchInputId;
+                routeCacheMapSnapshotId = map.ObstacleSnapshotId;
                 routeTelemetryPlanId = routeCache.Found && routeCache.Poses.Count <= 512 ? planId : null;
                 routeTelemetryNextPose = 0;
                 routeTelemetryCumulativeMeters = 0;
