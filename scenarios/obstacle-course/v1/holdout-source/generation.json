@@ -1,0 +1,94 @@
+{
+  "constraints": {
+    "endpoint_obstacle_clearance_margin_m": 0.5,
+    "obstacle_count_range": [
+      3,
+      6
+    ],
+    "obstacle_nonoverlap_margin_m": 0.25,
+    "start_goal_x_separation_m": 20.0,
+    "vehicle_and_goal_from_scenario_files": true,
+    "vehicle_radius_m": 0.5
+  },
+  "generator_version": "vragecage.splitmix64-micro-world/v1",
+  "master_seed": 26001025,
+  "scenarios": [
+    {
+      "destination": {
+        "x": 10.0,
+        "z": 0.899
+      },
+      "file": "held-out-4bee9f5dec66a5c4-0000.json",
+      "file_sha256": "2628b5cf76d625a7b772ace5bd8016477abcda91719fa1b1a0f81063b802751a",
+      "id": "held-out-4bee9f5dec66a5c4-0000",
+      "obstacle_count": 5,
+      "seed": 5471485823048656324,
+      "start": {
+        "x": -10.0,
+        "z": 0.562
+      }
+    },
+    {
+      "destination": {
+        "x": 10.0,
+        "z": 0.584
+      },
+      "file": "held-out-2e08c9b0dfb31aa6-0001.json",
+      "file_sha256": "e981abf30465175608f205d2c87bff4d6704937b301d9322d8e902960a83ec98",
+      "id": "held-out-2e08c9b0dfb31aa6-0001",
+      "obstacle_count": 6,
+      "seed": 3317122887062854310,
+      "start": {
+        "x": -10.0,
+        "z": 0.898
+      }
+    },
+    {
+      "destination": {
+        "x": 10.0,
+        "z": -0.525
+      },
+      "file": "held-out-3cf2f479b59c1e4c-0002.json",
+      "file_sha256": "a11ceb83662005fbf7996c0c2d117f6a5475bdb288a83fde61a80592f83c061b",
+      "id": "held-out-3cf2f479b59c1e4c-0002",
+      "obstacle_count": 5,
+      "seed": 4391841390214782540,
+      "start": {
+        "x": -10.0,
+        "z": -0.255
+      }
+    },
+    {
+      "destination": {
+        "x": 10.0,
+        "z": -0.379
+      },
+      "file": "held-out-19d7581061d79cc4-0003.json",
+      "file_sha256": "3cdace3fbfab741658170530609cd231bd653172010cdbc47a4b976248100237",
+      "id": "held-out-19d7581061d79cc4-0003",
+      "obstacle_count": 4,
+      "seed": 1862053798325230788,
+      "start": {
+        "x": -10.0,
+        "z": 0.202
+      }
+    },
+    {
+      "destination": {
+        "x": 10.0,
+        "z": 0.693
+      },
+      "file": "held-out-31b19dc5b7182263-0004.json",
+      "file_sha256": "f577c7f55e2bd37ce43d1fac0311561e22d7a830c3f62528074bd401229caf5d",
+      "id": "held-out-31b19dc5b7182263-0004",
+      "obstacle_count": 5,
+      "seed": 3580816651242185315,
+      "start": {
+        "x": -10.0,
+        "z": -0.155
+      }
+    }
+  ],
+  "schema": "vragecage.generated-scenarios/v1",
+  "split": "held-out"
+}

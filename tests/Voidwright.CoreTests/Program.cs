@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using Voidwright.Core;
+using Voidwright.PlayerSessionPlugin;
 using Voidwright.ServerPlugin;
 
 static class Program
@@ -223,6 +224,8 @@ static class Program
         Run("local test adaptive obstacle scan stops on hits and fails closed on incomplete evidence", LocalVehicleTestObstacleStopIsFailClosed);
         Run("local test baseline requires exact q identity, wheel subgrids, camera clearance, physics, and stable samples", LocalVehicleTestBaselineIsFailClosed);
         Run("local test wire codec stays compatible with the game's C# 6 mod compiler", LocalVehicleTestWireUsesCSharp6Syntax);
+        Run("PlayerSession join gate only rejects otherwise-accepted joins when closed", PlayerSessionJoinGateIsFailClosed);
+        Run("PlayerSession worker-plugin wire is exact, bounded, and identity-bound", PlayerSessionAdmissionWireIsExact);
         Run("local steering proof carries forward only after exact live neutral stop-ready checks", LocalVehicleTestDirectionProofCarryIsFailClosed);
         Run("local test displacement baseline is run-scoped and fail-closed", LocalVehicleTestDisplacementIsFailClosed);
         Run("stage-two handshake rejects run replay, session mismatch, duplicate wheels, and expiry", DiscoveryHandshakeWireRejectsReplayAndSessionMismatch);
@@ -7490,6 +7493,48 @@ static class Program
         Check(!text.Contains("out var ", StringComparison.Ordinal) &&
               !text.Contains(" is LocalVehicleTest", StringComparison.Ordinal),
             "the game mod script contains syntax newer than the C# 6 compiler supports");
+    }
+
+    private static void PlayerSessionJoinGateIsFailClosed()
+    {
+        Check(!PlayerSessionJoinAdmissionPolicy.ShouldReject(true, true),
+            "open PlayerSession gate rejected a server-approved join");
+        Check(PlayerSessionJoinAdmissionPolicy.ShouldReject(false, true),
+            "closed PlayerSession gate accepted a server-approved join");
+        Check(!PlayerSessionJoinAdmissionPolicy.ShouldReject(true, false),
+            "open PlayerSession gate overrode an existing rejection");
+        Check(!PlayerSessionJoinAdmissionPolicy.ShouldReject(false, false),
+            "closed PlayerSession gate changed an existing rejection");
+    }
+
+    private static void PlayerSessionAdmissionWireIsExact()
+    {
+        var commandText = "VWPS1\t" + new string('1', 32) + "\tfixture-w\t" + new string('2', 32) +
+            "\t" + new string('3', 32) + "\topen\texplicit-session-admission\tleave-connected\tobserve-only\n";
+        Check(PlayerSessionAdmissionWire.TryParseCommand(commandText, out var command),
+            "valid PlayerSession command was rejected");
+        Check(command.Instance == "fixture-w" && command.SessionId == new string('2', 32) && command.Accepting,
+            "PlayerSession command fields were not preserved");
+        Check(!PlayerSessionAdmissionWire.TryParseCommand(commandText.Replace("fixture-w", "../other"), out command),
+            "path-traversing instance identity was accepted");
+        Check(!PlayerSessionAdmissionWire.TryParseCommand(commandText + "extra", out command),
+            "extra command fields were accepted");
+        Check(!PlayerSessionAdmissionWire.TryParseCommand(commandText.Replace("leave-connected", "arbitrary"), out command),
+            "unknown existing-player policy was accepted");
+        Check(PlayerSessionAdmissionWire.FormatChallenge("fixture-w", new string('3', 32), false, true)
+                  .StartsWith("VWPH1\tfixture-w\t" + new string('3', 32) + "\tclosed\ttrue", StringComparison.Ordinal),
+            "challenge did not bind the current server epoch and closed gate");
+        Check(PlayerSessionAdmissionWire.FormatReceipt(commandForWire(commandText), true, true)
+                  .Contains("\tapplied\ttrue\t"),
+            "receipt did not record the applied session transition");
+    }
+
+    private static PlayerSessionAdmissionWire.Command commandForWire(string text)
+    {
+        PlayerSessionAdmissionWire.Command command;
+        if (!PlayerSessionAdmissionWire.TryParseCommand(text, out command))
+            throw new InvalidOperationException("wire test command unexpectedly failed to parse");
+        return command;
     }
 
     private static void LocalVehicleTestDirectionProofCarryIsFailClosed()

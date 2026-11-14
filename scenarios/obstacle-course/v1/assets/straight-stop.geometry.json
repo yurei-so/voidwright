@@ -1,0 +1,1 @@
+{"schema":"voidwright.v4r1-framed-static-geometry.v1","geometry_kind":"synthetic_obstacle_course","start":[0,-60],"goal":[0,60],"openSurfaceRect":{"minimumX":-160,"maximumX":158,"minimumZ":-160,"maximumZ":158},"deck":[],"walls":[]}

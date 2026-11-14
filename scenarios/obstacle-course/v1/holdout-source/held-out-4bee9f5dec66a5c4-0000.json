@@ -1,0 +1,67 @@
+{
+  "schema": "vragecage.scenario/v1",
+  "id": "held-out-4bee9f5dec66a5c4-0000",
+  "seed": 5471485823048656324,
+  "tick_milliseconds": 100,
+  "maximum_ticks": 1200,
+  "vehicle": {
+    "position": {
+      "x": -10.0,
+      "z": 0.562
+    },
+    "heading_radians": 0.0,
+    "radius": 0.5,
+    "maximum_speed": 4.0,
+    "acceleration": 2.5,
+    "turn_rate_radians_per_second": 1.4
+  },
+  "goal": {
+    "position": {
+      "x": 10.0,
+      "z": 0.899
+    },
+    "tolerance": 0.6
+  },
+  "obstacles": [
+    {
+      "id": "obstacle-00",
+      "center": {
+        "x": -0.531,
+        "z": 3.426
+      },
+      "radius": 0.415
+    },
+    {
+      "id": "obstacle-01",
+      "center": {
+        "x": -4.296,
+        "z": -2.474
+      },
+      "radius": 0.592
+    },
+    {
+      "id": "obstacle-02",
+      "center": {
+        "x": 3.393,
+        "z": -3.128
+      },
+      "radius": 0.556
+    },
+    {
+      "id": "obstacle-03",
+      "center": {
+        "x": 0.593,
+        "z": -3.127
+      },
+      "radius": 0.283
+    },
+    {
+      "id": "obstacle-04",
+      "center": {
+        "x": -0.564,
+        "z": -0.439
+      },
+      "radius": 0.541
+    }
+  ]
+}

@@ -17,4 +17,5 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet run --project tests/Voidwright.CoreTests/Voidwright.CoreTests.csproj
+      - run: bash tests/test-player-session-admission-package.sh
       - run: bash -n scripts/*.sh

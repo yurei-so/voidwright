@@ -20,4 +20,9 @@ namespace Voidwright.Core
         IEnumerable<TraversalEdge> GetNeighbors(GridPoint point, GridPoint? previous);
         double EstimateRemainingCost(GridPoint point, GridPoint goal);
     }
+
+    public interface IHeightFieldTraversalModel
+    {
+        bool TryGetSurfaceHeight(int x, int z, out int heightCells);
+    }
 }
