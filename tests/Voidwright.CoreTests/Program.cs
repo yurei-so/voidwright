@@ -6420,8 +6420,10 @@ static class Program
                   root.GetProperty("gridId").GetString() == "998877665544332211" &&
                   root.GetProperty("obstacleCellCount").GetInt32() == 2 &&
                   root.GetProperty("clearanceMarginMeters").GetDouble() == 0.15 &&
+                  root.GetProperty("routeTerrainEvidenceStatus").GetString() == "UNKNOWN" &&
+                  root.GetProperty("routeTerrainEvidenceReason").GetString().Contains("route-bound terrain height") &&
                   root.GetProperty("cellSnapshotComplete").GetBoolean(),
-                "planner input header omitted exact map, motion, or 64-bit identity data");
+                "planner input header omitted exact map, motion, terrain-evidence boundary, or 64-bit identity data");
         }
         using (var firstChunk = JsonDocument.Parse(records[1]))
         using (var secondChunk = JsonDocument.Parse(records[2]))

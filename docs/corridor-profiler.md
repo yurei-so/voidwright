@@ -168,6 +168,14 @@ the margin-expanded footprint is rejected, plus a narrow gate where the
 margin-aware planner selects a longer route through a wider detour. The route
 planner also continues to be tested against its finite-radius barrier fixture.
 
+Each current planner-input trace header now carries
+`routeTerrainEvidenceStatus=UNKNOWN` plus the exact reason: its 2D obstacle-cell
+input contains no route-bound terrain-height or wheel-support samples. The
+planner-belief viewer displays this boundary beside the map and preserves an
+explicit UNKNOWN fallback for older traces. This does not alter route search;
+it prevents a 2D proposal from looking like terrain coverage. Core and viewer
+regressions verify both current and legacy trace handling.
+
 The deterministic evaluator fixture matrix is in
 `tests/fixtures/corridor-profiler/`. Inspectable viewer pages and screenshots
 for traversable, narrow-valid, near-side-wall, blocked, stale-geometry, and

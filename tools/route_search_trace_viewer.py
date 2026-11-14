@@ -247,6 +247,10 @@ def render(path, input_id):
                     f"cell {html.escape(result.get('firstRejectCell','UNKNOWN'))} · "
                     f"sample pose {html.escape(result.get('firstRejectPose','UNKNOWN'))}.") if result else \
                    "First planner rejection: UNKNOWN (no linked result record)."
+    terrain_evidence = html.escape(str(header.get("routeTerrainEvidenceStatus", "UNKNOWN")))
+    terrain_reason = html.escape(str(header.get(
+        "routeTerrainEvidenceReason",
+        "older route-input record does not include terrain-evidence provenance")))
     rejection_summary = ("Rejected motion primitives: "
         f"occupied cells {html.escape(result.get('rejectedOccupiedCellPrimitives', 'UNKNOWN'))} · "
         f"map bounds {html.escape(result.get('rejectedMapBoundaryPrimitives', 'UNKNOWN'))} · "
@@ -275,6 +279,7 @@ def render(path, input_id):
 <p>Blue: planner route and modeled vehicle envelope · red: cells treated as occupied by this planner · magenta outline: first planner-rejected occupied cell · magenta crosshair: first rejected sampled pose (planner sample only, not observed geometry) · yellow: goal. Map frame: local meters; cell size {size:g} m.</p><p>{first_reject}</p><p>{rejection_summary}</p>
 <h2>Width by route distance</h2><p>{html.escape(profile_text)}</p>{profile_svg}
 <h2>Search parameters</h2><pre>{html.escape(json.dumps({k: header.get(k) for k in ('vehicleHalfWidthMeters','vehicleHalfLengthMeters','minimumTurningRadiusMeters','clearanceMarginMeters','startHeadingRadians','arrivalRadiusMeters','maximumExpandedStates','primitiveLengthMeters','motionContractProvided','forwardSupported','ordinaryReverseSupported','boundedRecoverySupported','maximumRecoveryMeters','maximumRouteMeters','obstacleCellCount','capturedObstacleCellCount','cellSnapshotComplete','obstacleCellsSha256')}, indent=2))}</pre>
+<h2>Terrain evidence supplied to planner</h2><p>{terrain_evidence}: {terrain_reason}. This describes planner input only; it does not replace the separate swept-clearance or wheel-support evaluation.</p>
 '''
 
 

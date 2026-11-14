@@ -15,6 +15,9 @@ namespace Voidwright.Core
         public const string Schema = "voidwright.land-route-search-input.v1";
         public string InputId, MapSnapshotId, RunId, Purpose, CoordinateFrame, ObstacleSemantics;
         public string CellSha256;
+        public const string RouteTerrainEvidenceStatus = "UNKNOWN";
+        public const string RouteTerrainEvidenceReason =
+            "planner input contains 2D obstacle cells only; route-bound terrain height and wheel-support samples are absent";
         public long GridId, CapturedTick;
         public TripwireVector3 MapOrigin, MapAxisX, MapAxisZ;
         public TripwireVector3 SupportPlaneOrigin, SupportPlaneNormal;
@@ -121,6 +124,8 @@ namespace Voidwright.Core
             Add(header, "mapSnapshotId", MapSnapshotId);
             Add(header, "runId", RunId); Add(header, "purpose", Purpose);
             Add(header, "coordinateFrame", CoordinateFrame); Add(header, "obstacleSemantics", ObstacleSemantics);
+            Add(header, "routeTerrainEvidenceStatus", RouteTerrainEvidenceStatus);
+            Add(header, "routeTerrainEvidenceReason", RouteTerrainEvidenceReason);
             Add(header, "gridId", GridId.ToString(CultureInfo.InvariantCulture));
             header.Append(",\"capturedTick\":").Append(CapturedTick.ToString(CultureInfo.InvariantCulture));
             Add(header, "mapOrigin", VectorJson(MapOrigin)); Add(header, "mapAxisX", VectorJson(MapAxisX));

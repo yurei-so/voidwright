@@ -28,6 +28,8 @@ def header(input_id, include_cells, cell_count, digest, chunks, complete):
         "boundedRecoverySupported": False, "recoveryAtStartOnly": False,
         "maximumRecoveryMeters": 0, "maximumRouteMeters": None,
         "reverseStepPenaltyFactor": 0, "clearanceMarginMeters": 0.15,
+        "routeTerrainEvidenceStatus": "UNKNOWN",
+        "routeTerrainEvidenceReason": "planner input contains 2D obstacle cells only; route-bound terrain height and wheel-support samples are absent",
         "obstacleCellsSha256": digest, "capturedObstacleCellCount": cell_count if include_cells else 0,
         "obstacleCellsIncluded": include_cells, "cellSnapshotComplete": complete,
         "chunkCount": chunks,
@@ -73,6 +75,8 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertIn("occupied cells 3 · map bounds 2 · total 5", page)
         self.assertIn("All reported route poses are present", page)
         self.assertIn("available corridor width UNKNOWN", page)
+        self.assertIn("Terrain evidence supplied to planner", page)
+        self.assertIn("route-bound terrain height and wheel-support samples are absent", page)
         self.assertIn("3D clearance UNKNOWN", page)
         self.assertIn("ground support UNKNOWN", page)
         self.assertIn("Required vehicle width: 2.400 m", page)
@@ -216,6 +220,22 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         log.write_text(text, encoding="utf-8")
         page = render(log, "run:input:2")
         self.assertIn("occupied cells UNKNOWN · map bounds UNKNOWN · total 5", page)
+
+    def test_legacy_trace_defaults_missing_route_terrain_evidence_to_unknown(self):
+        log = self.fixture_log()
+        lines = []
+        for line in log.read_text(encoding="utf-8").splitlines():
+            marker = "type=land-route-search-input data="
+            if marker in line:
+                record = json.loads(line.split(marker, 1)[1])
+                record.pop("routeTerrainEvidenceStatus", None)
+                record.pop("routeTerrainEvidenceReason", None)
+                line = line.split(marker, 1)[0] + marker + json.dumps(record)
+            lines.append(line)
+        log.write_text("\n".join(lines), encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("Terrain evidence supplied to planner", page)
+        self.assertIn("UNKNOWN: older route-input record does not include terrain-evidence provenance", page)
 
     def test_marks_missing_or_hash_mismatched_occupancy_snapshot_incomplete(self):
         page = render(self.fixture_log(omit_snapshot_chunk=True), "run:input:2")

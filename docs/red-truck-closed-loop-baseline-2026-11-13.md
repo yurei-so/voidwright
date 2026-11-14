@@ -396,3 +396,18 @@ keeping UNKNOWN and rejecting routes when required samples are missing or
 incomplete. Fresh stationary
 planner/evaluator evidence still requires an available authorized runtime; no
 vehicle movement, service restart, deployment, or push is authorized.
+
+## Follow-up: planner-input terrain boundary (2026-11-14 UTC)
+
+The current `land-route-search-input` header now explicitly carries
+`routeTerrainEvidenceStatus=UNKNOWN` and a reason stating that its 2D obstacle
+cells contain no route-bound height or wheel-support samples. The planner-belief
+viewer renders the status alongside the map and defaults older records to
+UNKNOWN. Regression checks pass: core 186/186, route viewer 17/17, full Python
+suite 82/82. The packaged game C# 6 compile was not run because
+`SPACE_ENGINEERS_BIN64` is unset. This is a diagnostic contract change only,
+with no route-selection or safety-gate change. The trace prevents the
+visualized 2D planner proposal from being mistaken for terrain coverage. It
+does not yet acquire route-surface samples or reduce unknowns; the next step
+remains the bounded, exact-run route footprint observation path described
+above.
