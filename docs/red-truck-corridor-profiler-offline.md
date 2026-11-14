@@ -36,7 +36,7 @@ The replayer verifies the cell count and SHA-256 before running the current chec
 
 ## Archived Red Truck limitation
 
-The archived Red run can be overlaid with its last route sketch and sampled positions, but it contains no evaluator-owned width or margin measurements, no complete planner obstacle-cell snapshot, and no linked route-search input from the new schema. Its current width profile is therefore UNKNOWN. The receipt's claimed log hash also differs from the archived copy's hash, so the archive cannot be treated as the exact receipt artifact. The replay under `artifacts/corridor-profiler-20261113/archived-red-route.html` is a route/execution overlay only.
+The archived Red run can be overlaid with its last route sketch and sampled positions, but it contains no evaluator-owned width or margin measurements, no complete planner obstacle-cell snapshot, and no linked route-search input from the new schema. Its current width profile is therefore UNKNOWN. The receipt's claimed log hash also differs from the archived copy's hash, so the archive cannot be treated as the exact receipt artifact. The replay under `artifacts/corridor-profiler-20261113/archived-red-route.html` is a route/execution overlay only. A companion failure view at `artifacts/corridor-profiler-20261113/archived-red-failure-diagnostics.html` shows the 13 archived input-invalid no-route events and only their explicitly logged terrain-height samples; it does not turn them into obstacle or clearance geometry.
 
 ## Synthetic example
 

@@ -55,6 +55,31 @@ position samples. It marks clearance, support, world transform, and continuous
 execution as UNKNOWN. It records both log hashes and the mismatch rather than
 silently treating the receipt as proof of this archive copy.
 
+`tools/replay_archived_red_failures.py` now renders the archived `route=nopath`
+and `routeValidation=input-invalid` events separately at
+`artifacts/corridor-profiler-20261113/archived-red-failure-diagnostics.html`.
+For operation `28e334db714b6837e935066cf156e8f2`, the local archive contains 13
+such events at ticks 28 through 268. The logged vehicle-local pose stays
+`(25.185, 7.259)` at the recorded precision. Each event reports 64 terrain
+probes, 63 or 64 surface hits, and between 1,662 and 7,939 footprint rejections
+for unknown height. Eight sample coordinates per event are included in the
+log; the map plots only those explicit samples and labels unresolved height
+purple. This is evidence that missing height data blocked route validation in
+those archived attempts, not evidence that the physical corridor was clear or
+blocked. The receipt and local archive hashes still differ. Width, 3D swept
+clearance, and wheel support remain UNKNOWN.
+
+Replay command:
+
+```sh
+python3 tools/replay_archived_red_failures.py \
+  --log artifacts/smooth-operator-20261024-followup/red-route-revalidated/game.log \
+  --receipt artifacts/smooth-operator-20261024-followup/red-route-revalidated/receipt.json \
+  --operation 28e334db714b6837e935066cf156e8f2 \
+  --json-output artifacts/corridor-profiler-20261113/archived-red-failure-diagnostics.json \
+  --html-output artifacts/corridor-profiler-20261113/archived-red-failure-diagnostics.html
+```
+
 Replay command:
 
 ```sh
