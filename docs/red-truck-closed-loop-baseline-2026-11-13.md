@@ -36,10 +36,27 @@
   `9f15d14cf7a34283dbeac048a253bb53abe2468cc285334dce499fce8ad32548`).
   Startup behavior was checked in the deployed worker copy, not inferred from
   the local client.
+- A separate prepared clone, `land-nav-smooth-20261024-j`, passed the safe
+  start review: exact Codex Truck/controller/camera and Red Zone GPS in the
+  saved fixture; `discovery-only`; no active or pending command; previous
+  receipt and current runtime both said control adapters were inactive. Under
+  the stationary-observation approval, it started as run
+  `057e47b174b8e9baf3fddd096917b66a`. Game readiness passed, the read-only
+  marker appeared, and no lab operation event or movement command was present.
+  Its fresh snapshot at simulation tick 2500 contains zero Agent Cores/agents
+  and zero connected humans. Thus it yielded no live truck pose, geometry,
+  planner decision, or evaluator trace; stationarity itself was not verifiable.
+  The staged mod tree was
+  `f122fe556140ece60e98694884786d3ea9a4e75671fb980aed9c1840b754ef1a`, so
+  this runtime is not proven to match the latest `dev` source. The clone was stopped cleanly,
+  with `clean_shutdown=true` and `fixture_edit_count=0`; it is now inactive.
+  Captured files and checksums are in
+  `artifacts/red-read-only-observation-20261113/land-nav-smooth-20261024-j/`.
 - There is no fresh, live Red pose, orientation, envelope, planner map, or
   evaluator trace available from the current runtime. Fresh Red observation is
-  blocked on access to an existing Red session or an operator-provided
-  read-only snapshot.
+  blocked on a current, enrolled Red session or an operator-provided
+  read-only snapshot. The stopped legacy clone cannot produce the required
+  live records without a new, separately authorized clean read-only build.
 
 ## Source and integration points
 
