@@ -73,7 +73,8 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         root = Path(__file__).parent / "fixtures/corridor-profiler"
         expected = {"traversable.json":"TRAVERSABLE", "narrow-valid.json":"TRAVERSABLE",
                     "near-side-wall.json":"TRAVERSABLE",
-                    "blocked.json":"BLOCKED", "stale-geometry.json":"UNKNOWN",
+                    "blocked.json":"BLOCKED", "insufficient-width.json":"BLOCKED",
+                    "stale-geometry.json":"UNKNOWN",
                     "unknown-support.json":"UNKNOWN"}
         for name, status in expected.items():
             with self.subTest(fixture=name):
@@ -81,6 +82,18 @@ class ClearanceTraceViewerTests(unittest.TestCase):
                 self.assertEqual(trace["status"], status)
                 page = clearance_trace_viewer.render(trace)
                 self.assertIn("Evaluator decision: " + status, page)
+        unknown_support_page = clearance_trace_viewer.render(
+            json.loads((root/"unknown-support.json").read_text()))
+        self.assertIn('data-clearance-class="UNKNOWN"', unknown_support_page)
+        traversable_page = clearance_trace_viewer.render(
+            json.loads((root/"traversable.json").read_text()))
+        self.assertIn('data-clearance-class="TRAVERSABLE"', traversable_page)
+        narrow_page = clearance_trace_viewer.render(
+            json.loads((root/"narrow-valid.json").read_text()))
+        self.assertIn('data-clearance-class="NARROW"', narrow_page)
+        blocked_page = clearance_trace_viewer.render(
+            json.loads((root/"blocked.json").read_text()))
+        self.assertIn('data-clearance-class="BLOCKED"', blocked_page)
         narrow = json.loads((root/"narrow-valid.json").read_text())
         self.assertEqual(narrow["status"], "TRAVERSABLE")
         self.assertEqual(narrow["segments"][0]["profileClass"], "NARROW")
@@ -100,9 +113,54 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         self.assertFalse(unsupported["supportVerified"])
         self.assertEqual(unsupported["supportEvidenceSource"], "synthetic-per-wheel-support")
 
+        insufficient = json.loads((root/"insufficient-width.json").read_text())
+        segment = insufficient["segments"][0]
+        self.assertEqual(segment["obstacleIdentity"], "intruding-side-wall")
+        self.assertEqual(segment["stationStartMeters"], 0)
+        self.assertGreater(segment["stationEndMeters"], 0)
+        self.assertLess(segment["availableWidthLowerBoundMeters"],
+                        segment["requiredHalfWidthMeters"] * 2)
+        self.assertLess(min(segment["leftMarginMeters"], segment["rightMarginMeters"]), 0)
+        page = clearance_trace_viewer.render(insufficient)
+        self.assertIn("BLOCKED", page)
+        self.assertIn("intruding-side-wall · evaluator conflict", page)
+        self.assertIn("-0.200 m", page)
+        omitted_obstacle = dict(insufficient, observedObstacles=[], observedObstacleRecordsOmitted=1)
+        self.assertIn("evaluator conflict geometry retained on blocked station",
+                      clearance_trace_viewer.render(omitted_obstacle))
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "evaluator.log"
+            log.write_text("Voidwright evidence: type=land-clearance-decision data=" +
+                           json.dumps(insufficient) + "\n")
+            replayed = clearance_trace_viewer.read_trace(log, insufficient["decisionId"])
+            self.assertEqual(replayed["segments"][0]["obstacleIdentity"], "intruding-side-wall")
+            self.assertIn("-0.200 m", clearance_trace_viewer.render(replayed))
+
     def test_rejects_wrong_schema(self):
         with self.assertRaises(ValueError):
             clearance_trace_viewer.render({"schema":"wrong"})
+
+    def test_reads_latest_or_exact_evaluator_record_from_game_log(self):
+        first = {"schema":"voidwright.clearance-decision-trace.v1", "decisionId":"run:1",
+                 "status":"UNKNOWN", "candidatePath":[{"x":0,"y":0,"z":0}]}
+        second = {"schema":"voidwright.clearance-decision-trace.v1", "decisionId":"run:2",
+                  "status":"BLOCKED", "candidatePath":[{"x":0,"y":0,"z":0}]}
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "game.log"
+            log.write_text("noise before\nVoidwright evidence: type=land-clearance-decision data=" +
+                           json.dumps(first) + "\nVoidwright evidence: type=land-clearance-decision data=" +
+                           json.dumps(second) + "\nnoise after\n")
+            self.assertEqual(clearance_trace_viewer.read_trace(log)["decisionId"], "run:2")
+            self.assertEqual(clearance_trace_viewer.read_trace(log, "run:1")["status"], "UNKNOWN")
+            with self.assertRaisesRegex(ValueError, "was not found"):
+                clearance_trace_viewer.read_trace(log, "missing")
+
+    def test_reports_game_log_without_evaluator_trace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "game.log"
+            log.write_text("Voidwright world-data Tripwire: status=UNKNOWN\n")
+            with self.assertRaisesRegex(ValueError, "no type=land-clearance-decision"):
+                clearance_trace_viewer.read_trace(log)
 
     def test_uses_gravity_aligned_projection(self):
         trace = json.loads((Path(__file__).parent / "fixtures/corridor-profiler/blocked.json").read_text())

@@ -3,6 +3,55 @@
 import argparse, html, json, math
 from pathlib import Path
 
+LOG_MARKER = 'type=land-clearance-decision data='
+
+def display_class(trace, segment):
+    """Classify this station only from evaluator status and required support proof."""
+    status = str(segment.get('status', 'UNKNOWN')).upper()
+    if status == 'BLOCKED':
+        return 'BLOCKED'
+    if status != 'TRAVERSABLE' or not trace.get('supportVerified', False):
+        return 'UNKNOWN'
+    profile = str(segment.get('profileClass', 'UNKNOWN')).upper()
+    if profile == 'NARROW':
+        return 'NARROW'
+    if profile == 'TRAVERSABLE':
+        return 'TRAVERSABLE'
+    return 'UNKNOWN'
+
+def read_trace(path, decision_id=None):
+    """Read one evaluator trace JSON document or select a record from a game log."""
+    text = Path(path).read_text(encoding='utf-8')
+    stripped = text.lstrip()
+    if stripped.startswith('{'):
+        trace = json.loads(text)
+        if decision_id and trace.get('decisionId') != decision_id:
+            raise ValueError(f"decision id {decision_id!r} does not match trace")
+        return trace
+
+    records = []
+    for line_number, line in enumerate(text.splitlines(), 1):
+        marker = line.find(LOG_MARKER)
+        if marker < 0:
+            continue
+        payload = line[marker + len(LOG_MARKER):].strip()
+        try:
+            record = json.loads(payload)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid clearance trace JSON on log line {line_number}: {exc}") from exc
+        if record.get('schema') != 'voidwright.clearance-decision-trace.v1':
+            raise ValueError(f"unsupported clearance trace schema on log line {line_number}")
+        records.append(record)
+
+    if decision_id is not None:
+        matches = [record for record in records if record.get('decisionId') == decision_id]
+        if not matches:
+            raise ValueError(f"decision id {decision_id!r} was not found in {path}")
+        return matches[-1]
+    if not records:
+        raise ValueError(f"no {LOG_MARKER.strip()} records found in {path}")
+    return records[-1]
+
 def render(trace):
     if trace.get('schema') != 'voidwright.clearance-decision-trace.v1':
         raise ValueError('unsupported clearance trace schema')
@@ -42,6 +91,16 @@ def render(trace):
     route=' '.join(('M' if i==0 else 'L')+f'{x:.1f},{y:.1f}' for i,(x,y) in enumerate(pp))
     ep=[xy(x,z) for x,z in executed_projected]
     executed_route=' '.join(('M' if i==0 else 'L')+f'{x:.1f},{y:.1f}' for i,(x,y) in enumerate(ep))
+    route_segments=[]
+    route_colors={'TRAVERSABLE':'#3aa675','NARROW':'#e5b84b','BLOCKED':'#e5484d','UNKNOWN':'#89919a'}
+    for index,segment in enumerate(trace.get('segments') or []):
+        start=segment.get('start'); end=segment.get('end')
+        if not start or not end: continue
+        x1,y1=xy(*project(start)); x2,y2=xy(*project(end))
+        classification=display_class(trace,segment)
+        dash=' stroke-dasharray="4 4"' if classification=='UNKNOWN' else ''
+        title=html.escape(f"station {segment.get('stationStartMeters')}–{segment.get('stationEndMeters')} m · {classification} · {segment.get('obstacleIdentity') or 'no named obstacle'}")
+        route_segments.append(f'<g data-clearance-class="{classification}"><title>{title}</title><line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{route_colors[classification]}" stroke-width="6" stroke-linecap="round"{dash}/></g>')
     shapes=[]
     for s in trace.get('segments') or []:
         b=s.get('sweptBounds')
@@ -58,6 +117,16 @@ def render(trace):
         color='#e5484d' if conflict else '#77808b'
         title=html.escape(str(o.get('identity') or b.get('identity') or 'obstacle'))
         shapes.append(f'<g><title>{title}{" · evaluator conflict" if conflict else " · observed geometry"}</title><rect x="{min(x1,x2):.1f}" y="{min(y1,y2):.1f}" width="{abs(x2-x1):.1f}" height="{abs(y2-y1):.1f}" fill="{color}" fill-opacity=".55" stroke="{color}" stroke-width="2"/></g>')
+    conflict_is_in_observation=any(o.get('identity')==trace.get('obstacleIdentity') for o in obstacles)
+    if trace.get('obstacleIdentity') and not conflict_is_in_observation:
+        for segment in trace.get('segments') or []:
+            b=segment.get('obstacleBounds')
+            if segment.get('obstacleIdentity')!=trace.get('obstacleIdentity') or not b: continue
+            corners=[{'x':x,'y':y,'z':z} for x in (b['min']['x'],b['max']['x']) for y in (b['min']['y'],b['max']['y']) for z in (b['min']['z'],b['max']['z'])]
+            pr=[xy(*project(c)) for c in corners]; px=[q[0] for q in pr]; py=[q[1] for q in pr]
+            title=html.escape(str(trace.get('obstacleIdentity'))+' · evaluator conflict geometry retained on blocked station')
+            shapes.append(f'<g><title>{title}</title><rect x="{min(px):.1f}" y="{min(py):.1f}" width="{max(px)-min(px):.1f}" height="{max(py)-min(py):.1f}" fill="#e5484d" fill-opacity=".55" stroke="#e5484d" stroke-width="2"/></g>')
+            break
     status=html.escape(str(trace.get('status','UNKNOWN'))); reason=html.escape(str(trace.get('reasonCode','UNKNOWN')))
     provenance=' · '.join(html.escape(str(trace.get(k))) for k in ('instance','fixtureId') if trace.get(k)) or 'provenance UNKNOWN'
     rows=[]
@@ -66,7 +135,7 @@ def render(trace):
         station=fmt(s.get('stationStartMeters'))+'–'+fmt(s.get('stationEndMeters'))
         left=s.get('availableLeftMeters'); right=s.get('availableRightMeters')
         available_width=s.get('availableWidthLowerBoundMeters')
-        rows.append('<tr><td>'+str(i)+'</td><td>'+station+'</td><td>'+html.escape(str(s.get('profileClass',s.get('status','UNKNOWN'))))+
+        rows.append('<tr data-clearance-class="'+display_class(trace,s)+'"><td>'+str(i)+'</td><td>'+station+'</td><td>'+display_class(trace,s)+
                     '</td><td>'+fmt(s.get('requiredHalfWidthMeters')*2 if s.get('requiredHalfWidthMeters') is not None else None)+
                     '</td><td>'+fmt(available_width)+
                     '</td><td>'+fmt(s.get('availableLeftMeters'))+'</td><td>'+fmt(s.get('availableRightMeters'))+
@@ -92,7 +161,8 @@ def render(trace):
         bands=[]; req=[]; avail=[]
         colors={'TRAVERSABLE':'#3aa675','NARROW':'#e5b84b','BLOCKED':'#e5484d'}
         for a,b,available,required,segment_status,classification in measured:
-            x1,x2=px(a),px(b); color=colors.get(classification,colors.get(segment_status,'#78828d'))
+            visible_class=display_class(trace,{'status':segment_status,'profileClass':classification})
+            x1,x2=px(a),px(b); color=colors.get(visible_class,'#78828d')
             bands.append(f'<rect x="{x1:.1f}" y="{y0}" width="{max(1,x2-x1):.1f}" height="{h}" fill="{color}" opacity=".12"><title>segment {segment_status} / {classification}</title></rect>')
             if required is not None:
                 req.append(f'M{ x1:.1f},{py(required):.1f} L{x2:.1f},{py(required):.1f}')
@@ -103,14 +173,14 @@ def render(trace):
         chart='<p>UNKNOWN · no route stations with bounded profile evidence</p>'
     width_profile=f'<p>Profile status: {html.escape(str(prof.get("status","UNKNOWN")))} · {html.escape(str(prof.get("reason","No profile explanation supplied.")))}</p>{chart}<p>Blue: available width lower bound (left + right). Dashed white: required width. Shading follows evaluator segment classification; gray means UNKNOWN.</p>'
     execution_svg=f'<path class="executed" d="{executed_route}"/>' if executed_route else ''
-    execution_legend='<p>Blue solid: planned · orange dashed: executed. '+html.escape(str(trace.get('executedPathEvidence','Recorded execution samples; continuity is not guaranteed.')))+'</p>' if executed_route else '<p>Blue: planned route · executed trajectory was not recorded</p>'
-    return f'''<!doctype html><meta charset="utf-8"><title>Clearance trace</title><style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:20px}}svg{{background:#18222c;border:1px solid #53606d}}table{{border-collapse:collapse;margin:12px 0;max-width:100%}}th,td{{border:1px solid #53606d;padding:6px;text-align:left}}th{{background:#253441}}.route{{fill:none;stroke:#48a9ff;stroke-width:5}}.executed{{fill:none;stroke:#f59e0b;stroke-width:4;stroke-dasharray:8 5}}.unknown{{fill:#666;opacity:.2}}pre{{white-space:pre-wrap}}</style>
+    execution_legend='<p>Green: evaluator-clear with support verified · yellow: narrow · red: evaluator blocked · gray dashed: UNKNOWN · orange dashed: executed. '+html.escape(str(trace.get('executedPathEvidence','Executed trajectory was not recorded.')))+'</p>'
+    return f'''<!doctype html><meta charset="utf-8"><title>Clearance trace</title><style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:20px}}svg{{background:#18222c;border:1px solid #53606d}}table{{border-collapse:collapse;margin:12px 0;max-width:100%}}th,td{{border:1px solid #53606d;padding:6px;text-align:left}}th{{background:#253441}}.route{{fill:none;stroke:#89919a;stroke-width:2}}.executed{{fill:none;stroke:#f59e0b;stroke-width:4;stroke-dasharray:8 5}}.unknown{{fill:#666;opacity:.2}}pre{{white-space:pre-wrap}}</style>
 <h2>Evaluator decision: {status}</h2><p>Reason: <code>{reason}</code> · run {html.escape(str(trace.get('runId') or 'UNKNOWN'))} · tick {trace.get('decisionTick')} · {provenance}</p>
-<svg width="880" height="430" viewBox="0 0 880 430">{''.join(shapes)}<path class="route" d="{route}"/>{execution_svg}{''.join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="#48a9ff"/>' for x,y in pp)}</svg>{execution_legend}
+<svg width="880" height="430" viewBox="0 0 880 430">{''.join(shapes)}<path class="route" d="{route}"/>{''.join(route_segments)}{execution_svg}{''.join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="#89919a"/>' for x,y in pp)}</svg>{execution_legend}
 <h3>Width lower-bound profile by route station</h3>{width_profile}{profile}
-<h3>Decision evidence</h3><pre>{html.escape(json.dumps({k:trace.get(k) for k in ('summary','obstacleIdentity','conflictSegment','minimumClearanceLowerBoundMeters','supportVerified','supportCapturedTick','supportConfidence','supportEvidenceSource','unknownRegions','lateralWidthProfile','executedPathEvidence','archiveEvidence','coordinateFrame','units','observationSource','observationTick','sourceBuildHash','sourceArtifactHash','segments')},indent=2))}</pre>'''
+<h3>Decision evidence</h3><pre>{html.escape(json.dumps({k:trace.get(k) for k in ('summary','obstacleIdentity','conflictSegment','minimumClearanceLowerBoundMeters','envelopeKnown','envelopeReferenceEntityId','envelopeVersion','vehicleBoundingRadiusMeters','collisionMarginMeters','envelopeAssemblyInventoryComplete','envelopeWheelCollisionExtentBounded','envelopeArticulationAndSuspensionBounded','supportVerified','supportCapturedTick','supportConfidence','supportEvidenceSource','wheelSupportStatus','wheelSupportReason','chassisClearanceStatus','chassisClearanceReason','chassisClearanceEvidenceSource','minimumChassisClearanceMeasuredMeters','minimumChassisClearanceLowerBoundMeters','minimumTreadSupportFraction','candidatePathPointsOmitted','freeVolumeRecordsOmitted','observedObstacleRecordsOmitted','segmentRecordsOmitted','unknownRegionRecordsOmitted','unknownRegions','lateralWidthProfile','executedPathEvidence','archiveEvidence','coordinateFrame','units','observationSource','observationTick','sourceBuildHash','sourceArtifactHash','segments')},indent=2))}</pre>'''
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('trace',type=Path);p.add_argument('output',type=Path);a=p.parse_args()
-    trace=json.loads(a.trace.read_text());a.output.write_text(render(trace));print(a.output)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('trace',type=Path);p.add_argument('output',type=Path);p.add_argument('--decision-id');a=p.parse_args()
+    trace=read_trace(a.trace, a.decision_id);a.output.write_text(render(trace));print(a.output)
 if __name__=='__main__':main()

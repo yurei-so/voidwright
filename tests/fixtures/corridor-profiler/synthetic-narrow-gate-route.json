@@ -1,0 +1,30 @@
+{
+  "schema": "voidwright.offline-route-fixture.v1",
+  "snapshotId": "synthetic-narrow-gate-2026-11-13",
+  "planId": "synthetic-narrow-gate-margin-comparison",
+  "purpose": "bounded offline comparison: preserve planner occupancy and increase required lateral margin",
+  "start": [-5, 0],
+  "goal": [5, 0],
+  "headingRadians": 1.5707963267948966,
+  "bounds": [-12, 12, -12, 12],
+  "cellMeters": 1,
+  "halfWidthMeters": 0.3,
+  "halfLengthMeters": 0.6,
+  "turningRadiusMeters": 3,
+  "arrivalRadiusMeters": 1,
+  "maximumExpandedStates": 100000,
+  "primitiveLengthMeters": 0,
+  "recoveryLimitMeters": 0,
+  "legRemainingMeters": 40,
+  "navigationClearanceMarginMeters": 0.35,
+  "obstacleCells": [
+    [0, -8], [0, -7], [0, -6], [0, -5], [0, -4], [0, -3], [0, -2], [0, -1],
+    [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6], [0, 7], [0, 8]
+  ],
+  "evidenceLimits": {
+    "plannerMapOnly": true,
+    "swept3DClearance": "UNKNOWN",
+    "wheelSupport": "UNKNOWN",
+    "vehicleSource": "synthetic fixture dimensions chosen for deterministic planner comparison"
+  }
+}

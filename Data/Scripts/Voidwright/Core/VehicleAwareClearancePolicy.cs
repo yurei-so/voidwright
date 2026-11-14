@@ -461,6 +461,9 @@ namespace Voidwright.Core
                     RequiredHalfWidthMeters = effectiveRadius
                 };
                 result.SegmentEvidence.Add(segmentEvidence);
+                var segmentBlocked = false;
+                TripwireObstacle firstBlockingObstacle = null;
+                TripwireBounds firstBlockingBounds = null;
                 var obstacleGeometryComplete = true;
                 foreach (var obstacle in observation.Obstacles)
                 {
@@ -491,25 +494,12 @@ namespace Voidwright.Core
                             expandedObstacle.Expanded(effectiveRadius));
                     if (intersects)
                     {
-                        segmentEvidence.Status = "BLOCKED";
-                        segmentEvidence.ProfileClass = "BLOCKED";
-                        segmentEvidence.ObstacleIdentity = obstacle.Identity ?? obstacle.Bounds.Identity;
-                        segmentEvidence.ObstacleBounds = CloneBounds(expandedObstacle);
-                        segmentEvidence.ClearanceLowerBoundMeters = 0;
-                        result.Status = VehicleClearanceStatus.Blocked;
-                        result.ReasonCode = "swept_envelope_intersects_obstacle";
-                        result.Summary = "The conservative vehicle envelope intersects observed obstacle geometry; obstacle=" +
-                            (obstacle.Identity ?? obstacle.Bounds.Identity ?? "unknown") +
-                            " bounds=" + BoundsSummary(obstacle.Bounds) +
-                            " maximumUpProjectionM=" + (Finite(obstacle.MaximumUpProjectionMeters)
-                                ? obstacle.MaximumUpProjectionMeters.ToString("R", CultureInfo.InvariantCulture)
-                                : "unknown") + ".";
-                        result.ConflictSegment = segment;
-                        result.ObstacleIdentity = obstacle.Identity ?? obstacle.Bounds.Identity;
-                        result.MinimumClearanceLowerBoundMeters = 0;
-                        result.UnknownRegions.Clear();
-                        result.SuggestedObservation = "Choose a different candidate path or obtain finer geometry if the conservative envelope is too broad.";
-                        return result;
+                        if (!segmentBlocked)
+                        {
+                            segmentBlocked = true;
+                            firstBlockingObstacle = obstacle;
+                            firstBlockingBounds = expandedObstacle;
+                        }
                     }
                     var obstacleSweepBounds = hasOrientedBounds
                         ? SegmentBounds(obstacleStart, obstacleEnd, effectiveRadius)
@@ -600,9 +590,14 @@ namespace Voidwright.Core
                         segmentEvidence.AvailableWidthLowerBoundMeters = double.NaN;
                         segmentEvidence.ClearanceBasis = "UNKNOWN: obstacle inventory contains invalid geometry";
                     }
-                    segmentEvidence.Status = "TRAVERSABLE";
+                    segmentEvidence.Status = segmentBlocked ? "BLOCKED" : "TRAVERSABLE";
                     segmentEvidence.ClearanceLowerBoundMeters = segmentBoundaryClearance;
-                    if (lateralKnown && !double.IsNaN(segmentEvidence.LeftMarginMeters) &&
+                    if (segmentBlocked)
+                    {
+                        segmentEvidence.ProfileClass = "BLOCKED";
+                        segmentEvidence.ClearanceLowerBoundMeters = 0;
+                    }
+                    else if (lateralKnown && !double.IsNaN(segmentEvidence.LeftMarginMeters) &&
                         !double.IsNaN(segmentEvidence.RightMarginMeters))
                         segmentEvidence.ProfileClass = Math.Min(segmentEvidence.LeftMarginMeters,
                             segmentEvidence.RightMarginMeters) <= input.Envelope.CollisionMarginMeters
@@ -610,6 +605,30 @@ namespace Voidwright.Core
                     minimumClearance = Math.Min(minimumClearance, segmentBoundaryClearance);
                 }
                 routeStation = segmentEvidence.StationEndMeters;
+                if (segmentBlocked)
+                {
+                    var obstacle = firstBlockingObstacle;
+                    var obstacleBounds = firstBlockingBounds;
+                    segmentEvidence.Status = "BLOCKED";
+                    segmentEvidence.ProfileClass = "BLOCKED";
+                    segmentEvidence.ObstacleIdentity = obstacle == null
+                        ? "UNKNOWN" : obstacle.Identity ?? obstacle.Bounds.Identity;
+                    segmentEvidence.ObstacleBounds = obstacleBounds == null ? null : CloneBounds(obstacleBounds);
+                    result.Status = VehicleClearanceStatus.Blocked;
+                    result.ReasonCode = "swept_envelope_intersects_obstacle";
+                    result.Summary = "The conservative vehicle envelope intersects observed obstacle geometry; obstacle=" +
+                        (obstacle == null ? "unknown" : obstacle.Identity ?? obstacle.Bounds.Identity ?? "unknown") +
+                        " bounds=" + (obstacle == null ? "unknown" : BoundsSummary(obstacle.Bounds)) +
+                        " maximumUpProjectionM=" + (obstacle != null && Finite(obstacle.MaximumUpProjectionMeters)
+                            ? obstacle.MaximumUpProjectionMeters.ToString("R", CultureInfo.InvariantCulture)
+                            : "unknown") + ".";
+                    result.ConflictSegment = segment;
+                    result.ObstacleIdentity = segmentEvidence.ObstacleIdentity;
+                    result.MinimumClearanceLowerBoundMeters = 0;
+                    result.UnknownRegions.Clear();
+                    result.SuggestedObservation = "Choose a different candidate path or obtain finer geometry if the conservative envelope is too broad.";
+                    return result;
+                }
             }
 
             result.MinimumClearanceLowerBoundMeters = Finite(minimumClearance) ? minimumClearance : double.NaN;
@@ -924,12 +943,17 @@ namespace Voidwright.Core
 
     /// <summary>
     /// Immutable-at-capture projection of the evaluator's actual inputs and output.
-    /// Width profiles are UNKNOWN because the current evaluator uses a bounding sphere
-    /// and does not compute station-wise lateral boundaries.
+    /// Width profiles are evaluator-computed lower bounds from observed free volumes
+    /// and conservative projected obstacle bounds; they are not physical wall locations.
     /// </summary>
     public sealed class VehicleClearanceDecisionTrace
     {
         public const string Schema = "voidwright.clearance-decision-trace.v1";
+        public const int MaximumCandidatePathPoints = 64;
+        public const int MaximumFreeVolumeRecords = 8;
+        public const int MaximumObservedObstacleRecords = 16;
+        public const int MaximumSegmentRecords = 64;
+        public const int MaximumUnknownRegionRecords = 32;
         public string SchemaVersion = Schema;
         public string RunId, SessionId, FixtureId, Instance;
         public long GridId, ControllerId, DecisionTick, ObservationTick;
@@ -939,12 +963,30 @@ namespace Voidwright.Core
         public string EnvelopeVersion, ObstacleIdentity;
         public double VehicleBoundingRadiusMeters = double.NaN;
         public double CollisionMarginMeters = double.NaN;
+        public long? EnvelopeReferenceEntityId;
+        public bool EnvelopeKnown;
+        public bool EnvelopeAssemblyInventoryComplete;
+        public bool EnvelopeWheelCollisionExtentBounded;
+        public bool EnvelopeArticulationAndSuspensionBounded;
         public double MinimumClearanceLowerBoundMeters = double.NaN;
         public double SupportConfidence = double.NaN;
         public bool SupportVerified;
         public long SupportCapturedTick;
         public string SupportEvidenceSource;
+        public string WheelSupportStatus = "UNKNOWN";
+        public string WheelSupportReason;
+        public string ChassisClearanceStatus = "UNKNOWN";
+        public string ChassisClearanceReason;
+        public string ChassisClearanceEvidenceSource;
+        public double MinimumChassisClearanceMeasuredMeters = double.NaN;
+        public double MinimumChassisClearanceLowerBoundMeters = double.NaN;
+        public double MinimumTreadSupportFraction = double.NaN;
         public int ConflictSegment = -1;
+        public int CandidatePathPointsOmitted;
+        public int FreeVolumeRecordsOmitted;
+        public int ObservedObstacleRecordsOmitted;
+        public int SegmentRecordsOmitted;
+        public int UnknownRegionRecordsOmitted;
         public readonly List<TripwireVector3> CandidatePath = new List<TripwireVector3>();
         public readonly List<TripwireBounds> ObservedFreeVolumes = new List<TripwireBounds>();
         public readonly List<TripwireObstacle> ObservedObstacles = new List<TripwireObstacle>();
@@ -984,9 +1026,17 @@ namespace Voidwright.Core
                 ObstacleIdentity = decision.ObstacleIdentity,
                 ConflictSegment = decision.ConflictSegment,
                 MinimumClearanceLowerBoundMeters = decision.MinimumClearanceLowerBoundMeters,
-                SupportConfidence = decision.SupportConfidence
-                ,SupportVerified = decision.WheelSupportStatus == VehicleClearanceStatus.Traversable
-                ,SupportEvidenceSource = decision.SupportEvidenceSource
+                SupportConfidence = decision.SupportConfidence,
+                SupportVerified = decision.WheelSupportStatus == VehicleClearanceStatus.Traversable,
+                SupportEvidenceSource = decision.SupportEvidenceSource,
+                WheelSupportStatus = decision.WheelSupportStatus.ToString().ToUpperInvariant(),
+                WheelSupportReason = decision.WheelSupportReason,
+                ChassisClearanceStatus = decision.ChassisClearanceStatus.ToString().ToUpperInvariant(),
+                ChassisClearanceReason = decision.ChassisClearanceReason,
+                ChassisClearanceEvidenceSource = decision.ChassisClearanceEvidenceSource,
+                MinimumChassisClearanceMeasuredMeters = decision.MinimumChassisClearanceMeasuredMeters,
+                MinimumChassisClearanceLowerBoundMeters = decision.MinimumChassisClearanceLowerBoundMeters,
+                MinimumTreadSupportFraction = decision.MinimumTreadSupportFraction
             };
             if (input != null)
             {
@@ -999,26 +1049,48 @@ namespace Voidwright.Core
                 }
                 if (input.Envelope != null)
                 {
+                    trace.EnvelopeKnown = true;
+                    trace.EnvelopeReferenceEntityId = input.Envelope.ReferenceEntityId;
+                    trace.EnvelopeAssemblyInventoryComplete = input.Envelope.AssemblyInventoryComplete;
+                    trace.EnvelopeWheelCollisionExtentBounded = input.Envelope.WheelCollisionExtentBounded;
+                    trace.EnvelopeArticulationAndSuspensionBounded = input.Envelope.ArticulationAndSuspensionBounded;
                     trace.EnvelopeVersion = input.Envelope.Version;
                     trace.VehicleBoundingRadiusMeters = input.Envelope.BoundingRadiusMeters;
                     trace.CollisionMarginMeters = input.Envelope.CollisionMarginMeters;
                 }
                 if (input.Trajectory != null)
                 {
-                    trace.CandidatePath.AddRange(input.Trajectory.ReferencePath);
+                    var pathCount = Math.Min(input.Trajectory.ReferencePath.Count, MaximumCandidatePathPoints);
+                    for (var i = 0; i < pathCount; i++) trace.CandidatePath.Add(input.Trajectory.ReferencePath[i]);
+                    trace.CandidatePathPointsOmitted = input.Trajectory.ReferencePath.Count - pathCount;
                     if (!input.Trajectory.GravityUpKnown) trace.UnknownRegions.Add("gravity-up axis for lateral profile");
                 }
                 if (input.Observation != null)
                 {
                     trace.SupportCapturedTick = input.Observation.SupportCapturedTick;
-                    foreach (var volume in input.Observation.ObservedFreeVolumes)
+                    var volumeCount = Math.Min(input.Observation.ObservedFreeVolumes.Count, MaximumFreeVolumeRecords);
+                    for (var i = 0; i < volumeCount; i++)
+                    {
+                        var volume = input.Observation.ObservedFreeVolumes[i];
                         if (volume != null) trace.ObservedFreeVolumes.Add(Clone(volume));
-                    foreach (var obstacle in input.Observation.Obstacles)
+                    }
+                    trace.FreeVolumeRecordsOmitted = input.Observation.ObservedFreeVolumes.Count - volumeCount;
+                    var obstacleCount = Math.Min(input.Observation.Obstacles.Count, MaximumObservedObstacleRecords);
+                    for (var i = 0; i < obstacleCount; i++)
+                    {
+                        var obstacle = input.Observation.Obstacles[i];
                         if (obstacle != null) trace.ObservedObstacles.Add(Clone(obstacle));
+                    }
+                    trace.ObservedObstacleRecordsOmitted = input.Observation.Obstacles.Count - obstacleCount;
                 }
             }
-            trace.UnknownRegions.AddRange(decision.UnknownRegions);
-            foreach (var segment in decision.SegmentEvidence)
+            var unknownCount = Math.Min(decision.UnknownRegions.Count, MaximumUnknownRegionRecords - trace.UnknownRegions.Count);
+            for (var i = 0; i < unknownCount; i++) trace.UnknownRegions.Add(decision.UnknownRegions[i]);
+            trace.UnknownRegionRecordsOmitted = decision.UnknownRegions.Count - unknownCount;
+            var segmentCount = Math.Min(decision.SegmentEvidence.Count, MaximumSegmentRecords);
+            for (var segmentIndex = 0; segmentIndex < segmentCount; segmentIndex++)
+            {
+                var segment = decision.SegmentEvidence[segmentIndex];
                 trace.Segments.Add(new VehicleClearanceSegmentEvidence
                 {
                     Index = segment.Index, Start = segment.Start, End = segment.End,
@@ -1033,12 +1105,15 @@ namespace Voidwright.Core
                     AvailableLeftMeters = segment.AvailableLeftMeters, AvailableRightMeters = segment.AvailableRightMeters,
                     LeftMarginMeters = segment.LeftMarginMeters, RightMarginMeters = segment.RightMarginMeters
                 });
+            }
+            trace.SegmentRecordsOmitted = decision.SegmentEvidence.Count - segmentCount;
             foreach (var segment in trace.Segments)
                 if (FiniteNumber(segment.AvailableLeftMeters) && FiniteNumber(segment.AvailableRightMeters) &&
                     FiniteNumber(segment.RequiredHalfWidthMeters) &&
                     FiniteNumber(segment.AvailableWidthLowerBoundMeters))
                     trace.LateralWidthProfileMeasuredSegments++;
-            if (trace.LateralWidthProfileMeasuredSegments == trace.Segments.Count && trace.Segments.Count > 0)
+            if (trace.LateralWidthProfileMeasuredSegments == trace.Segments.Count &&
+                trace.Segments.Count > 0 && trace.SegmentRecordsOmitted == 0)
             {
                 trace.LateralWidthProfileStatus = "LOWER_BOUND";
                 trace.LateralWidthProfile = "Per-segment distances to evaluator-observed-free-volume bounds, further limited by conservative projected obstacle bounds. These are lower bounds within the captured query volume, not physical corridor-wall locations.";
@@ -1066,6 +1141,12 @@ namespace Voidwright.Core
             Add(b, "candidate", Candidate); Add(b, "status", Status); Add(b, "reasonCode", ReasonCode);
             Add(b, "summary", Summary); Add(b, "observationSource", ObservationSource);
             Add(b, "envelopeVersion", EnvelopeVersion); Add(b, "obstacleIdentity", ObstacleIdentity);
+            b.Append(",\"envelopeKnown\":").Append(EnvelopeKnown ? "true" : "false");
+            b.Append(",\"envelopeReferenceEntityId\":").Append(EnvelopeReferenceEntityId.HasValue
+                ? EnvelopeReferenceEntityId.Value.ToString(CultureInfo.InvariantCulture) : "null");
+            b.Append(",\"envelopeAssemblyInventoryComplete\":").Append(EnvelopeAssemblyInventoryComplete ? "true" : "false");
+            b.Append(",\"envelopeWheelCollisionExtentBounded\":").Append(EnvelopeWheelCollisionExtentBounded ? "true" : "false");
+            b.Append(",\"envelopeArticulationAndSuspensionBounded\":").Append(EnvelopeArticulationAndSuspensionBounded ? "true" : "false");
             Number(b, "vehicleBoundingRadiusMeters", VehicleBoundingRadiusMeters);
             Number(b, "collisionMarginMeters", CollisionMarginMeters);
             Number(b, "minimumClearanceLowerBoundMeters", MinimumClearanceLowerBoundMeters);
@@ -1073,7 +1154,18 @@ namespace Voidwright.Core
             b.Append(",\"supportVerified\":").Append(SupportVerified ? "true" : "false");
             b.Append(",\"supportCapturedTick\":").Append(SupportCapturedTick.ToString(CultureInfo.InvariantCulture));
             Add(b,"supportEvidenceSource",SupportEvidenceSource);
+            Add(b,"wheelSupportStatus",WheelSupportStatus); Add(b,"wheelSupportReason",WheelSupportReason);
+            Add(b,"chassisClearanceStatus",ChassisClearanceStatus); Add(b,"chassisClearanceReason",ChassisClearanceReason);
+            Add(b,"chassisClearanceEvidenceSource",ChassisClearanceEvidenceSource);
+            Number(b,"minimumChassisClearanceMeasuredMeters",MinimumChassisClearanceMeasuredMeters);
+            Number(b,"minimumChassisClearanceLowerBoundMeters",MinimumChassisClearanceLowerBoundMeters);
+            Number(b,"minimumTreadSupportFraction",MinimumTreadSupportFraction);
             b.Append(",\"conflictSegment\":").Append(ConflictSegment.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"candidatePathPointsOmitted\":").Append(CandidatePathPointsOmitted.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"freeVolumeRecordsOmitted\":").Append(FreeVolumeRecordsOmitted.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"observedObstacleRecordsOmitted\":").Append(ObservedObstacleRecordsOmitted.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"segmentRecordsOmitted\":").Append(SegmentRecordsOmitted.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"unknownRegionRecordsOmitted\":").Append(UnknownRegionRecordsOmitted.ToString(CultureInfo.InvariantCulture));
             b.Append(",\"candidatePath\":[");
             for (var i = 0; i < CandidatePath.Count; i++) { if (i > 0) b.Append(','); Vector(b, CandidatePath[i]); }
             b.Append("],\"observedFreeVolumes\":[");
@@ -1083,6 +1175,7 @@ namespace Voidwright.Core
             {
                 if (i > 0) b.Append(','); var o = ObservedObstacles[i]; b.Append("{\"identity\":").Append(Q(o.Identity));
                 b.Append(",\"bounds\":"); if (o.Bounds == null) b.Append("null"); else Bounds(b, o.Bounds);
+                Number(b,"maximumUpProjectionMeters",o.MaximumUpProjectionMeters);
                 b.Append(",\"worldCorners\":[");
                 for (var j = 0; j < o.WorldCorners.Count; j++) { if (j > 0) b.Append(','); Vector(b, o.WorldCorners[j]); }
                 b.Append("]}");
@@ -1110,7 +1203,7 @@ namespace Voidwright.Core
             }
             b.Append("],\"lateralWidthProfile\":{\"status\":").Append(Q(LateralWidthProfileStatus));
             b.Append(",\"measuredSegments\":").Append(LateralWidthProfileMeasuredSegments.ToString(CultureInfo.InvariantCulture));
-            b.Append(",\"totalSegments\":").Append(Segments.Count.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"totalSegments\":").Append((Segments.Count + SegmentRecordsOmitted).ToString(CultureInfo.InvariantCulture));
             b.Append(",\"reason\":").Append(Q(LateralWidthProfile)).Append('}');
             Add(b, "sourceBuildHash", SourceBuildHash); Add(b, "sourceArtifactHash", SourceArtifactHash);
             b.Append('}'); return b.ToString();

@@ -8,6 +8,20 @@ The cell set is planner belief derived from static support-grid blocks above the
 
 `land-global-route` and `land-forward-opportunity-result` link their result to `inputId`. The first planner collision rejection reports its sampled pose and, when an occupied cell caused it, the exact planner cell coordinate. It is a diagnostic of a rejected primitive, not proof that this cell alone explains a no-route result.
 
+## Evaluator acquisition and station profile
+
+`WorldDataTripwireProducer.Evaluate` supplies the candidate reference path, conservative vehicle envelope, per-block external-grid bounds, observed query volume, and support observations. `CollectWorldObstacles` captures bounded entity/block geometry. `VerifyGroundAndBody` runs collision and wheel-contact probes along the candidate and stopping stations. `VehicleAwareClearancePolicy.EvaluateCore` is the authoritative decision point: it builds a swept bound at each route station, checks captured obstacles, checks query-volume coverage and support, and calculates left/right lower bounds and margins from the same evidence.
+
+Before this change, a swept collision returned before that station's width calculation, so the trace could name a blocked segment and obstacle but lose a measurable lateral margin. The evaluator now records the first collision and finishes the current station's profile before returning `BLOCKED`. It does not continue profiling beyond the first offending station. Support/chassis failures that occur before this evaluator remain explicit partial traces with the upstream failure and measured chassis/support fields; they do not gain invented lateral or 3D clearance.
+
+`WorldDataTripwireProducer` emits bounded `type=land-clearance-decision data=<json>` records at decision changes, meter-scale route movement, and periodic refresh. Defaults are 65,536 UTF-8 bytes and 192 attempted records per run. Each captured trace also caps path points at 64, free-volume records at 8, obstacle records at 16, station records at 64, and unknown-region strings at 32. Every omitted count is serialized; a truncated station profile is `PARTIAL`. Payload and run-budget omissions are separate `land-clearance-decision-omitted` events with reason and byte/sequence receipts. The recorder does not change permission or motion. Game logs can be passed straight to the viewer; `--decision-id` selects an exact decision, otherwise it renders the latest valid trace:
+
+```sh
+python3 tools/clearance_trace_viewer.py path/to/game.log output.html --decision-id RUN:TICK:CANDIDATE
+```
+
+The viewer only renders evaluator fields. Green route stations require both evaluator `TRAVERSABLE` status and verified support; a route with unknown support is gray even if obstacle-side widths were measured. Narrow stations are yellow, evaluator collisions red, and remaining uncertainty gray/dashed. Width values are lower bounds inside the captured query volume, further limited by conservative obstacle projections; they are not physical wall locations. Wheel support and chassis clearance have separate status, reason, source, and measurement fields. Source build and artifact hashes remain explicitly UNKNOWN because the evaluator boundary is not yet supplied with package provenance.
+
 ## Offline replay
 
 Build the bounded replay tool from this checkout and replay a captured complete trace:
@@ -29,3 +43,13 @@ The archived Red run can be overlaid with its last route sketch and sampled posi
 `tests/fixtures/corridor-profiler/synthetic-planner-search.log` exercises a finite-radius route around a synthetic seven-cell barrier. Its vehicle dimensions and obstacle map belong only to that fixture. The rendered example under `artifacts/corridor-profiler-20261113/synthetic-planner-search.html` demonstrates the viewer and first-rejection marker; it is not Red Truck evidence.
 
 On the checked-in fixture, exact replay currently matches the recorded status/reason, 13.947 m route length, and 183 expanded states. The planner took a detour around the barrier after rejecting 105 motion primitives; the first sampled rejected primitive intersects planner cell `(0, 0)`. This shows what the trace can explain about the planner's 2D belief, while the viewer correctly leaves physical clearance and support UNKNOWN.
+
+The evaluator fixture matrix also includes a narrow but valid passage and an insufficient-width passage. In the latter, the evaluator identifies `intruding-side-wall` at station `0.000–2.000 m`, reports a required width of `1.200 m`, available lower bound `1.020 m`, and a `-0.200 m` right margin, then marks that interval `BLOCKED`. This is synthetic, evaluator-produced evidence, not Red Truck telemetry. The interactive artifact is `artifacts/corridor-profiler-20261113/insufficient-width.html`; its screenshot is `artifacts/corridor-profiler-20261113/insufficient-width.png`.
+
+### Bounded navigation comparison
+
+`tests/fixtures/corridor-profiler/synthetic-narrow-gate-route.json` holds the same synthetic occupied-cell map for both planner variants. Baseline route search takes `9.000 m`; applying a `0.35 m` additional footprint margin routes around the narrow gate in `23.925 m` (553 expansions, within the fixture's 40 m leg bound). The current planner already models vehicle footprint and turning radius; this comparison demonstrates a conservative route choice under a stricter margin, not a claim that the route is physically safe. Both variants keep 3D clearance and wheel support UNKNOWN. The deterministic check is `tests/test_offline_navigation_improvement.py`.
+
+## Verification status and next real-run evidence
+
+The offline core suite and viewer/replay tests verify synthetic decision agreement and bounded trace sampling. The mod script compile check cannot run in this checkout: the Space Engineers API assemblies (`Sandbox.Game`, `Sandbox.Common`, `SpaceEngineers.Game`, and `VRage.*`) and required `VoidwrightModPackage` root are absent. No live service or vehicle was touched. Before a future real Red Truck profile, build through the installed game's package and API assemblies, retain emitted run-bound decision records plus source/package hashes, and compare their run, grid, route/decision IDs, captured tick, station geometry, and support evidence against the matching planner input. Until then, real Red Truck width, margins, 3D clearance, wheel support, and exact historical failure location remain unverified.

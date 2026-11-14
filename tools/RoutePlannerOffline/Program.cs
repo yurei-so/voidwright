@@ -40,7 +40,8 @@ static class Program
             reverseMeters = result.ReverseMeters, directionChanges = result.DirectionChanges,
             poses = result.Poses.Count, expansions = result.ExpandedStates,
             route = (name == "aggregate_recovery_anywhere_hypothesis" ||
-                     name == "aggregate_recovery_and_leg_budget_hypothesis") && result.Found
+                     name == "aggregate_recovery_and_leg_budget_hypothesis" ||
+                     name == "margin_aware_route_hypothesis") && result.Found
                 ? result.Poses.Select(p => new { x = p.X, z = p.Z,
                     headingRadians = p.HeadingRadians, gear = p.Gear }).ToArray()
                 : null,
@@ -229,6 +230,8 @@ static class Program
             Run(fixture, obstacles, "strong_forward_preference_hypothesis", new LandRouteMotionContract { OrdinaryReverseSupported = true, ReverseStepPenaltyFactor = 6.0 }),
             Run(fixture, obstacles, "extreme_forward_preference_hypothesis", new LandRouteMotionContract { OrdinaryReverseSupported = true, ReverseStepPenaltyFactor = 10.0 }),
             Run(fixture, obstacles, "bounded_recovery", new LandRouteMotionContract { BoundedRecoverySupported = true, RecoveryAtStartOnly = true, MaximumRecoveryMeters = recovery }),
+            Run(fixture, obstacles, "margin_aware_route_hypothesis", new LandRouteMotionContract {
+                ClearanceMarginMeters = OptionalNumber(fixture, "navigationClearanceMarginMeters", 0) }),
             Run(fixture, obstacles, "aggregate_recovery_anywhere_hypothesis", new LandRouteMotionContract { BoundedRecoverySupported = true, RecoveryAtStartOnly = false, MaximumRecoveryMeters = recovery }),
             Run(fixture, obstacles, "aggregate_recovery_and_leg_budget_hypothesis", new LandRouteMotionContract { BoundedRecoverySupported = true, RecoveryAtStartOnly = false, MaximumRecoveryMeters = recovery, MaximumRouteMeters = leg }),
             Run(fixture, obstacles, "forward_only", new LandRouteMotionContract()),

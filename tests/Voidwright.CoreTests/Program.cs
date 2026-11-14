@@ -145,6 +145,8 @@ static class Program
         Run("tripwire rejects unbounded wheel and suspension articulation", TripwireRejectsUnboundedArticulation);
         Run("tripwire rejects stale or mismatched observations", TripwireRejectsStaleAndMismatchedEvidence);
         Run("corridor profiler fixtures preserve evaluator classifications", CorridorProfilerDecisionFixtures);
+        Run("clearance traces cap captured geometry and preserve truncation receipts", ClearanceTraceCaptureBoundsEvidence);
+        Run("clearance trace recorder samples changes and bounds run output", ClearanceTraceRecorderIsBounded);
         Run("tripwire marks fully observed supported path traversable", TripwireAllowsVerifiedPath);
         Run("tripwire checks intermediate path configurations continuously", TripwireChecksIntermediatePath);
         Run("tripwire includes the bounded stopping trajectory", TripwireChecksStoppingDistance);
@@ -5285,17 +5287,23 @@ static class Program
               result.DecisionTrace.ObstacleIdentity == result.ObstacleIdentity &&
               result.DecisionTrace.CandidatePath.Count == input.Trajectory.ReferencePath.Count &&
               result.DecisionTrace.ObservedObstacles.Count == input.Observation.Obstacles.Count &&
-              result.DecisionTrace.LateralWidthProfileStatus == "UNKNOWN",
-            "clearance trace did not preserve the authoritative blocked decision, inputs, and unknown width");
+              result.DecisionTrace.LateralWidthProfileMeasuredSegments > 0 &&
+              result.ConflictSegment >= 0 && result.ConflictSegment < result.DecisionTrace.Segments.Count &&
+              double.IsNaN(result.DecisionTrace.Segments[result.ConflictSegment].AvailableWidthLowerBoundMeters) == false,
+            "clearance trace did not preserve the authoritative blocked decision and its measured station width");
         var jsonTrace = result.DecisionTrace.ToJson();
         var traceFixturePath = Environment.GetEnvironmentVariable("VOIDWRIGHT_TRACE_FIXTURE_PATH");
         if (!string.IsNullOrWhiteSpace(traceFixturePath))
             File.WriteAllText(traceFixturePath, jsonTrace);
         Check(jsonTrace.Contains("\"status\":\"BLOCKED\"") &&
               jsonTrace.Contains("\"obstacleIdentity\":\"left-wall\"") &&
-              jsonTrace.Contains("\"lateralWidthProfile\":{\"status\":\"UNKNOWN\"") &&
+              result.DecisionTrace.LateralWidthProfileStatus != "UNKNOWN" &&
+              jsonTrace.Contains("\"lateralWidthProfile\":{\"status\":\"" +
+                  result.DecisionTrace.LateralWidthProfileStatus + "\"") &&
+              jsonTrace.Contains("\"envelopeKnown\":true") &&
+              jsonTrace.Contains("\"maximumUpProjectionMeters\":null") &&
               jsonTrace.Contains("\"candidatePath\":["),
-            "JSON trace export omitted evaluator classification, obstacle, path, or explicit UNKNOWN width");
+            "JSON trace export omitted evaluator classification, envelope, obstacle, path, or measured width profile");
         using (var document = JsonDocument.Parse(jsonTrace))
             Check(document.RootElement.GetProperty("observedObstacles")[0]
                     .GetProperty("bounds").GetProperty("min").GetProperty("x").GetDouble() == 2,
@@ -5451,6 +5459,22 @@ static class Program
         blocked.Observation.Obstacles.Add(TripwireObstacleBox("fixture-wall", 0.8,-0.2,-0.2,1.2,0.2,0.2));
         check("blocked", blocked, VehicleClearanceStatus.Blocked);
 
+        var insufficientWidth = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
+        insufficientWidth.Observation.ObservedFreeVolumes.Clear();
+        insufficientWidth.Observation.ObservedFreeVolumes.Add(
+            TripwireBoundsBox("bounded-narrow-passage", -0.62,-0.62,-0.62, 2.62,0.62,0.62));
+        insufficientWidth.Observation.Obstacles.Add(
+            TripwireObstacleBox("intruding-side-wall", 0.4,-1,-0.55,1.6,1,-0.4));
+        check("insufficient-width", insufficientWidth, VehicleClearanceStatus.Blocked);
+        var insufficientWidthTrace = VehicleAwareClearancePolicy.Evaluate(insufficientWidth).DecisionTrace;
+        Check(insufficientWidthTrace.ConflictSegment == 0 &&
+              insufficientWidthTrace.Segments[0].ObstacleIdentity == "intruding-side-wall" &&
+              insufficientWidthTrace.Segments[0].AvailableWidthLowerBoundMeters <
+                  insufficientWidthTrace.Segments[0].RequiredHalfWidthMeters * 2 &&
+              Math.Min(insufficientWidthTrace.Segments[0].LeftMarginMeters,
+                  insufficientWidthTrace.Segments[0].RightMarginMeters) < 0,
+            "insufficient-width fixture did not retain the exact blocked station and negative evaluator margin");
+
         var stale = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
         stale.CurrentTick = 100; stale.MaximumObservationAgeTicks = 2;
         check("stale-geometry", stale, VehicleClearanceStatus.Unknown);
@@ -5458,6 +5482,108 @@ static class Program
         var unsupported = TripwireInput(TripwirePath((0,0,0),(2,0,0)), 0.5);
         unsupported.Observation.ContinuousWheelSupportVerified = false;
         check("unknown-support", unsupported, VehicleClearanceStatus.Unknown);
+    }
+
+    private static void ClearanceTraceRecorderIsBounded()
+    {
+        var recorder = new VehicleClearanceDecisionTraceRecorder(
+            maximumPayloadBytes: 4096, maximumRecordsPerRun: 3,
+            refreshIntervalTicks: 60, minimumPoseShiftMeters: 1.0);
+        var trace = new VehicleClearanceDecisionTrace
+        {
+            RunId = "run", RouteId = "W forward candidate", DecisionId = "decision:1",
+            DecisionTick = 10, Status = "TRAVERSABLE", ReasonCode = "swept_volume_and_support_verified",
+            LateralWidthProfileStatus = "LOWER_BOUND"
+        };
+        trace.CandidatePath.Add(new TripwireVector3(0, 0, 0));
+        var first = recorder.TryRecord("run", trace);
+        Check(first != null && first.Included && first.Json.Contains("\"schema\":\"" + VehicleClearanceDecisionTrace.Schema + "\""),
+            "first evaluator trace was not emitted with its source schema");
+        Check(recorder.TryRecord("run", trace) == null,
+            "unchanged trace at a stationary pose was emitted repeatedly");
+
+        trace.DecisionId = "decision:2";
+        trace.DecisionTick = 11;
+        trace.CandidatePath[0] = new TripwireVector3(0.99, 0, 0);
+        Check(recorder.TryRecord("run", trace) == null,
+            "trace sampler emitted before reaching its bounded station interval");
+        trace.DecisionId = "decision:3";
+        trace.CandidatePath[0] = new TripwireVector3(1.0, 0, 0);
+        var moved = recorder.TryRecord("run", trace);
+        Check(moved != null && moved.Included,
+            "trace sampler missed a new route station after the configured pose shift");
+
+        trace.DecisionId = "decision:4";
+        trace.Status = "BLOCKED";
+        var changed = recorder.TryRecord("run", trace);
+        Check(changed != null && changed.Included,
+            "trace sampler missed an evaluator decision change at the same station");
+
+        var sizeLimited = new VehicleClearanceDecisionTraceRecorder(maximumPayloadBytes: 1,
+            maximumRecordsPerRun: 2);
+        trace.RunId = "oversize-run";
+        var omitted = sizeLimited.TryRecord("oversize-run", trace);
+        Check(omitted != null && !omitted.Included &&
+              omitted.OmissionReason == "payload_size_limit" && omitted.PayloadBytes > 1,
+            "oversized evaluator trace was emitted or omitted without an explicit size receipt");
+
+        var capped = new VehicleClearanceDecisionTraceRecorder(maximumPayloadBytes: 4096,
+            maximumRecordsPerRun: 1);
+        trace.RunId = "capped-run";
+        trace.Status = "TRAVERSABLE";
+        var firstCapped = capped.TryRecord("capped-run", trace);
+        trace.CandidatePath[0] = new TripwireVector3(2, 0, 0);
+        var budget = capped.TryRecord("capped-run", trace);
+        Check(firstCapped != null && firstCapped.Included && budget != null &&
+              budget.OmissionReason == "run_record_budget_exhausted" &&
+              capped.TryRecord("capped-run", trace) == null,
+            "per-run trace budget was not bounded with one omission receipt");
+    }
+
+    private static void ClearanceTraceCaptureBoundsEvidence()
+    {
+        var input = TripwireInput(TripwirePath((0,0,0),(1,0,0)), 0.5);
+        for (var i = 0; i < 100; i++)
+        {
+            input.Trajectory.ReferencePath.Add(new TripwireVector3(i + 2, 0, 0));
+            input.Observation.ObservedFreeVolumes.Add(
+                TripwireBoundsBox("free-" + i, -100, -100, -100, 100, 100, 100));
+            input.Observation.Obstacles.Add(TripwireObstacleBox("obstacle-" + i,
+                i + 100, -1, -1, i + 101, 1, 1));
+        }
+        var decision = new VehicleClearanceResult
+        {
+            Status = VehicleClearanceStatus.Traversable,
+            Candidate = "bounded-trace-fixture",
+            WheelSupportStatus = VehicleClearanceStatus.Traversable
+        };
+        for (var i = 0; i < 100; i++)
+        {
+            decision.UnknownRegions.Add("unknown-region-" + i);
+            decision.SegmentEvidence.Add(new VehicleClearanceSegmentEvidence
+            {
+                Index = i, Start = new TripwireVector3(i, 0, 0), End = new TripwireVector3(i + 1, 0, 0),
+                StationStartMeters = i, StationEndMeters = i + 1,
+                Status = "TRAVERSABLE", ProfileClass = "TRAVERSABLE",
+                RequiredHalfWidthMeters = 0.5, AvailableWidthLowerBoundMeters = 2,
+                AvailableLeftMeters = 1, AvailableRightMeters = 1,
+                LeftMarginMeters = 0.5, RightMarginMeters = 0.5
+            });
+        }
+        var trace = VehicleClearanceDecisionTrace.Capture(input, decision);
+        Check(trace.CandidatePath.Count == VehicleClearanceDecisionTrace.MaximumCandidatePathPoints &&
+              trace.CandidatePathPointsOmitted > 0 &&
+              trace.ObservedObstacles.Count == VehicleClearanceDecisionTrace.MaximumObservedObstacleRecords &&
+              trace.ObservedObstacleRecordsOmitted > 0 &&
+              trace.ObservedFreeVolumes.Count == VehicleClearanceDecisionTrace.MaximumFreeVolumeRecords &&
+              trace.FreeVolumeRecordsOmitted > 0 &&
+              trace.Segments.Count == VehicleClearanceDecisionTrace.MaximumSegmentRecords &&
+              trace.SegmentRecordsOmitted > 0 && trace.LateralWidthProfileStatus == "PARTIAL" &&
+              trace.UnknownRegions.Count == VehicleClearanceDecisionTrace.MaximumUnknownRegionRecords &&
+              trace.UnknownRegionRecordsOmitted > 0,
+            "captured geometry was not bounded or omitted records did not remain explicit");
+        Check(Encoding.UTF8.GetByteCount(trace.ToJson()) <= VehicleClearanceDecisionTraceRecorder.DefaultMaximumPayloadBytes,
+            "bounded evaluator trace exceeded the recorder's default payload cap on the stress fixture");
     }
 
     private static void WheelSupportCoverageIsConservative()

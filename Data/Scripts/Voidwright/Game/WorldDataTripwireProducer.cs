@@ -101,6 +101,8 @@ namespace Voidwright.Game
         private int routeTelemetrySequence;
         private int routeInputTraceSequence;
         private string routeMapFailureLoggedRunId;
+        private readonly VehicleClearanceDecisionTraceRecorder clearanceTraceRecorder =
+            new VehicleClearanceDecisionTraceRecorder();
         private string routeTelemetryPlanId;
         private int routeTelemetryNextPose;
         private double routeTelemetryCumulativeMeters;
@@ -233,7 +235,14 @@ namespace Voidwright.Game
                 var worldStatus = CollectWorldObstacles(queryBounds, direction, snapshot, wheelGridIds,
                     trajectory, envelope, observation, up, out worldReason);
                 if (worldStatus != VehicleClearanceStatus.Traversable)
-                    return Unknown(worldReason, worldStatus == VehicleClearanceStatus.Blocked ? "observed_world_obstacle" : "world_inventory_incomplete");
+                {
+                    var worldFailure = Unknown(worldReason, worldStatus == VehicleClearanceStatus.Blocked
+                        ? "observed_world_obstacle" : "world_inventory_incomplete");
+                    AttachPartialDecisionTrace(worldFailure, activation, sessionId, trajectory,
+                        envelope, observation, simulationTick);
+                    EmitClearanceDecisionTrace(activation.RunId, worldFailure.DecisionTrace);
+                    return worldFailure;
+                }
 
                 string supportReason;
                 var supportStatus = VerifyGroundAndBody(snapshot, model, wheelBounds, wheelGridIds,
@@ -265,6 +274,9 @@ namespace Voidwright.Game
                         failed.Status = VehicleClearanceStatus.Blocked;
                         failed.Summary = "The measured chassis-envelope clearance is below the required margin.";
                     }
+                    AttachPartialDecisionTrace(failed, activation, sessionId, trajectory,
+                        envelope, observation, simulationTick);
+                    EmitClearanceDecisionTrace(activation.RunId, failed.DecisionTrace);
                     return failed;
                 }
 
@@ -338,6 +350,8 @@ namespace Voidwright.Game
                 ApplyCurvaturePlan(result, curvaturePlan);
                 result.ChassisClearanceEvidenceSource =
                     "conservative per-block collision-cell envelopes plus bounded Space Engineers collision-surface rays; 0.35 m sampling uncertainty";
+                result.DecisionTrace = VehicleClearanceDecisionTrace.Capture(input, result);
+                EmitClearanceDecisionTrace(activation.RunId, result.DecisionTrace);
                 MyLog.Default.WriteLineAndConsole("Voidwright world-data Tripwire: instance=" + SupportedInstance +
                     " tick=" + simulationTick + " localRangeM=" + OmnidirectionalRangeMeters.ToString("0", CultureInfo.InvariantCulture) +
                     " directionalRangeM=" + DirectionalRangeMeters.ToString("0", CultureInfo.InvariantCulture) +
@@ -1495,6 +1509,66 @@ namespace Voidwright.Game
             };
             result.UnknownRegions.Add(reason ?? "world-data observation");
             return result;
+        }
+
+        private void AttachPartialDecisionTrace(VehicleClearanceResult result,
+            VoidwrightModActivation activation, string sessionId, TripwireTrajectory trajectory,
+            TripwireVehicleEnvelope envelope, TripwireObservation observation, long currentTick)
+        {
+            if (result == null || activation == null || trajectory == null || observation == null) return;
+            var diagnostic = new VehicleClearanceResult
+            {
+                Status = result.Status,
+                Candidate = result.Candidate,
+                ReasonCode = result.ReasonCode,
+                Summary = result.Summary,
+                ObservationSource = observation.Source,
+                ObservationTick = observation.CapturedTick,
+                SupportConfidence = observation.SupportConfidence,
+                SupportEvidenceSource = observation.SupportSource,
+                ChassisClearanceStatus = result.ChassisClearanceStatus,
+                ChassisClearanceReason = result.ChassisClearanceReason,
+                ChassisClearanceEvidenceSource = result.ChassisClearanceEvidenceSource,
+                WheelSupportStatus = result.WheelSupportStatus,
+                WheelSupportReason = result.WheelSupportReason,
+                MinimumChassisClearanceMeasuredMeters = result.MinimumChassisClearanceMeasuredMeters,
+                MinimumChassisClearanceLowerBoundMeters = result.MinimumChassisClearanceLowerBoundMeters,
+                MinimumTreadSupportFraction = result.MinimumTreadSupportFraction
+            };
+            diagnostic.UnknownRegions.AddRange(result.UnknownRegions);
+            var input = new VehicleClearanceInput
+            {
+                RouteId = trajectory.Candidate,
+                DecisionId = activation.RunId + ":" + currentTick.ToString(CultureInfo.InvariantCulture) + ":" + trajectory.Candidate,
+                CoordinateFrame = "Space Engineers world coordinates (meters)",
+                Envelope = envelope,
+                Trajectory = trajectory,
+                Observation = observation,
+                ExpectedBinding = Binding(activation, sessionId, SupportedInstance),
+                CurrentTick = currentTick,
+                MaximumObservationAgeTicks = 0,
+                MaximumStartPoseErrorMeters = 0.05
+            };
+            result.DecisionTrace = VehicleClearanceDecisionTrace.Capture(input, diagnostic);
+        }
+
+        private void EmitClearanceDecisionTrace(string currentRunId,
+            VehicleClearanceDecisionTrace trace)
+        {
+            var record = clearanceTraceRecorder.TryRecord(currentRunId, trace);
+            if (record == null) return;
+            if (record.Included)
+            {
+                MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=land-clearance-decision data=" + record.Json);
+                return;
+            }
+            MyLog.Default.WriteLineAndConsole("Voidwright evidence: type=land-clearance-decision-omitted" +
+                " run=" + (currentRunId ?? "UNKNOWN") +
+                " routeId=" + (record.RouteId ?? "UNKNOWN").Replace(' ', '_') +
+                " decisionId=" + (record.DecisionId ?? "UNKNOWN").Replace(' ', '_') +
+                " sequence=" + record.Sequence.ToString(CultureInfo.InvariantCulture) +
+                " reason=" + (record.OmissionReason ?? "unknown") +
+                " payloadBytes=" + record.PayloadBytes.ToString(CultureInfo.InvariantCulture));
         }
 
         private static TripwireBinding Binding(VoidwrightModActivation activation, string sessionId, string instance)
