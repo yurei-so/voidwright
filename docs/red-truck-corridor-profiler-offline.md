@@ -8,6 +8,8 @@ The cell set is planner belief derived from static support-grid blocks above the
 
 `land-global-route` and `land-forward-opportunity-result` link their result to `inputId`. The first planner collision rejection reports its sampled pose and, when an occupied cell caused it, the exact planner cell coordinate. It is a diagnostic of a rejected primitive, not proof that this cell alone explains a no-route result.
 
+The evaluator trace also records observation age and limit, maximum start-pose error, trajectory reference identity, deviation and stopping-distance bounds, and the observed vehicle reference identity/position. The viewer's station/obstacle inspector presents these as recorded gate inputs, or UNKNOWN when an older trace predates them.
+
 ## Evaluator acquisition and station profile
 
 `WorldDataTripwireProducer.Evaluate` supplies the candidate reference path, conservative vehicle envelope, per-block external-grid bounds, observed query volume, and support observations. `CollectWorldObstacles` captures bounded entity/block geometry. `VerifyGroundAndBody` runs collision and wheel-contact probes along the candidate and stopping stations. `VehicleAwareClearancePolicy.EvaluateCore` is the authoritative decision point: it builds a swept bound at each route station, checks captured obstacles, checks query-volume coverage and support, and calculates left/right lower bounds and margins from the same evidence.

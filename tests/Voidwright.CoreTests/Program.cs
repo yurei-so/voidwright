@@ -146,6 +146,7 @@ static class Program
         Run("tripwire rejects stale or mismatched observations", TripwireRejectsStaleAndMismatchedEvidence);
         Run("corridor profiler fixtures preserve evaluator classifications", CorridorProfilerDecisionFixtures);
         Run("clearance traces carry package provenance with explicit source overrides", ClearanceTraceCarriesBuildProvenance);
+        Run("clearance traces retain observation age and evaluator gate inputs", ClearanceTraceRetainsGateInputs);
         Run("clearance traces cap captured geometry and preserve truncation receipts", ClearanceTraceCaptureBoundsEvidence);
         Run("clearance trace recorder samples changes and bounds run output", ClearanceTraceRecorderIsBounded);
         Run("tripwire marks fully observed supported path traversable", TripwireAllowsVerifiedPath);
@@ -5602,6 +5603,28 @@ static class Program
               overridden.SourceArtifactHash == input.SourceArtifactHash &&
               overridden.ToJson().Contains("\"sourceArtifactHash\":\"sha256:fixture-artifact\""),
             "explicit caller provenance was not retained in the serialized evaluator trace");
+    }
+
+    private static void ClearanceTraceRetainsGateInputs()
+    {
+        var input = TripwireInput(TripwirePath((0,0,0),(1,0,0)), 0.5);
+        input.CurrentTick = 15;
+        input.MaximumStartPoseErrorMeters = 0.2;
+        input.Trajectory.MaximumDeviationMeters = 0.3;
+        input.Trajectory.StoppingDistanceMeters = 1.4;
+        var trace = VehicleAwareClearancePolicy.Evaluate(input).DecisionTrace;
+        var json = trace.ToJson();
+        Check(trace.ObservationAgeTicks == 5 && trace.MaximumObservationAgeTicks == 20 &&
+              trace.MaximumStartPoseErrorMeters == 0.2 &&
+              trace.TrajectoryReferenceEntityId == input.Trajectory.ReferenceEntityId &&
+              trace.TrajectoryDeviationBoundKnown && trace.TrajectoryMaximumDeviationMeters == 0.3 &&
+              trace.StoppingDistanceBoundKnown && trace.TrajectoryStoppingDistanceMeters == 1.4 &&
+              trace.ObservationVehicleReferenceEntityId == input.Observation.VehicleReferenceEntityId &&
+              trace.ObservationVehicleReferencePositionKnown &&
+              json.Contains("\"observationAgeTicks\":5") &&
+              json.Contains("\"maximumObservationAgeTicks\":20") &&
+              json.Contains("\"trajectoryMaximumDeviationMeters\":0.3"),
+            "trace omitted freshness, trajectory, or pose-binding gate inputs used by the evaluator");
     }
 
     private static void WheelSupportCoverageIsConservative()

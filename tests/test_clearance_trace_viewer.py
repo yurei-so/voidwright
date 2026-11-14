@@ -68,6 +68,15 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         self.assertGreater(trace["segments"][0]["stationEndMeters"], 0)
         self.assertIn("Evaluator swept bound · segment 0", page)
         self.assertIn(trace["obstacleIdentity"] + " · evaluator conflict", page)
+        self.assertIn('id="decision-inspector"', page)
+        self.assertIn('data-inspect-kind="station"', page)
+        self.assertIn('data-inspect-kind="obstacle"', page)
+        self.assertIn("trace.reasonCode", page)
+        self.assertIn("trace.sourceArtifactHash", page)
+        self.assertIn("observationAgeTicks:trace.observationAgeTicks", page)
+        self.assertIn("trace.trajectoryMaximumDeviationMeters", page)
+        self.assertIn("Planner occupancy belief is a separate evidence source", page)
+        self.assertIn("Click a colored route segment", page)
 
     def test_evaluator_fixture_matrix_classifications(self):
         root = Path(__file__).parent / "fixtures/corridor-profiler"

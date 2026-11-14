@@ -22,6 +22,14 @@ stations remain UNKNOWN. The viewer plots the required width against the
 recorded lower bound and keeps planned and executed paths distinct when both
 are present in the trace input.
 
+The map's route stations, swept bounds, station rows, and observed obstacle
+shapes are keyboard- and pointer-selectable. The decision inspector shows the
+selected evaluator station or obstacle together with the exact reason, route
+and decision IDs, observation tick and age, source artifact, envelope, support,
+and trajectory freshness/deviation/stopping gate inputs. It labels planner
+occupancy as a separate evidence source; clicking a map object does not trigger
+new geometry calculations.
+
 ## Archived Red Truck replay
 
 The archived run is

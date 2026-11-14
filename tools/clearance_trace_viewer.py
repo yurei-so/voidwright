@@ -100,15 +100,17 @@ def render(trace):
         classification=display_class(trace,segment)
         dash=' stroke-dasharray="4 4"' if classification=='UNKNOWN' else ''
         title=html.escape(f"station {segment.get('stationStartMeters')}–{segment.get('stationEndMeters')} m · {classification} · {segment.get('obstacleIdentity') or 'no named obstacle'}")
-        route_segments.append(f'<g data-clearance-class="{classification}"><title>{title}</title><line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{route_colors[classification]}" stroke-width="6" stroke-linecap="round"{dash}/></g>')
+        segment_index=segment.get('index', index)
+        label=html.escape(f"Inspect segment {segment_index} at {segment.get('stationStartMeters')} to {segment.get('stationEndMeters')} m · {classification}")
+        route_segments.append(f'<g class="inspect-target" data-inspect-kind="station" data-index="{segment_index}" data-clearance-class="{classification}" tabindex="0" role="button" aria-label="{label}"><title>{title}</title><line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{route_colors[classification]}" stroke-width="8" stroke-linecap="round"{dash}/></g>')
     shapes=[]
     for s in trace.get('segments') or []:
         b=s.get('sweptBounds')
         if not b: continue
         corners=[{'x':x,'y':y,'z':z} for x in (b['min']['x'],b['max']['x']) for y in (b['min']['y'],b['max']['y']) for z in (b['min']['z'],b['max']['z'])]
         pr=[xy(*project(c)) for c in corners]; px=[q[0] for q in pr]; py=[q[1] for q in pr]; x1,y1=min(px),min(py);x2,y2=max(px),max(py)
-        shapes.append(f'<g><title>Evaluator swept bound · segment {s["index"]} · {html.escape(str(s.get("status")))}</title><rect x="{min(x1,x2):.1f}" y="{min(y1,y2):.1f}" width="{abs(x2-x1):.1f}" height="{abs(y2-y1):.1f}" fill="#48a9ff" fill-opacity=".12" stroke="#48a9ff" stroke-dasharray="5 4"/></g>')
-    for o in obstacles:
+        shapes.append(f'<g class="inspect-target" data-inspect-kind="station" data-index="{s.get("index", 0)}" tabindex="0" role="button" aria-label="Inspect evaluator swept bound for segment {s.get("index")}"><title>Evaluator swept bound · segment {s["index"]} · {html.escape(str(s.get("status")))}</title><rect x="{min(x1,x2):.1f}" y="{min(y1,y2):.1f}" width="{abs(x2-x1):.1f}" height="{abs(y2-y1):.1f}" fill="#48a9ff" fill-opacity=".12" stroke="#48a9ff" stroke-dasharray="5 4"/></g>')
+    for obstacle_index,o in enumerate(obstacles):
         b=o.get('bounds')
         if not b: continue
         corners=[{'x':x,'y':y,'z':z} for x in (b['min']['x'],b['max']['x']) for y in (b['min']['y'],b['max']['y']) for z in (b['min']['z'],b['max']['z'])]
@@ -116,7 +118,8 @@ def render(trace):
         conflict=trace.get('status')=='BLOCKED' and o.get('identity')==trace.get('obstacleIdentity')
         color='#e5484d' if conflict else '#77808b'
         title=html.escape(str(o.get('identity') or b.get('identity') or 'obstacle'))
-        shapes.append(f'<g><title>{title}{" · evaluator conflict" if conflict else " · observed geometry"}</title><rect x="{min(x1,x2):.1f}" y="{min(y1,y2):.1f}" width="{abs(x2-x1):.1f}" height="{abs(y2-y1):.1f}" fill="{color}" fill-opacity=".55" stroke="{color}" stroke-width="2"/></g>')
+        relation="evaluator conflict" if conflict else "observed geometry"
+        shapes.append(f'<g class="inspect-target" data-inspect-kind="obstacle" data-index="{obstacle_index}" tabindex="0" role="button" aria-label="Inspect obstacle {title}, {relation}"><title>{title} · {relation}</title><rect x="{min(x1,x2):.1f}" y="{min(y1,y2):.1f}" width="{abs(x2-x1):.1f}" height="{abs(y2-y1):.1f}" fill="{color}" fill-opacity=".55" stroke="{color}" stroke-width="2"/></g>')
     conflict_is_in_observation=any(o.get('identity')==trace.get('obstacleIdentity') for o in obstacles)
     if trace.get('obstacleIdentity') and not conflict_is_in_observation:
         for segment in trace.get('segments') or []:
@@ -125,7 +128,7 @@ def render(trace):
             corners=[{'x':x,'y':y,'z':z} for x in (b['min']['x'],b['max']['x']) for y in (b['min']['y'],b['max']['y']) for z in (b['min']['z'],b['max']['z'])]
             pr=[xy(*project(c)) for c in corners]; px=[q[0] for q in pr]; py=[q[1] for q in pr]
             title=html.escape(str(trace.get('obstacleIdentity'))+' · evaluator conflict geometry retained on blocked station')
-            shapes.append(f'<g><title>{title}</title><rect x="{min(px):.1f}" y="{min(py):.1f}" width="{max(px)-min(px):.1f}" height="{max(py)-min(py):.1f}" fill="#e5484d" fill-opacity=".55" stroke="#e5484d" stroke-width="2"/></g>')
+            shapes.append(f'<g class="inspect-target" data-inspect-kind="blocked-obstacle" data-index="0" tabindex="0" role="button" aria-label="Inspect retained evaluator conflict geometry"><title>{title}</title><rect x="{min(px):.1f}" y="{min(py):.1f}" width="{max(px)-min(px):.1f}" height="{max(py)-min(py):.1f}" fill="#e5484d" fill-opacity=".55" stroke="#e5484d" stroke-width="2"/></g>')
             break
     status=html.escape(str(trace.get('status','UNKNOWN'))); reason=html.escape(str(trace.get('reasonCode','UNKNOWN')))
     provenance=' · '.join(html.escape(str(trace.get(k))) for k in ('instance','fixtureId') if trace.get(k)) or 'provenance UNKNOWN'
@@ -135,7 +138,7 @@ def render(trace):
         station=fmt(s.get('stationStartMeters'))+'–'+fmt(s.get('stationEndMeters'))
         left=s.get('availableLeftMeters'); right=s.get('availableRightMeters')
         available_width=s.get('availableWidthLowerBoundMeters')
-        rows.append('<tr data-clearance-class="'+display_class(trace,s)+'"><td>'+str(i)+'</td><td>'+station+'</td><td>'+display_class(trace,s)+
+        rows.append('<tr class="inspect-target station-row" data-inspect-kind="station" data-index="'+str(s.get('index',i))+'" data-clearance-class="'+display_class(trace,s)+'" tabindex="0" role="button" aria-label="Inspect segment '+str(s.get('index',i))+' at '+html.escape(station)+'"><td>'+str(s.get('index',i))+'</td><td>'+station+'</td><td>'+display_class(trace,s)+
                     '</td><td>'+fmt(s.get('requiredHalfWidthMeters')*2 if s.get('requiredHalfWidthMeters') is not None else None)+
                     '</td><td>'+fmt(available_width)+
                     '</td><td>'+fmt(s.get('availableLeftMeters'))+'</td><td>'+fmt(s.get('availableRightMeters'))+
@@ -174,11 +177,48 @@ def render(trace):
     width_profile=f'<p>Profile status: {html.escape(str(prof.get("status","UNKNOWN")))} · {html.escape(str(prof.get("reason","No profile explanation supplied.")))}</p>{chart}<p>Blue: available width lower bound (left + right). Dashed white: required width. Shading follows evaluator segment classification; gray means UNKNOWN.</p>'
     execution_svg=f'<path class="executed" d="{executed_route}"/>' if executed_route else ''
     execution_legend='<p>Green: evaluator-clear with support verified · yellow: narrow · red: evaluator blocked · gray dashed: UNKNOWN · orange dashed: executed. '+html.escape(str(trace.get('executedPathEvidence','Executed trajectory was not recorded.')))+'</p>'
-    return f'''<!doctype html><meta charset="utf-8"><title>Clearance trace</title><style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:20px}}svg{{background:#18222c;border:1px solid #53606d}}table{{border-collapse:collapse;margin:12px 0;max-width:100%}}th,td{{border:1px solid #53606d;padding:6px;text-align:left}}th{{background:#253441}}.route{{fill:none;stroke:#89919a;stroke-width:2}}.executed{{fill:none;stroke:#f59e0b;stroke-width:4;stroke-dasharray:8 5}}.unknown{{fill:#666;opacity:.2}}pre{{white-space:pre-wrap}}</style>
+    trace_script=json.dumps(trace,ensure_ascii=True).replace('<','\\u003c')
+    inspector='''<section id="decision-inspector" aria-live="polite"><h3>Decision inspector</h3><p>Choose a route station or obstacle on the map or in the station table.</p><pre id="decision-inspector-data">No station selected.</pre></section>
+<script type="application/json" id="evaluator-trace-data">'''+trace_script+'''</script>
+<script>(function(){
+const trace=JSON.parse(document.getElementById('evaluator-trace-data').textContent);
+const output=document.getElementById('decision-inspector-data');
+function inspect(target){
+  const kind=target.dataset.inspectKind, index=Number(target.dataset.index||0);
+  let station=null, obstacle=null;
+  if(kind==='station') station=(trace.segments||[]).find(s=>Number(s.index)===index)||(trace.segments||[])[index]||null;
+  if(kind==='obstacle') obstacle=(trace.observedObstacles||[])[index]||null;
+  if(kind==='blocked-obstacle'){
+    const matching=(trace.segments||[]).find(s=>s.obstacleIdentity===trace.obstacleIdentity&&s.obstacleBounds);
+    obstacle=matching?{identity:matching.obstacleIdentity,bounds:matching.obstacleBounds,source:'retained on blocked evaluator station'}:null;
+    station=matching||null;
+  }
+  if(obstacle&& !station) station=(trace.segments||[]).find(s=>s.obstacleIdentity===obstacle.identity)||null;
+  const result={
+    selected:kind==='station'?'evaluator route station':'evaluator obstacle geometry',
+    evidenceType:'Authoritative VehicleAwareClearancePolicy evaluator decision',
+    plannerBeliefRelationship:'This view renders the independent evaluator record. Planner occupancy belief is a separate evidence source and does not establish clearance.',
+    decision:{runId:trace.runId,routeId:trace.routeId,decisionId:trace.decisionId,status:trace.status,reasonCode:trace.reasonCode,summary:trace.summary,decisionTick:trace.decisionTick,observationTick:trace.observationTick,observationAgeTicks:trace.observationAgeTicks??'UNKNOWN: age not recorded',maximumObservationAgeTicks:trace.maximumObservationAgeTicks??'UNKNOWN: limit not recorded',coordinateFrame:trace.coordinateFrame,units:trace.units},
+    station:station,
+    obstacle:obstacle,
+    envelope:{known:trace.envelopeKnown,version:trace.envelopeVersion,referenceEntityId:trace.envelopeReferenceEntityId,vehicleBoundingRadiusMeters:trace.vehicleBoundingRadiusMeters,collisionMarginMeters:trace.collisionMarginMeters,assemblyInventoryComplete:trace.envelopeAssemblyInventoryComplete,wheelCollisionExtentBounded:trace.envelopeWheelCollisionExtentBounded,articulationAndSuspensionBounded:trace.envelopeArticulationAndSuspensionBounded},
+    evaluatorGateInputs:{maximumStartPoseErrorMeters:trace.maximumStartPoseErrorMeters??'UNKNOWN: limit not recorded',trajectoryReferenceEntityId:trace.trajectoryReferenceEntityId??null,trajectoryDeviationBoundKnown:trace.trajectoryDeviationBoundKnown??false,trajectoryMaximumDeviationMeters:trace.trajectoryMaximumDeviationMeters??null,stoppingDistanceBoundKnown:trace.stoppingDistanceBoundKnown??false,trajectoryStoppingDistanceMeters:trace.trajectoryStoppingDistanceMeters??null,observationVehicleReferenceEntityId:trace.observationVehicleReferenceEntityId??null,observationVehicleReferencePositionKnown:trace.observationVehicleReferencePositionKnown??false,observationVehicleReferencePosition:trace.observationVehicleReferencePosition??null},
+    support:{status:trace.wheelSupportStatus,reason:trace.wheelSupportReason,verified:trace.supportVerified,capturedTick:trace.supportCapturedTick,evidenceSource:trace.supportEvidenceSource,confidence:trace.supportConfidence},
+    source:{observationSource:trace.observationSource,sourceBuildHash:trace.sourceBuildHash,sourceArtifactHash:trace.sourceArtifactHash,archiveEvidence:trace.archiveEvidence},
+    unknownRegions:trace.unknownRegions
+  };
+  output.textContent=JSON.stringify(result,null,2);
+}
+document.querySelectorAll('[data-inspect-kind]').forEach(target=>{
+  target.addEventListener('click',()=>inspect(target));
+  target.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();inspect(target);}});
+});
+})();</script>'''
+    return f'''<!doctype html><meta charset="utf-8"><title>Clearance trace</title><style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:20px}}svg{{background:#18222c;border:1px solid #53606d}}table{{border-collapse:collapse;margin:12px 0;max-width:100%}}th,td{{border:1px solid #53606d;padding:6px;text-align:left}}th{{background:#253441}}.route{{fill:none;stroke:#89919a;stroke-width:2}}.executed{{fill:none;stroke:#f59e0b;stroke-width:4;stroke-dasharray:8 5}}.unknown{{fill:#666;opacity:.2}}pre{{white-space:pre-wrap}}.inspect-target{{cursor:pointer}}.inspect-target:focus{{outline:2px solid #f5f5f5;outline-offset:2px}}.station-row:hover,.station-row:focus{{background:#344758}}#decision-inspector{{border:1px solid #53606d;padding:12px;margin-top:18px;max-width:880px}}#decision-inspector-data{{max-height:460px;overflow:auto}}</style>
 <h2>Evaluator decision: {status}</h2><p>Reason: <code>{reason}</code> · run {html.escape(str(trace.get('runId') or 'UNKNOWN'))} · tick {trace.get('decisionTick')} · {provenance}</p>
-<svg width="880" height="430" viewBox="0 0 880 430">{''.join(shapes)}<path class="route" d="{route}"/>{''.join(route_segments)}{execution_svg}{''.join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="#89919a"/>' for x,y in pp)}</svg>{execution_legend}
+<svg width="880" height="430" viewBox="0 0 880 430" role="img" aria-label="Evaluator route, swept bounds, and observed obstacles. Click a station or obstacle for details.">{''.join(shapes)}<path class="route" d="{route}"/>{''.join(route_segments)}{execution_svg}{''.join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="#89919a"/>' for x,y in pp)}</svg>{execution_legend}<p>Click a colored route segment, swept bound, obstacle, or station row to inspect its exact recorded evaluator evidence.</p>
 <h3>Width lower-bound profile by route station</h3>{width_profile}{profile}
-<h3>Decision evidence</h3><pre>{html.escape(json.dumps({k:trace.get(k) for k in ('summary','obstacleIdentity','conflictSegment','minimumClearanceLowerBoundMeters','envelopeKnown','envelopeReferenceEntityId','envelopeVersion','vehicleBoundingRadiusMeters','collisionMarginMeters','envelopeAssemblyInventoryComplete','envelopeWheelCollisionExtentBounded','envelopeArticulationAndSuspensionBounded','supportVerified','supportCapturedTick','supportConfidence','supportEvidenceSource','wheelSupportStatus','wheelSupportReason','chassisClearanceStatus','chassisClearanceReason','chassisClearanceEvidenceSource','minimumChassisClearanceMeasuredMeters','minimumChassisClearanceLowerBoundMeters','minimumTreadSupportFraction','candidatePathPointsOmitted','freeVolumeRecordsOmitted','observedObstacleRecordsOmitted','segmentRecordsOmitted','unknownRegionRecordsOmitted','unknownRegions','lateralWidthProfile','executedPathEvidence','archiveEvidence','coordinateFrame','units','observationSource','observationTick','sourceBuildHash','sourceArtifactHash','segments')},indent=2))}</pre>'''
+<h3>Decision evidence</h3><pre>{html.escape(json.dumps({k:trace.get(k) for k in ('summary','obstacleIdentity','conflictSegment','minimumClearanceLowerBoundMeters','envelopeKnown','envelopeReferenceEntityId','envelopeVersion','vehicleBoundingRadiusMeters','collisionMarginMeters','envelopeAssemblyInventoryComplete','envelopeWheelCollisionExtentBounded','envelopeArticulationAndSuspensionBounded','supportVerified','supportCapturedTick','supportConfidence','supportEvidenceSource','wheelSupportStatus','wheelSupportReason','chassisClearanceStatus','chassisClearanceReason','chassisClearanceEvidenceSource','minimumChassisClearanceMeasuredMeters','minimumChassisClearanceLowerBoundMeters','minimumTreadSupportFraction','candidatePathPointsOmitted','freeVolumeRecordsOmitted','observedObstacleRecordsOmitted','segmentRecordsOmitted','unknownRegionRecordsOmitted','unknownRegions','lateralWidthProfile','executedPathEvidence','archiveEvidence','coordinateFrame','units','observationSource','observationTick','sourceBuildHash','sourceArtifactHash','segments')},indent=2))}</pre>{inspector}'''
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('trace',type=Path);p.add_argument('output',type=Path);p.add_argument('--decision-id');a=p.parse_args()

@@ -957,6 +957,14 @@ namespace Voidwright.Core
         public string SchemaVersion = Schema;
         public string RunId, SessionId, FixtureId, Instance;
         public long GridId, ControllerId, DecisionTick, ObservationTick;
+        public long? ObservationAgeTicks, MaximumObservationAgeTicks;
+        public long? TrajectoryReferenceEntityId, ObservationVehicleReferenceEntityId;
+        public double MaximumStartPoseErrorMeters = double.NaN;
+        public bool TrajectoryDeviationBoundKnown, StoppingDistanceBoundKnown;
+        public double TrajectoryMaximumDeviationMeters = double.NaN;
+        public double TrajectoryStoppingDistanceMeters = double.NaN;
+        public TripwireVector3 ObservationVehicleReferencePosition;
+        public bool ObservationVehicleReferencePositionKnown;
         public string CoordinateFrame = "UNKNOWN: coordinate frame not supplied";
         public string Units = "meters";
         public string Candidate, Status, ReasonCode, Summary, ObservationSource;
@@ -1024,6 +1032,11 @@ namespace Voidwright.Core
                 SourceArtifactHash = input == null || string.IsNullOrWhiteSpace(input.SourceArtifactHash)
                     ? VehicleClearanceBuildInfo.SourceArtifactHash : input.SourceArtifactHash,
                 ObservationTick = decision.ObservationTick,
+                ObservationAgeTicks = input != null && decision.ObservationTick > 0 &&
+                    decision.ObservationTick <= input.CurrentTick
+                    ? (long?)(input.CurrentTick - decision.ObservationTick) : null,
+                MaximumObservationAgeTicks = input == null ? (long?)null : input.MaximumObservationAgeTicks,
+                MaximumStartPoseErrorMeters = input == null ? double.NaN : input.MaximumStartPoseErrorMeters,
                 EnvelopeVersion = decision.EnvelopeVersion,
                 ObstacleIdentity = decision.ObstacleIdentity,
                 ConflictSegment = decision.ConflictSegment,
@@ -1062,6 +1075,11 @@ namespace Voidwright.Core
                 }
                 if (input.Trajectory != null)
                 {
+                    trace.TrajectoryReferenceEntityId = input.Trajectory.ReferenceEntityId;
+                    trace.TrajectoryDeviationBoundKnown = input.Trajectory.DeviationBoundKnown;
+                    trace.TrajectoryMaximumDeviationMeters = input.Trajectory.MaximumDeviationMeters;
+                    trace.StoppingDistanceBoundKnown = input.Trajectory.StoppingDistanceBoundKnown;
+                    trace.TrajectoryStoppingDistanceMeters = input.Trajectory.StoppingDistanceMeters;
                     var pathCount = Math.Min(input.Trajectory.ReferencePath.Count, MaximumCandidatePathPoints);
                     for (var i = 0; i < pathCount; i++) trace.CandidatePath.Add(input.Trajectory.ReferencePath[i]);
                     trace.CandidatePathPointsOmitted = input.Trajectory.ReferencePath.Count - pathCount;
@@ -1069,6 +1087,10 @@ namespace Voidwright.Core
                 }
                 if (input.Observation != null)
                 {
+                    trace.ObservationVehicleReferenceEntityId = input.Observation.VehicleReferenceEntityId;
+                    trace.ObservationVehicleReferencePosition = input.Observation.VehicleReferencePosition;
+                    trace.ObservationVehicleReferencePositionKnown = input.Observation.VehicleReferenceEntityId > 0 &&
+                        input.Observation.VehicleReferencePosition.IsFinite;
                     trace.SupportCapturedTick = input.Observation.SupportCapturedTick;
                     var volumeCount = Math.Min(input.Observation.ObservedFreeVolumes.Count, MaximumFreeVolumeRecords);
                     for (var i = 0; i < volumeCount; i++)
@@ -1137,6 +1159,23 @@ namespace Voidwright.Core
             b.Append(",\"controllerId\":").Append(ControllerId.ToString(CultureInfo.InvariantCulture));
             b.Append(",\"decisionTick\":").Append(DecisionTick.ToString(CultureInfo.InvariantCulture));
             b.Append(",\"observationTick\":").Append(ObservationTick.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"observationAgeTicks\":").Append(ObservationAgeTicks.HasValue
+                ? ObservationAgeTicks.Value.ToString(CultureInfo.InvariantCulture) : "null");
+            b.Append(",\"maximumObservationAgeTicks\":").Append(MaximumObservationAgeTicks.HasValue
+                ? MaximumObservationAgeTicks.Value.ToString(CultureInfo.InvariantCulture) : "null");
+            Number(b, "maximumStartPoseErrorMeters", MaximumStartPoseErrorMeters);
+            Add(b, "trajectoryReferenceEntityId", TrajectoryReferenceEntityId.HasValue
+                ? TrajectoryReferenceEntityId.Value.ToString(CultureInfo.InvariantCulture) : null);
+            b.Append(",\"trajectoryDeviationBoundKnown\":").Append(TrajectoryDeviationBoundKnown ? "true" : "false");
+            Number(b, "trajectoryMaximumDeviationMeters", TrajectoryMaximumDeviationMeters);
+            b.Append(",\"stoppingDistanceBoundKnown\":").Append(StoppingDistanceBoundKnown ? "true" : "false");
+            Number(b, "trajectoryStoppingDistanceMeters", TrajectoryStoppingDistanceMeters);
+            Add(b, "observationVehicleReferenceEntityId", ObservationVehicleReferenceEntityId.HasValue
+                ? ObservationVehicleReferenceEntityId.Value.ToString(CultureInfo.InvariantCulture) : null);
+            b.Append(",\"observationVehicleReferencePositionKnown\":").Append(ObservationVehicleReferencePositionKnown ? "true" : "false");
+            b.Append(",\"observationVehicleReferencePosition\":");
+            if (ObservationVehicleReferencePositionKnown) Vector(b, ObservationVehicleReferencePosition);
+            else b.Append("null");
             Add(b, "coordinateFrame", CoordinateFrame); Add(b, "units", Units);
             b.Append(",\"gravityUpKnown\":").Append(GravityUpKnown ? "true" : "false").Append(",\"gravityUp\":"); Vector(b,GravityUp);
             Add(b, "routeId", RouteId); Add(b, "decisionId", DecisionId);
