@@ -616,3 +616,10 @@ regressions pass: Core 188/188 and Python 82/82. Replaying the exact archived
 `geometricTraversability=UNKNOWN`; the prefix hash matches the receipt. The
 archive still cannot establish current Red geometry or the root cause in the
 historical source revision.
+
+The local Space Engineers server SDK at
+`/home/alu52/.local/state/voidwright/tooling-20261015/server-sdk` was found and
+used for a source compile check after the earlier SDK lookup missed it. The
+Voidwright game project and packaged-script C# 6 compile check both pass with
+0 warnings and 0 errors. This validates compilation only; no artifact was
+staged or deployed, and no game/runtime session was started.
