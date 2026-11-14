@@ -147,8 +147,8 @@ present, but the exact source revision is not.
 
 | Candidate cause | Assessment from available evidence |
 | --- | --- |
-| A. Incorrect occupancy map | **Unknown.** The early route-invalid events include occupancy counters but no full hash-verified cell snapshot. Zero planner obstacle cells is not a free-space proof. |
-| B. Missing/stale observations | **Observed contributor.** The planner explicitly rejects footprint samples for unknown height; historical samples report no height source. Sensor freshness age is not logged in this schema. |
+| A. Incorrect occupancy map | **Unknown.** The replay confirms 0 planner obstacle cells in 12/13 early invalid-route records and 27 in 1/13, with no full hash-verified cell snapshot. Zero or partial obstacle cells are not a free-space proof. |
+| B. Missing/stale observations | **Observed contributor.** Across all 13 invalid-route records, footprint rejection counts include 1,662–7,939 unknown-height samples; each event has 64 terrain casts with 63–64 surface hits, and every record reports `goalKnown=False`. The 37/37 sensor-range set is valid but has no verified historical world transform or freshness age. The unavailable historical source prevents isolating which invalid input check was decisive. |
 | C. Overly conservative envelope | **Unknown.** The 1×1 planner-cell half footprint has no linked physical envelope. |
 | D. Turning constraints | **Observed downstream stress, not established as the early rejection cause.** 48.3% of guided samples are at steering saturation; early `input-invalid` records occur before valid guidance. |
 | E. Coordinate/geometry error | **Unknown.** The run logs local and world positions, but no verified transform links planner-local axes, historical camera bearings, and evaluator frame. |
@@ -370,8 +370,9 @@ or traversable ground without authoritative terrain data.
 
 ## Follow-up: invalid-route classification in archived replay (2026-11-14 UTC)
 
-Current `dev` is commit `641e435` (following stationary-observation receipt
-commit `846f451`). The archived failure replay now keeps logged `route=nopath`
+At that earlier milestone, `dev` was commit `641e435` (following
+stationary-observation receipt commit `846f451`). The archived failure replay
+keeps logged `route=nopath`
 and `routeValidation=input-invalid` distinct, assigns
 `failureClass=planner_input_invalid`, and carries
 `geometricTraversability=UNKNOWN` into the JSON and event inspector. This does
@@ -380,6 +381,19 @@ receipt-exact 1,133,503-byte prefix, all 13 events retained a matching receipt
 hash and received this classification; every pre-existing parsed field was
 unchanged. The full Python suite passed 81/81. The resulting artifact is under
 `artifacts/corridor-profiler-20261113/reverification-20261114-classification/`.
+
+## Follow-up: archived input-invalid evidence correlation (2026-11-14 UTC)
+
+The receipt-sized prefix was replayed again from the current checkout. All
+13/13 events retain `route=nopath` and `routeValidation=input-invalid`; all
+13/13 report `goalKnown=False`, valid ordered sensor ranges `37/37`, and 64
+terrain casts with 63–64 surface hits. Unknown-height footprint rejects range
+from 1,662 to 7,939. Planner obstacle-cell counts are zero in 12 records and
+27 in one; no event has a complete, hash-bound occupancy snapshot. These
+co-occurring deficiencies show that the planner did not establish a physically
+blocked corridor. They do not identify whether target validity, height
+coverage, occupancy, or another historical input gate was decisive; the exact
+source revision and verified camera transform are unavailable.
 
 The offline navigation result remains the previously measured synthetic
 narrow-gate case: baseline path 9.000 m versus the margin-aware 23.925 m detour
