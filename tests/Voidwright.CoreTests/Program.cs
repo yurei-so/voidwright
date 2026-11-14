@@ -112,6 +112,7 @@ static class Program
         Run("LAND detour preview screens the observed side and uses a real turning arc", LandDetourPreviewScreensObservedSide);
         Run("LAND hybrid route planner routes around a barrier with finite turning radius", LandHybridRoutePlannerRoutesAroundBarrier);
         Run("LAND planner result converts to a verified evaluator world trajectory", LandPlannerTrajectoryAdapterBindsWorldPath);
+        Run("LAND planner-to-evaluator synthetic loop detects occupancy disagreement", LandPlannerEvaluatorLoopDetectsOccupancyDisagreement);
         Run("LAND route search trace captures bounded exact planner inputs", LandRouteSearchInputTraceIsBoundedAndDeterministic);
         Run("full route validation rejects mixed or discontinuous segment evidence", LandRoute3DValidationRejectsMixedSegments);
         Run("LAND planner candidate alignment is exact-bound and diagnostic only", LandPlannerCandidateAlignmentIsBounded);
@@ -6500,6 +6501,60 @@ static class Program
             up, 9001, 0.1, 0.5);
         Check(!missing.Available && missing.Reason == "planner_route_missing_or_incomplete",
             "incomplete planner waypoint sequence produced an evaluator trajectory");
+    }
+
+    private static void LandPlannerEvaluatorLoopDetectsOccupancyDisagreement()
+    {
+        var barrier = new HashSet<LandRouteCell>();
+        for (var z = -3; z <= 3; z++) barrier.Add(new LandRouteCell(0, z));
+        var mapMargin = new LandRouteMotionContract { ClearanceMarginMeters = 0.15 };
+        var detour = LandHybridRoutePlanner.Plan(barrier,
+            -5, 0, Math.PI / 2, 5, 0, -12, 12, -12, 12, 1,
+            1.1, 1.1, 3, 1, 100000, 0, mapMargin);
+        Check(detour.Found && detour.Poses.Count > 2,
+            "synthetic planner did not find the expected barrier detour");
+
+        var origin = new TripwireVector3(0, 0, 0);
+        var axisX = new TripwireVector3(1, 0, 0);
+        var axisZ = new TripwireVector3(0, 0, 1);
+        var up = new TripwireVector3(0, 1, 0);
+        var detourTrajectory = LandPlannerTrajectoryAdapter.Build(detour, origin,
+            axisX, axisZ, up, 1003, 0, 0.25);
+        Check(detourTrajectory.Available,
+            "synthetic detour could not be bound to the evaluator's world trajectory");
+        var detourInput = TripwireInput(detourTrajectory.Trajectory, 1.1);
+        detourInput.Envelope.CollisionMarginMeters = 0;
+        detourInput.RouteId = "synthetic-red-route-001";
+        detourInput.CoordinateFrame = "synthetic red ground plane meters";
+        detourInput.Observation.Obstacles.Add(TripwireObstacleBox("synthetic-barrier",
+            -0.5, -2, -3.5, 0.5, 2, 3.5));
+        var detourDecision = VehicleAwareClearancePolicy.Evaluate(detourInput);
+        Check(detourDecision.Status == VehicleClearanceStatus.Blocked &&
+              detourDecision.ReasonCode == "swept_envelope_intersects_obstacle" &&
+              detourDecision.ConflictSegment == 6 &&
+              detourDecision.ObstacleIdentity == "synthetic-barrier",
+            "the evaluator did not expose its first swept-envelope conflict on the planner detour");
+
+        var missingPlannerObstacle = LandHybridRoutePlanner.Plan(new HashSet<LandRouteCell>(),
+            -5, 0, Math.PI / 2, 5, 0, -12, 12, -12, 12, 1,
+            0.55, 0.95, 3, 1, 100000);
+        Check(missingPlannerObstacle.Found && missingPlannerObstacle.Poses.Count >= 2,
+            "empty-map control did not produce a route across the omitted obstacle");
+        var straightTrajectory = LandPlannerTrajectoryAdapter.Build(missingPlannerObstacle,
+            origin, axisX, axisZ, up, 1003, 0, 0.25);
+        Check(straightTrajectory.Available,
+            "empty-map control route could not be bound to world space");
+        var straightInput = TripwireInput(straightTrajectory.Trajectory, 1.1);
+        straightInput.Envelope.CollisionMarginMeters = 0;
+        straightInput.RouteId = "synthetic-red-route-002";
+        straightInput.CoordinateFrame = "synthetic red ground plane meters";
+        straightInput.Observation.Obstacles.Add(TripwireObstacleBox("synthetic-barrier",
+            -0.5, -2, -3.5, 0.5, 2, 3.5));
+        var disagreement = VehicleAwareClearancePolicy.Evaluate(straightInput);
+        Check(disagreement.Status == VehicleClearanceStatus.Blocked &&
+              disagreement.ReasonCode == "swept_envelope_intersects_obstacle" &&
+              disagreement.ObstacleIdentity == "synthetic-barrier",
+            "authoritative evaluator failed to catch the obstacle omitted from planner occupancy");
     }
 
     private static void LandHybridRoutePlannerRoutesAroundBarrier()

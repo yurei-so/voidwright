@@ -778,3 +778,23 @@ compile pass with 0 warnings and 0 errors. This creates a checked core boundary
 for future same-run route evaluation, but no game producer calls the adapter
 yet and the Red clone still has no route receipt. No game or vehicle was
 started.
+
+## 2026-11-14: synthetic planner/evaluator disagreement replay
+
+The new end-to-end fixture runs `LandHybridRoutePlanner`, transforms its exact
+pose list through `LandPlannerTrajectoryAdapter`, then passes that trajectory
+to `VehicleAwareClearancePolicy` with synthetic 3D obstacle and support
+evidence. For a seven-cell planar barrier, the planner returns a detour, but
+the evaluator reports `swept_envelope_intersects_obstacle` at route segment 6
+against the matching synthetic barrier bounds. A control search with the same
+barrier omitted from planner occupancy returns a route that the evaluator also
+rejects against those 3D bounds. The test therefore proves the adapter carries
+the path into the authoritative evaluator and that evaluator disagreement is
+visible; it does not claim the planner route is traversable or identify the
+cause of any archived Red failure.
+
+This is a reproducible offline target for the next planner improvement: align
+the planner's bounded footprint model with the evaluator's conservative swept
+envelope without hiding the rejected segment. The full Core suite passes
+191/191, including this loop and the previous binding/coordinate regressions.
+No runtime was started and no vehicle moved.
