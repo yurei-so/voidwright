@@ -38,11 +38,19 @@ namespace Voidwright.Core
             var binding = first.ExpectedBinding;
             var routeId = first.RouteId;
             var coordinateFrame = first.CoordinateFrame;
-            var observationTick = first.Observation.CapturedTick;
-            var currentTick = first.CurrentTick;
+            var previousObservationTick = first.Observation.CapturedTick;
+            var previousCurrentTick = first.CurrentTick;
             var envelopeReference = first.Envelope.ReferenceEntityId;
             var envelopeVersion = first.Envelope.Version;
+            var envelopeRadius = first.Envelope.BoundingRadiusMeters;
+            var envelopeMargin = first.Envelope.CollisionMarginMeters;
+            var envelopeAssemblyComplete = first.Envelope.AssemblyInventoryComplete;
+            var envelopeWheelExtentBounded = first.Envelope.WheelCollisionExtentBounded;
+            var envelopeArticulationBounded = first.Envelope.ArticulationAndSuspensionBounded;
+            var observationSource = first.Observation.Source;
             var trajectoryReference = first.Trajectory.ReferenceEntityId;
+            var gravityUpKnown = first.Trajectory.GravityUpKnown;
+            var gravityUp = first.Trajectory.GravityUp;
 
             for (var index = 0; index < segmentCount; index++)
             {
@@ -53,15 +61,31 @@ namespace Voidwright.Core
                 { result.FirstUnverifiedSegment = index; result.Reason = "segment_evidence_or_route_identity_invalid"; return result; }
                 if (!binding.Matches(input.ExpectedBinding) ||
                     !Exact(routeId, input.RouteId) || !Exact(coordinateFrame, input.CoordinateFrame) ||
-                    input.Observation.CapturedTick != observationTick || input.CurrentTick != currentTick ||
                     input.Envelope.ReferenceEntityId != envelopeReference ||
                     !Exact(envelopeVersion, input.Envelope.Version) ||
-                    input.Trajectory.ReferenceEntityId != trajectoryReference)
+                    input.Envelope.BoundingRadiusMeters != envelopeRadius ||
+                    input.Envelope.CollisionMarginMeters != envelopeMargin ||
+                    input.Envelope.AssemblyInventoryComplete != envelopeAssemblyComplete ||
+                    input.Envelope.WheelCollisionExtentBounded != envelopeWheelExtentBounded ||
+                    input.Envelope.ArticulationAndSuspensionBounded != envelopeArticulationBounded ||
+                    !Exact(observationSource, input.Observation.Source) ||
+                    input.Trajectory.ReferenceEntityId != trajectoryReference ||
+                    input.Trajectory.GravityUpKnown != gravityUpKnown ||
+                    (gravityUpKnown && gravityUp.DistanceTo(input.Trajectory.GravityUp) > 0.000001))
                 {
                     result.FirstUnverifiedSegment = index;
-                    result.Reason = "segment_binding_route_or_snapshot_mismatch";
+                    result.Reason = "segment_binding_route_observation_or_envelope_mismatch";
                     return result;
                 }
+                if (index > 0 && (input.Observation.CapturedTick < previousObservationTick ||
+                    input.CurrentTick < previousCurrentTick))
+                {
+                    result.FirstUnverifiedSegment = index;
+                    result.Reason = "segment_observation_order_regressed";
+                    return result;
+                }
+                previousObservationTick = input.Observation.CapturedTick;
+                previousCurrentTick = input.CurrentTick;
                 if (index > 0)
                 {
                     var previous = exactSegmentInputs[index - 1].Trajectory.ReferencePath;

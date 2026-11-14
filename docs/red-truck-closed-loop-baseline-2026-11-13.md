@@ -739,18 +739,23 @@ private telemetry remains excluded from Git.
 
 The offline `LandRoute3DValidationPolicy` previously evaluated each segment
 independently and could aggregate traversable decisions even when the segment
-inputs belonged to different runs, routes, or observation snapshots, or when
+inputs belonged to different runs, routes, or observation sequences, or when
 the swept reference paths had a spatial gap. It now requires exact shared
 run/session/fixture/instance/grid/controller binding, route ID, coordinate
-frame, vehicle reference/version, and observation tick, plus contiguous segment
-endpoints within 0.01 m. Missing identities, non-finite points, mixed evidence,
-and gaps fail closed as UNKNOWN with the first unverified segment and a
-specific reason. This tightens the contract for future full-route planner to
-evaluator linkage; no production caller is wired to this aggregator yet.
+frame and observation source, non-regressing observation/current ticks, vehicle
+reference, identical envelope dimensions/version/completeness, and gravity
+basis, plus contiguous segment endpoints within 0.01 m. Each segment remains
+bound to its own fresh observed start pose; later route segments may use later
+ticks. The current input schema does not carry a shared snapshot hash. Missing
+identities, non-finite points, mixed evidence, out-of-order samples, and gaps
+fail closed as UNKNOWN with the first unverified segment and a specific reason.
+This tightens the contract for future full-route planner-to-evaluator linkage;
+no production caller is wired to this aggregator yet.
 
-The new regressions cover a valid contiguous route, cross-run and cross-route
-mixing, mismatched observation snapshots, and a 0.02 m path gap. The Voidwright
-Core suite passes 189/189; the mod project and packaged-script C# 6 compile
-each pass with 0 warnings and 0 errors; `git diff --check` passes. These are
-offline compile and policy results only. No game was started, no service was
-deployed, and no vehicle command was issued.
+The new regressions cover a valid contiguous route across fresh sequential
+ticks, cross-run and cross-route mixing, mismatched vehicle envelopes,
+out-of-order samples, and a 0.02 m path gap. The Voidwright Core suite passes
+189/189; the mod project and
+packaged-script C# 6 compile each pass with 0 warnings and 0 errors;
+`git diff --check` passes. These are offline compile and policy results only.
+No game was started, no service was deployed, and no vehicle command was issued.

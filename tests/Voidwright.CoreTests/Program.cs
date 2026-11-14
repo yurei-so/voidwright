@@ -6402,6 +6402,9 @@ static class Program
 
         var first = segment(0);
         var second = segment(1);
+        second.Observation.CapturedTick = 11;
+        second.Observation.SupportCapturedTick = 11;
+        second.CurrentTick = 11;
         var contiguous = LandRoute3DValidationPolicy.Evaluate(2,
             new[] { first, second });
         Check(contiguous.Status == VehicleClearanceStatus.Traversable &&
@@ -6415,7 +6418,7 @@ static class Program
             new[] { first, second });
         Check(mixedRun.Status == VehicleClearanceStatus.Unknown &&
               mixedRun.FirstUnverifiedSegment == 1 &&
-              mixedRun.Reason == "segment_binding_route_or_snapshot_mismatch",
+              mixedRun.Reason == "segment_binding_route_observation_or_envelope_mismatch",
             "per-segment valid sweeps from different runs were merged");
 
         second = segment(1);
@@ -6424,7 +6427,7 @@ static class Program
             new[] { first, second });
         Check(mixedRoute.Status == VehicleClearanceStatus.Unknown &&
               mixedRoute.FirstUnverifiedSegment == 1 &&
-              mixedRoute.Reason == "segment_binding_route_or_snapshot_mismatch",
+              mixedRoute.Reason == "segment_binding_route_observation_or_envelope_mismatch",
             "segments from different planned routes were merged");
 
         second = segment(1.02);
@@ -6434,15 +6437,27 @@ static class Program
               gap.FirstUnverifiedSegment == 1 && gap.Reason == "segment_path_discontinuous",
             "a spatial gap between exact segment sweeps was treated as covered");
 
-        second = segment(1);
-        second.Observation.CapturedTick++;
-        second.CurrentTick++;
-        var mixedSnapshot = LandRoute3DValidationPolicy.Evaluate(2,
+        second = TripwireInput(TripwirePath((1, 0, 0), (2, 0, 0)), 1.01);
+        second.RouteId = "route-bound-001";
+        second.CoordinateFrame = "synthetic world meters";
+        second.Observation.VehicleReferencePosition = first.Observation.VehicleReferencePosition;
+        var mixedEnvelope = LandRoute3DValidationPolicy.Evaluate(2,
             new[] { first, second });
-        Check(mixedSnapshot.Status == VehicleClearanceStatus.Unknown &&
-              mixedSnapshot.FirstUnverifiedSegment == 1 &&
-              mixedSnapshot.Reason == "segment_binding_route_or_snapshot_mismatch",
-            "segment sweeps from different observation snapshots were merged");
+        Check(mixedEnvelope.Status == VehicleClearanceStatus.Unknown &&
+              mixedEnvelope.FirstUnverifiedSegment == 1 &&
+              mixedEnvelope.Reason == "segment_binding_route_observation_or_envelope_mismatch",
+            "segments evaluated with different vehicle envelopes were merged");
+
+        second = segment(1);
+        second.Observation.CapturedTick = 9;
+        second.CurrentTick = 10;
+        second.Observation.SupportCapturedTick = 9;
+        var regressedObservation = LandRoute3DValidationPolicy.Evaluate(2,
+            new[] { first, second });
+        Check(regressedObservation.Status == VehicleClearanceStatus.Unknown &&
+              regressedObservation.FirstUnverifiedSegment == 1 &&
+              regressedObservation.Reason == "segment_observation_order_regressed",
+            "out-of-order segment evidence was merged into one route");
     }
 
     private static void LandHybridRoutePlannerRoutesAroundBarrier()
