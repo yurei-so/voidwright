@@ -265,3 +265,29 @@ route failures are tied to unknown terrain heights, while complete occupancy,
 swept collision geometry, and wheel-support evidence remain unavailable for
 that run. Neither archived replay nor the clone discovery establishes a real
 Red corridor clearance result or reliable navigation.
+
+## Follow-up: planner rejection pose overlay (2026-11-13)
+
+The offline planner-belief viewer now draws the exact first rejected sampled
+pose as a magenta crosshair, even when the rejection is against the route-map
+boundary and therefore has no occupied-cell identity. The marker comes from
+the planner's recorded local `(x,z,heading)` sample, expands the viewport when
+the sample lies outside the configured bounds, and is labeled as a planner
+sample rather than observed obstacle geometry. An occupied-cell outline is
+still shown only when the planner names a cell. This does not change route
+classification or clearance behavior.
+
+The boundary-rejection fixture confirms the pose marker is visible without an
+invented obstacle cell; planner viewer, evaluator viewer, archived replay, and
+synthetic navigation checks pass 24/24. The receipt-exact archived Red failure
+and route JSON replay outputs remain byte-identical to the prior verification
+artifacts (SHA-256 `251f9060f56d1ad2938532f3dff1c760f4b5acd30e32f977132f325c00d81fa1`
+and `3a00254a216862768aa072e925c361a9644352e5acbb7bfb0107feba99654225`). New
+outputs are under
+`artifacts/corridor-profiler-20261113/reverification-20261113-current/`.
+
+A current read-only Voidwright snapshot check still reports that the configured
+snapshot file is absent; listing Agent Cores consequently fails with that
+same missing-snapshot condition. No live Red observation or evaluator receipt
+has become available. Real swept clearance, wheel support, and Red reliability
+remain unverified.

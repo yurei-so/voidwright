@@ -81,6 +81,13 @@ def render(path, input_id):
         poses.sort(key=lambda item: int(item.get("index", -1)))
     pose_complete = bool(result and result.get("status") == "found" and
                          len(poses) == int(result.get("waypoints", -1)))
+    reject_pose = None
+    try:
+        values = [float(value) for value in result.get("firstRejectPose", "").split(",")]
+        if len(values) == 3 and all(math.isfinite(value) for value in values):
+            reject_pose = values
+    except (AttributeError, TypeError, ValueError):
+        pass
 
     size = float(header["cellSizeMeters"])
     half_width = float(header["vehicleHalfWidthMeters"])
@@ -89,6 +96,8 @@ def render(path, input_id):
     points = [(x * size, z * size) for x, z in cells]
     points += [(float(header[k]), float(header[k2])) for k, k2 in (("startX", "startZ"), ("goalX", "goalZ"))]
     points += [(float(item["x"]), float(item["z"])) for item in poses]
+    if reject_pose is not None:
+        points.append((reject_pose[0], reject_pose[1]))
     if not points:
         raise ValueError("input trace contains no plottable map coordinates")
     lo_x = min(bounds[0], *(x for x, _ in points))
@@ -126,6 +135,16 @@ def render(path, input_id):
     if rejected_cell and len(rejected_cell) == 2:
         sx, sy = xy(rejected_cell[0] * size, rejected_cell[1] * size)
         rejected_shape = f'<rect class="rejected" x="{sx-half_cell:.1f}" y="{sy-half_cell:.1f}" width="{size*scale:.1f}" height="{size*scale:.1f}"><title>First planner-rejected occupied cell ({rejected_cell[0]}, {rejected_cell[1]})</title></rect>'
+    rejected_pose_shape = ""
+    if reject_pose is not None:
+        sx, sy = xy(reject_pose[0], reject_pose[1])
+        heading = html.escape(result.get("firstRejectPose", ""))
+        rejected_pose_shape = (
+            f'<g class="rejected-pose"><title>First rejected sampled pose x,z,headingRad={heading}; '
+            'location is a planner sample, not observed obstacle geometry</title>'
+            f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="8"/>'
+            f'<path d="M{sx-11:.1f},{sy:.1f} L{sx+11:.1f},{sy:.1f} '
+            f'M{sx:.1f},{sy-11:.1f} L{sx:.1f},{sy+11:.1f}"/></g>')
     route_path = ""
     footprint_shapes = []
     distance = 0.0
@@ -181,12 +200,12 @@ def render(path, input_id):
         y = 54
         profile_svg = f'<svg class="profile" viewBox="0 0 880 110" role="img" aria-label="Required vehicle width by route distance"><line x1="60" y1="{y}" x2="820" y2="{y}" stroke="#f5f5f5" stroke-width="4"/><text x="60" y="87">0 m</text><text x="760" y="87">{max_d:.1f} m</text><text x="60" y="25">{req}; available width UNKNOWN</text></svg>'
     return f'''<!doctype html><meta charset="utf-8"><title>LAND planner search {html.escape(input_id)}</title>
-<style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:22px}}svg{{background:#18222c;border:1px solid #53606d;max-width:100%}}.occupied{{fill:#e5484d;fill-opacity:.62;stroke:#e5484d}}.rejected{{fill:none;stroke:#ff52d9;stroke-width:3}}.route{{fill:none;stroke:#48a9ff;stroke-width:4}}.footprint{{fill:#48a9ff;fill-opacity:.12;stroke:#48a9ff;stroke-width:1;stroke-dasharray:4 3}}.start{{fill:#48a9ff}}.goal{{fill:#e5b84b}}.profile{{width:880px;height:110px}}.profile text{{fill:#eee;font:14px sans-serif}}pre{{white-space:pre-wrap}}</style>
+<style>body{{background:#111820;color:#eee;font:15px sans-serif;margin:22px}}svg{{background:#18222c;border:1px solid #53606d;max-width:100%}}.occupied{{fill:#e5484d;fill-opacity:.62;stroke:#e5484d}}.rejected{{fill:none;stroke:#ff52d9;stroke-width:3}}.rejected-pose{{fill:none;stroke:#ff52d9;stroke-width:2.5}}.route{{fill:none;stroke:#48a9ff;stroke-width:4}}.footprint{{fill:#48a9ff;fill-opacity:.12;stroke:#48a9ff;stroke-width:1;stroke-dasharray:4 3}}.start{{fill:#48a9ff}}.goal{{fill:#e5b84b}}.profile{{width:880px;height:110px}}.profile text{{fill:#eee;font:14px sans-serif}}pre{{white-space:pre-wrap}}</style>
 <h1>LAND planner-belief replay</h1><p>Run {run_id} · input {html.escape(input_id)} · {purpose} · grid {grid_id}</p>
 <p><strong>{outcome}</strong> · {html.escape(pose_note)}</p><p>Obstacle snapshot {html.escape(str(header.get('mapSnapshotId')))} · {html.escape(snapshot_reason)}. These are planner occupancy cells and are not 3D swept-clearance or wheel-support evidence.</p>
 <svg width="{width:.0f}" height="{height:.0f}" viewBox="0 0 {width:.0f} {height:.0f}" role="img" aria-label="Planner occupancy map and route">
-{''.join(cell_shapes)}{rejected_shape}<path class="route" d="{route_path}"/>{''.join(footprint_shapes)}<circle class="start" cx="{start[0]:.1f}" cy="{start[1]:.1f}" r="7"><title>Search start</title></circle><circle class="goal" cx="{goal[0]:.1f}" cy="{goal[1]:.1f}" r="7"><title>Search goal</title></circle></svg>
-<p>Blue: planner route and modeled vehicle envelope · red: cells treated as occupied by this planner · magenta outline: first planner-rejected occupied cell · yellow: goal. Map frame: local meters; cell size {size:g} m.</p><p>{first_reject}</p><p>{rejection_summary}</p>
+{''.join(cell_shapes)}{rejected_shape}<path class="route" d="{route_path}"/>{''.join(footprint_shapes)}{rejected_pose_shape}<circle class="start" cx="{start[0]:.1f}" cy="{start[1]:.1f}" r="7"><title>Search start</title></circle><circle class="goal" cx="{goal[0]:.1f}" cy="{goal[1]:.1f}" r="7"><title>Search goal</title></circle></svg>
+<p>Blue: planner route and modeled vehicle envelope · red: cells treated as occupied by this planner · magenta outline: first planner-rejected occupied cell · magenta crosshair: first rejected sampled pose (planner sample only, not observed geometry) · yellow: goal. Map frame: local meters; cell size {size:g} m.</p><p>{first_reject}</p><p>{rejection_summary}</p>
 <h2>Width by route distance</h2><p>{html.escape(profile_text)}</p>{profile_svg}
 <h2>Search parameters</h2><pre>{html.escape(json.dumps({k: header.get(k) for k in ('vehicleHalfWidthMeters','vehicleHalfLengthMeters','minimumTurningRadiusMeters','clearanceMarginMeters','startHeadingRadians','arrivalRadiusMeters','maximumExpandedStates','primitiveLengthMeters','motionContractProvided','forwardSupported','ordinaryReverseSupported','boundedRecoverySupported','maximumRecoveryMeters','maximumRouteMeters','obstacleCellCount','capturedObstacleCellCount','cellSnapshotComplete','obstacleCellsSha256')}, indent=2))}</pre>
 '''

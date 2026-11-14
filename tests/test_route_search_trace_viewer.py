@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -85,6 +86,26 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertIn("finite_radius_route_found_in_observed_map", page)
         self.assertIn("Rejected motion primitives", page)
         self.assertIn("occupied cells 105 · map bounds 0 · total 105", page)
+
+    def test_marks_map_boundary_rejection_pose_without_inventing_occupied_cell(self):
+        log = self.fixture_log()
+        text = log.read_text(encoding="utf-8").replace(
+            "firstReject=planner_occupied_cell firstRejectCell=0,1",
+            "firstReject=planner_map_bounds firstRejectCell=none",
+        ).replace("firstRejectPose=0.1,-2,0.2", "firstRejectPose=15,-15,0.2")
+        log.write_text(text, encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("class=\"rejected-pose\"", page)
+        self.assertIn("x,z,headingRad=15,-15,0.2", page)
+        self.assertIn("location is a planner sample, not observed obstacle geometry", page)
+        self.assertNotIn("First planner-rejected occupied cell (0, 1)", page)
+        self.assertIn("First planner rejection: planner_map_bounds", page)
+        dimensions = re.search(r'<svg width="([0-9.]+)" height="([0-9.]+)" viewBox="0 0 ([0-9.]+) ([0-9.]+)"', page)
+        marker = re.search(r'<g class="rejected-pose">.*?<circle cx="([0-9.]+)" cy="([0-9.]+)"', page)
+        self.assertIsNotNone(dimensions)
+        self.assertIsNotNone(marker)
+        self.assertTrue(0 <= float(marker.group(1)) <= float(dimensions.group(3)))
+        self.assertTrue(0 <= float(marker.group(2)) <= float(dimensions.group(4)))
 
     def test_legacy_route_result_keeps_missing_rejection_breakdown_unknown(self):
         log = self.fixture_log()

@@ -8,6 +8,8 @@ The cell set is planner belief derived from static support-grid blocks above the
 
 `land-global-route` and `land-forward-opportunity-result` link their result to `inputId`. The first planner collision rejection reports its sampled pose and, when an occupied cell caused it, the exact planner cell coordinate. It is a diagnostic of a rejected primitive, not proof that this cell alone explains a no-route result.
 
+The planner-belief viewer marks the first rejected sampled pose with a magenta crosshair, including map-boundary rejections that have no occupied cell. The crosshair is derived from the planner's recorded `(x,z,heading)` sample; it is not obstacle geometry or a clearance result. The occupied-cell outline remains a separate marker and appears only when the planner names that cell.
+
 Newer route-result records also split rejected motion primitives into `rejectedOccupiedCellPrimitives` and `rejectedMapBoundaryPrimitives`; their sum equals `rejectedCollisionPrimitives`. This distinguishes observed-map occupancy rejections from search-boundary rejections over the full search, rather than inferring the cause from the first rejected sample. Start-pose collision is reported separately and is not counted as a motion primitive. Older records render a missing split as `UNKNOWN`, not zero.
 
 The evaluator trace also records observation age and limit, maximum start-pose error, trajectory reference identity, deviation and stopping-distance bounds, and the observed vehicle reference identity/position. The viewer's station/obstacle inspector presents these as recorded gate inputs, or UNKNOWN when an older trace predates them.
