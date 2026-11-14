@@ -120,6 +120,18 @@ ranges remain raw ordered values and are not drawn as world-space geometry.
 The receipt-bound replay verifies both exact log digest and byte count. Width,
 3D swept clearance, and wheel support remain UNKNOWN.
 
+The event JSON now preserves `routeStatus=nopath` separately from
+`status=input-invalid` and labels these records `failureClass=planner_input_invalid`
+with `geometricTraversability=UNKNOWN`. The HTML summary and event inspector
+state that an invalid planner input is not a geometric proof that the corridor
+is blocked. Replaying the receipt-exact log prefix still yields 13 events and
+a matching receipt hash; all 13 carry this classification. Output is under
+`artifacts/corridor-profiler-20261113/reverification-20261114-classification/`.
+This is a reporting clarification only: route selection, height handling, and
+fail-closed geometry behavior are unchanged. The Python regression suite passes
+81/81, including checks for the two distinct statuses and UNKNOWN
+traversability.
+
 Replay command:
 
 ```sh
