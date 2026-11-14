@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PluginData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="GitHubPlugin">
+  <Id>voidwright-player-session-admission</Id>
+  <FriendlyName>Voidwright PlayerSession Admission Adapter</FriendlyName>
+  <Author>Runtime Roost</Author>
+  <Description>Exact-instance PlayerSession join admission. Does not disconnect connected players or control vehicles.</Description>
+  <Runtimes>CoreCLR</Runtimes>
+  <Platforms>Linux</Platforms>
+</PluginData>

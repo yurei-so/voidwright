@@ -1,0 +1,15 @@
+{
+  "schema": "vragecage.player-session-admission-plugin.v1",
+  "plugin_id": "voidwright-player-session-admission",
+  "entry_type": "Voidwright.PlayerSessionPlugin.PlayerSessionAdmissionPlugin",
+  "authority": "exact-instance-player-session-admission",
+  "capabilities": [
+    "exact-session-join-admission"
+  ],
+  "denied_capabilities": [
+    "disconnect-existing-players",
+    "actuator-control",
+    "movement",
+    "world-entity-mutation"
+  ]
+}

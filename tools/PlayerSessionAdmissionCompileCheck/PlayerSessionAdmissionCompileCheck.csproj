@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Voidwright.PlayerSessionAdmissionCompileCheck</AssemblyName>
+    <LangVersion>7.3</LangVersion>
+    <SpaceEngineersBin64 Condition="'$(SpaceEngineersBin64)' == ''">$(SPACE_ENGINEERS_BIN64)</SpaceEngineersBin64>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../PlayerSessionPlugin/PlayerSessionAdmissionGate.cs" Link="PlayerSessionPlugin/PlayerSessionAdmissionGate.cs" />
+    <Compile Include="../../PlayerSessionPlugin/PlayerSessionAdmissionWire.cs" Link="PlayerSessionPlugin/PlayerSessionAdmissionWire.cs" />
+    <Compile Include="../../PlayerSessionPlugin/PlayerSessionAdmissionPlugin.cs" Link="PlayerSessionPlugin/PlayerSessionAdmissionPlugin.cs" />
+    <Compile Include="../../Data/Scripts/Voidwright/Core/PlayerSessionJoinAdmissionPolicy.cs" Link="Core/PlayerSessionJoinAdmissionPolicy.cs" />
+    <Reference Include="Sandbox.Game" HintPath="$(SpaceEngineersBin64)/Sandbox.Game.dll" Private="false" />
+    <Reference Include="Sandbox.Common" HintPath="$(SpaceEngineersBin64)/Sandbox.Common.dll" Private="false" />
+    <Reference Include="VRage.Network" HintPath="$(SpaceEngineersBin64)/VRage.Network.dll" Private="false" />
+    <Reference Include="VRage.Game" HintPath="$(SpaceEngineersBin64)/VRage.Game.dll" Private="false" />
+    <Reference Include="VRage" HintPath="$(SpaceEngineersBin64)/VRage.dll" Private="false" />
+    <Reference Include="VRage.Library" HintPath="$(SpaceEngineersBin64)/VRage.Library.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="RequireExplicitGameSdk" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(SpaceEngineersBin64)/Sandbox.Game.dll')" Text="Pass SpaceEngineersBin64 pointing to the installed game SDK directory." />
+    <Error Condition="!Exists('$(SpaceEngineersBin64)/VRage.Network.dll')" Text="The selected game SDK is missing VRage.Network.dll." />
+  </Target>
+</Project>
