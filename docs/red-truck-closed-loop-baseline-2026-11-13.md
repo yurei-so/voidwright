@@ -176,20 +176,22 @@ present, but the exact source revision is not.
 
 ### 2026-11-14 offline follow-up
 
-- Added diagnostic-only per-segment Euclidean distance from the route
-  centerline to the nearest uncertainty-expanded obstacle box, plus residual
-  clearance after subtracting the evaluator's effective vehicle envelope.
-  Oriented obstacle projections retain their local orthonormal frame for this
-  measurement. The existing conservative intersection calculation and its
-  BLOCKED/UNKNOWN outcomes are unchanged.
-- The synthetic barrier replay still finds a planner detour and the evaluator
-  still blocks it at segment 6. The decision trace now records finite centerline
-  and residual envelope measurements for that segment. An oriented-cell test
-  independently checks its expected Euclidean distance and envelope residual.
-  These are synthetic measurements only, not Red geometry.
+- Added per-segment Euclidean distance from the route centerline to the nearest
+  uncertainty-expanded obstacle box, plus residual clearance after subtracting
+  the evaluator's effective bounding-sphere radius. Oriented obstacle
+  projections retain their local orthonormal frame. Invalid inventory geometry
+  leaves the measurement UNKNOWN.
+- The synthetic barrier replay now passes the planner detour under exact
+  segment-to-box distance versus the same enclosing sphere radius. Its
+  formerly rejected segment has +0.235912 m residual clearance; the minimum
+  along the complete synthetic route is +0.155677 m. The control route that
+  omits the obstacle remains BLOCKED against its actual box. This corrects an
+  AABB-expanded-sphere corner overestimate while retaining the conservative
+  bounding-sphere envelope. These are synthetic measurements only, not Red
+  geometry.
 - Verification: Core suite 191/191; mod build succeeded with zero warnings or
   errors; packaged C# 6 compile check succeeded with zero warnings or errors.
-  Local package SHA-256: `6d5d91e9a84e224d6f7824261a4c55c7391ff6508403e737c9d6d625516ec583`.
+  Local package SHA-256: `3b856eee2ae6bfc05aa38d9c8408dd204956d6de73422f19f54905675ac0ff4`.
   The package was not staged or loaded, and no game was launched.
 
 ## Evidence ladder and authorization
@@ -799,30 +801,30 @@ started.
 
 ## 2026-11-14: synthetic planner/evaluator disagreement replay
 
-The new end-to-end fixture runs `LandHybridRoutePlanner`, transforms its exact
-pose list through `LandPlannerTrajectoryAdapter`, then passes that trajectory
-to `VehicleAwareClearancePolicy` with synthetic 3D obstacle and support
-evidence. For a seven-cell planar barrier, the planner returns a detour, but
-the evaluator reports `swept_envelope_intersects_obstacle` at route segment 6
-against the matching synthetic barrier bounds. A control search with the same
-barrier omitted from planner occupancy returns a route that the evaluator also
-rejects against those 3D bounds. The test therefore proves the adapter carries
-the path into the authoritative evaluator and that evaluator disagreement is
-visible; it does not claim the planner route is traversable or identify the
-cause of any archived Red failure.
+The end-to-end fixture runs `LandHybridRoutePlanner`, transforms its exact pose
+list through `LandPlannerTrajectoryAdapter`, then passes that trajectory to
+`VehicleAwareClearancePolicy` with synthetic 3D obstacle and support evidence.
+The original evaluator's axis-aligned box expanded by the sphere radius
+reported `swept_envelope_intersects_obstacle` at route segment 6. The trace's
+exact centerline-to-box distance was 1.335912 m against a 1.1 m sphere radius,
+leaving +0.235912 m clearance at that segment. The whole detour's minimum
+residual margin was +0.155677 m. The evaluator now compares exact segment-to-box
+distance against that same conservative enclosing-sphere radius, so the
+synthetic detour is TRAVERSABLE. A control route with the obstacle omitted from
+planner occupancy still intersects the actual box and remains BLOCKED. This
+demonstrates a geometric over-block correction under this synthetic fixture;
+it does not identify the cause of any archived Red failure.
 
-A bounded sensitivity sweep on this same synthetic input used the evaluator's
-0.15 m collision margin. Planner padding 0.15 m found a 17.942 m route in 169
-expanded states, rejected at evaluator segment 5. Padding 0.20 m found a
-17.938 m route in 135 states, rejected at segment 6. Padding 0.25, 0.30, 0.40,
-and 0.50 m returned no route within the fixture bounds (13–20 states expanded).
-So a 5 cm increase alone does not resolve the evaluator's rejection under the
-current envelope/margin pairing, while larger padding eliminates this
-candidate route. These values characterize only this synthetic fixture.
+A bounded padding sensitivity sweep was run before the exact sphere-to-box
+correction, against the previous AABB-expanded evaluator. With 0.15 m evaluator
+margin, planner padding 0.15 m found a 17.942 m route in 169 expanded states
+and was rejected at segment 5; padding 0.20 m found 17.938 m in 135 states and
+was rejected at segment 6. Padding 0.25, 0.30, 0.40, and 0.50 m returned no
+route within fixture bounds. Those results characterize the superseded
+over-approximation and must not be read as current evaluator outcomes.
 
-This is a reproducible offline target for the next planner improvement: align
-the planner's bounded footprint model with the evaluator's conservative swept
-envelope without hiding the rejected segment or making search fail closed on
-this case. The full Core suite passes 191/191, including this loop and the
-previous binding/coordinate regressions. No runtime was started and no vehicle
-moved.
+The corrected fixture is a reproducible offline baseline for the next step:
+compare its enclosing-sphere result with measured articulated vehicle geometry
+and route-bound wheel support, then acquire the corresponding fresh Red
+evidence. The Core suite passes 191/191, including this loop and prior
+binding/coordinate regressions. No runtime was started and no vehicle moved.

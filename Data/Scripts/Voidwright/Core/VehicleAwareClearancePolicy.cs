@@ -337,9 +337,9 @@ namespace Voidwright.Core
 
     /// <summary>
     /// Fail-closed continuous segment check. A bounding sphere encloses body orientation changes;
-    /// the sphere is conservatively represented by an expanded AABB. Each linear path segment is
-    /// checked continuously by a slab intersection test, and an explicit deviation bound inflates
-    /// the sphere for curved/interpolated motion. Rays never create observed-free volumes.
+    /// each linear path segment is checked continuously against obstacle boxes using exact
+    /// segment-to-box distance, and an explicit deviation bound inflates the sphere for
+    /// curved/interpolated motion. Rays never create observed-free volumes.
     /// </summary>
     public static class VehicleAwareClearancePolicy
     {
@@ -495,18 +495,23 @@ namespace Voidwright.Core
                     var centerlineEnd = hasOrientedBounds ? obstacleEnd : points[segment + 1];
                     var centerlineDistance = SegmentToBoundsDistance(centerlineStart, centerlineEnd,
                         expandedObstacle);
-                    if (Finite(centerlineDistance) &&
-                        (!Finite(segmentEvidence.CenterlineToObstacleDistanceMeters) ||
-                         centerlineDistance < segmentEvidence.CenterlineToObstacleDistanceMeters))
+                    if (!Finite(centerlineDistance))
+                    {
+                        allSegmentsCovered = false;
+                        obstacleGeometryComplete = false;
+                        result.UnknownRegions.Add("segment-to-obstacle distance");
+                        continue;
+                    }
+                    if (!Finite(segmentEvidence.CenterlineToObstacleDistanceMeters) ||
+                        centerlineDistance < segmentEvidence.CenterlineToObstacleDistanceMeters)
                     {
                         segmentEvidence.CenterlineToObstacleDistanceMeters = centerlineDistance;
                         segmentEvidence.CenterlineToEnvelopeClearanceMeters = centerlineDistance - effectiveRadius;
                     }
-                    var intersects = hasOrientedBounds
-                        ? SegmentIntersectsBounds(obstacleStart, obstacleEnd,
-                            expandedObstacle.Expanded(effectiveRadius))
-                        : SegmentIntersectsBounds(points[segment], points[segment + 1],
-                            expandedObstacle.Expanded(effectiveRadius));
+                    // This is exact for the evaluator's enclosing sphere. Expanding the box by
+                    // the sphere radius and applying slab overlap instead compares against a
+                    // cube (L-infinity norm), which can reject corner clearances unnecessarily.
+                    var intersects = centerlineDistance <= effectiveRadius;
                     if (intersects)
                     {
                         if (!segmentBlocked)
@@ -811,19 +816,9 @@ namespace Voidwright.Core
             };
         }
 
-        private static bool SegmentIntersectsBounds(TripwireVector3 start, TripwireVector3 end, TripwireBounds bounds)
-        {
-            if (bounds == null || !bounds.IsValid || !start.IsFinite || !end.IsFinite) return false;
-            var tMinimum = 0.0;
-            var tMaximum = 1.0;
-            return ClipAxis(start.X, end.X - start.X, bounds.Minimum.X, bounds.Maximum.X, ref tMinimum, ref tMaximum) &&
-                   ClipAxis(start.Y, end.Y - start.Y, bounds.Minimum.Y, bounds.Maximum.Y, ref tMinimum, ref tMaximum) &&
-                   ClipAxis(start.Z, end.Z - start.Z, bounds.Minimum.Z, bounds.Maximum.Z, ref tMinimum, ref tMaximum);
-        }
-
-        // Diagnostic only. Find the Euclidean minimum between a line segment and an AABB by
-        // splitting the segment where each coordinate crosses a box face. Distance is quadratic
-        // on each interval, so its interval minimum is either an endpoint or the quadratic vertex.
+        // Find the Euclidean minimum between a line segment and an AABB by splitting the segment
+        // where each coordinate crosses a box face. Distance is quadratic on each interval, so its
+        // interval minimum is either an endpoint or the quadratic vertex.
         private static double SegmentToBoundsDistance(TripwireVector3 start, TripwireVector3 end,
             TripwireBounds bounds)
         {
@@ -893,18 +888,6 @@ namespace Voidwright.Core
             var dy = Math.Max(0, Math.Max(bounds.Minimum.Y - point.Y, point.Y - bounds.Maximum.Y));
             var dz = Math.Max(0, Math.Max(bounds.Minimum.Z - point.Z, point.Z - bounds.Maximum.Z));
             return dx * dx + dy * dy + dz * dz;
-        }
-
-        private static bool ClipAxis(double origin, double delta, double minimum, double maximum,
-            ref double tMinimum, ref double tMaximum)
-        {
-            if (Math.Abs(delta) < 1e-12) return origin >= minimum && origin <= maximum;
-            var first = (minimum - origin) / delta;
-            var second = (maximum - origin) / delta;
-            if (first > second) { var swap = first; first = second; second = swap; }
-            tMinimum = Math.Max(tMinimum, first);
-            tMaximum = Math.Min(tMaximum, second);
-            return tMinimum <= tMaximum;
         }
 
         private static double BoundsGapLowerBound(TripwireBounds left, TripwireBounds right)

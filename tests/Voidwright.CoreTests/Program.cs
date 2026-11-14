@@ -6536,18 +6536,27 @@ static class Program
         detourInput.Observation.Obstacles.Add(TripwireObstacleBox("synthetic-barrier",
             -0.5, -2, -3.5, 0.5, 2, 3.5));
         var detourDecision = VehicleAwareClearancePolicy.Evaluate(detourInput);
-        Check(detourDecision.Status == VehicleClearanceStatus.Blocked &&
-              detourDecision.ReasonCode == "swept_envelope_intersects_obstacle" &&
-              detourDecision.ConflictSegment == 6 &&
-              detourDecision.ObstacleIdentity == "synthetic-barrier",
-            "the evaluator did not expose its first swept-envelope conflict on the planner detour");
-        var conflictEvidence = detourDecision.DecisionTrace.Segments[detourDecision.ConflictSegment];
-        Check(!double.IsNaN(conflictEvidence.CenterlineToObstacleDistanceMeters) &&
-              !double.IsInfinity(conflictEvidence.CenterlineToObstacleDistanceMeters) &&
-              !double.IsNaN(conflictEvidence.CenterlineToEnvelopeClearanceMeters) &&
-              !double.IsInfinity(conflictEvidence.CenterlineToEnvelopeClearanceMeters) &&
+        var minimumDetourEnvelopeClearance = double.PositiveInfinity;
+        var allDetourMarginsMeasured = detourDecision.DecisionTrace.Segments.Count > 0;
+        foreach (var segment in detourDecision.DecisionTrace.Segments)
+        {
+            if (double.IsNaN(segment.CenterlineToEnvelopeClearanceMeters) ||
+                double.IsInfinity(segment.CenterlineToEnvelopeClearanceMeters))
+            { allDetourMarginsMeasured = false; break; }
+            minimumDetourEnvelopeClearance = Math.Min(minimumDetourEnvelopeClearance,
+                segment.CenterlineToEnvelopeClearanceMeters);
+        }
+        Check(detourDecision.DecisionTrace.Segments.Count > 6,
+            "synthetic detour changed before reaching the formerly rejected segment");
+        var formerlyRejectedSegment = detourDecision.DecisionTrace.Segments[6];
+        Check(detourDecision.Status == VehicleClearanceStatus.Traversable &&
+              detourDecision.ReasonCode == "swept_volume_and_support_verified" &&
+              allDetourMarginsMeasured &&
+              Math.Abs(formerlyRejectedSegment.CenterlineToEnvelopeClearanceMeters -
+                  0.23591248630981876) < 1e-9 &&
+              Math.Abs(minimumDetourEnvelopeClearance - 0.15567684638664425) < 1e-9 &&
               detourDecision.DecisionTrace.ToJson().Contains("\"centerlineToEnvelopeClearanceMeters\":"),
-            "the blocked segment did not report finite centerline and residual envelope margins");
+            "exact bounding-sphere evaluation did not accept the synthetic detour with measured positive margins");
 
         var missingPlannerObstacle = LandHybridRoutePlanner.Plan(new HashSet<LandRouteCell>(),
             -5, 0, Math.PI / 2, 5, 0, -12, 12, -12, 12, 1,
