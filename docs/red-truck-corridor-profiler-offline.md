@@ -10,6 +10,8 @@ The cell set is planner belief derived from static support-grid blocks above the
 
 The planner-belief viewer marks the first rejected sampled pose with a magenta crosshair, including map-boundary rejections that have no occupied cell. The crosshair is derived from the planner's recorded `(x,z,heading)` sample; it is not obstacle geometry or a clearance result. The occupied-cell outline remains a separate marker and appears only when the planner names that cell.
 
+Replay binding is exact-run as well as exact-input and plan ID. Occupancy snapshots from another run are not borrowed, and waypoint records must match the selected run and plan. A complete route requires unique, finite waypoint indices `0..N-1`; when records are missing or ambiguous, the viewer leaves gaps in the drawn path, omits the full-route distance profile, and labels it incomplete instead of connecting across missing poses.
+
 Newer route-result records also split rejected motion primitives into `rejectedOccupiedCellPrimitives` and `rejectedMapBoundaryPrimitives`; their sum equals `rejectedCollisionPrimitives`. This distinguishes observed-map occupancy rejections from search-boundary rejections over the full search, rather than inferring the cause from the first rejected sample. Start-pose collision is reported separately and is not counted as a motion primitive. Older records render a missing split as `UNKNOWN`, not zero.
 
 The evaluator trace also records observation age and limit, maximum start-pose error, trajectory reference identity, deviation and stopping-distance bounds, and the observed vehicle reference identity/position. The viewer's station/obstacle inspector presents these as recorded gate inputs, or UNKNOWN when an older trace predates them.

@@ -43,6 +43,7 @@ def parse_log(path):
 def _snapshot(header, headers, chunks):
     snapshot = next((item for item in headers.values()
                      if item.get("mapSnapshotId") == header.get("mapSnapshotId")
+                     and item.get("runId") == header.get("runId")
                      and item.get("obstacleCellsIncluded")), None)
     if snapshot is None:
         return [], False, "No obstacle-cell snapshot was captured for this map."
@@ -71,16 +72,63 @@ def render(path, input_id):
     if header is None:
         raise ValueError(f"inputId not found: {input_id}")
     cells, snapshot_complete, snapshot_reason = _snapshot(header, headers, chunks)
-    result_events = [(kind, fields) for kind, fields in events if fields.get("inputId") == input_id and
-                     kind in ("land-global-route", "land-forward-opportunity-result")]
+    result_candidates = [(kind, fields) for kind, fields in events
+                         if fields.get("inputId") == input_id and
+                         kind in ("land-global-route", "land-forward-opportunity-result")]
+    latest_result_candidate = result_candidates[-1] if result_candidates else None
+    result_events = ([latest_result_candidate]
+                     if latest_result_candidate and
+                     latest_result_candidate[1].get("run") == header.get("runId")
+                     else [])
     result_kind, result = result_events[-1] if result_events else (None, {})
+    if result_events:
+        result_binding_note = "Route result is bound to the selected input and run."
+    elif result_candidates:
+        result_binding_note = "Route result ignored: its run identity does not match the selected input."
+    else:
+        result_binding_note = "No route result was recorded for the selected input."
     poses = []
+    pose_sequence_issue = False
     if result_kind == "land-global-route" and result.get("planId"):
-        poses = [fields for kind, fields in events if kind == "land-global-route-pose" and
-                 fields.get("planId") == result["planId"]]
-        poses.sort(key=lambda item: int(item.get("index", -1)))
+        pose_candidates = [fields for kind, fields in events
+                           if kind == "land-global-route-pose" and
+                           fields.get("planId") == result["planId"]]
+        by_index = {}
+        duplicate_indices = set()
+        for item in pose_candidates:
+            if item.get("run") != result.get("run"):
+                continue
+            try:
+                index = int(item.get("index", ""))
+                coordinates = [float(item[name]) for name in ("x", "z", "headingRad")]
+            except (KeyError, TypeError, ValueError):
+                pose_sequence_issue = True
+                continue
+            if index < 0 or not all(math.isfinite(value) for value in coordinates):
+                pose_sequence_issue = True
+                continue
+            if index in duplicate_indices:
+                pose_sequence_issue = True
+                continue
+            if index in by_index:
+                pose_sequence_issue = True
+                duplicate_indices.add(index)
+                del by_index[index]
+                continue
+            by_index[index] = item
+        poses = [by_index[index] for index in sorted(by_index)]
+    try:
+        expected_waypoints = int(result.get("waypoints", ""))
+    except (TypeError, ValueError):
+        expected_waypoints = -1
+    pose_indices = []
+    try:
+        pose_indices = [int(item["index"]) for item in poses]
+    except (KeyError, TypeError, ValueError):
+        pose_sequence_issue = True
     pose_complete = bool(result and result.get("status") == "found" and
-                         len(poses) == int(result.get("waypoints", -1)))
+                         expected_waypoints > 0 and not pose_sequence_issue and
+                         pose_indices == list(range(expected_waypoints)))
     reject_pose = None
     try:
         values = [float(value) for value in result.get("firstRejectPose", "").split(",")]
@@ -150,15 +198,20 @@ def render(path, input_id):
     distance = 0.0
     profile_rows = []
     last = None
+    previous_index = None
     for item in poses:
         x, z, heading = float(item["x"]), float(item["z"]), float(item["headingRad"])
         sx, sy = xy(x, z)
-        route_path += ("M" if not route_path else " L") + f"{sx:.1f},{sy:.1f}"
+        index = int(item["index"])
+        command = "L" if previous_index is not None and index == previous_index + 1 else "M"
+        route_path += (" " if route_path else "") + f"{command}{sx:.1f},{sy:.1f}"
         footprint_shapes.append(f'<polygon class="footprint" points="{polygon(x,z,heading)}"><title>Planner vehicle envelope at pose {item.get("index")}</title></polygon>')
-        if last is not None:
+        if last is not None and index == previous_index + 1 and pose_complete:
             distance += math.hypot(x-last[0], z-last[1])
-        profile_rows.append((distance, 2 * half_width))
+        if pose_complete:
+            profile_rows.append((distance, 2 * half_width))
         last = (x,z)
+        previous_index = index
     start = xy(float(header["startX"]), float(header["startZ"]))
     goal = xy(float(header["goalX"]), float(header["goalZ"]))
     width = max(880, left + span_x * scale + 40)
@@ -169,9 +222,10 @@ def render(path, input_id):
         reason = html.escape(result.get("reason", "UNKNOWN"))
         outcome = f"{result_kind}: {status} · {reason}"
     else:
-        outcome = "No linked route result was recorded."
+        outcome = html.escape(result_binding_note)
     if result.get("status") == "found" and not pose_complete:
-        pose_note = "Route pose telemetry is incomplete; line shown only for captured poses."
+        pose_note = ("Route pose telemetry is incomplete or ambiguous; only consecutive, exact-run "
+                     "pose indices are connected and the full-route distance profile is UNKNOWN.")
     elif pose_complete:
         pose_note = "All reported route poses are present."
     else:

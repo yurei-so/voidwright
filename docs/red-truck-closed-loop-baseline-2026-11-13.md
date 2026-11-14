@@ -291,3 +291,21 @@ snapshot file is absent; listing Agent Cores consequently fails with that
 same missing-snapshot condition. No live Red observation or evaluator receipt
 has become available. Real swept clearance, wheel support, and Red reliability
 remain unverified.
+
+## Follow-up: replay identity and waypoint continuity (2026-11-13)
+
+The planner-belief replay now binds the selected route result to both its
+`inputId` and run ID, occupancy snapshots to the same run and map snapshot, and
+waypoint samples to the result's run and plan ID. A complete route requires
+unique finite indices from zero through the reported waypoint count. Missing,
+duplicate, malformed, or cross-run waypoint samples cannot create a continuous
+full-route line or a full-route distance profile; only adjacent captured
+indices are joined. This is visualization/replay validation only and does not
+change planner decisions.
+
+Regression coverage includes mismatched result runs, foreign-run occupancy
+snapshots and waypoint samples, missing indices, and duplicate indices. The
+full Python suite passes 74/74. The read-only Voidwright snapshot endpoint was
+checked again and still reports the configured snapshot absent; Agent Core
+listing returns the same missing-file condition. No live Red data, service
+change, or vehicle operation occurred.

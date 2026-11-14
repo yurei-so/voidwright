@@ -107,6 +107,57 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertTrue(0 <= float(marker.group(1)) <= float(dimensions.group(3)))
         self.assertTrue(0 <= float(marker.group(2)) <= float(dimensions.group(4)))
 
+    def test_ignores_route_result_with_mismatched_run_identity(self):
+        log = self.fixture_log()
+        text = log.read_text(encoding="utf-8").replace(
+            "type=land-global-route run=run grid=7",
+            "type=land-global-route run=other-run grid=7",
+        )
+        log.write_text(text, encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("Route result ignored: its run identity does not match the selected input.", page)
+        self.assertNotIn("land-global-route: found", page)
+        self.assertNotIn('class="footprint"', page)
+
+    def test_does_not_borrow_waypoints_from_another_run_with_same_plan_id(self):
+        log = self.fixture_log()
+        lines = []
+        for line in log.read_text(encoding="utf-8").splitlines():
+            if "type=land-global-route-pose" in line:
+                line = line.replace("run=run ", "run=other-run ")
+            lines.append(line)
+        log.write_text("\n".join(lines), encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("full-route distance profile is UNKNOWN", page)
+        self.assertNotIn('class="footprint"', page)
+        route = re.search(r'<path class="route" d="([^"]*)"', page).group(1)
+        self.assertEqual(route, "")
+
+    def test_incomplete_pose_indices_are_not_connected_or_profiled_as_a_full_route(self):
+        log = self.fixture_log()
+        text = "\n".join(line for line in log.read_text(encoding="utf-8").splitlines()
+                           if "type=land-global-route-pose" not in line or "index=1 " not in line)
+        log.write_text(text, encoding="utf-8")
+        page = render(log, "run:input:2")
+        route = re.search(r'<path class="route" d="([^"]*)"', page).group(1)
+        self.assertTrue(route.startswith("M"))
+        self.assertNotIn(" L", route)
+        self.assertIn("full-route distance profile is UNKNOWN", page)
+        self.assertIn("No route stations to profile", page)
+
+    def test_duplicate_pose_indices_make_the_path_ambiguous(self):
+        log = self.fixture_log()
+        text = log.read_text(encoding="utf-8")
+        duplicated = next(line for line in text.splitlines()
+                          if "type=land-global-route-pose" in line and "index=1 " in line)
+        log.write_text(text + "\n" + duplicated, encoding="utf-8")
+        page = render(log, "run:input:2")
+        route = re.search(r'<path class="route" d="([^"]*)"', page).group(1)
+        self.assertTrue(route.startswith("M"))
+        self.assertNotIn(" L", route)
+        self.assertIn("incomplete or ambiguous", page)
+        self.assertIn("full-route distance profile is UNKNOWN", page)
+
     def test_legacy_route_result_keeps_missing_rejection_breakdown_unknown(self):
         log = self.fixture_log()
         text = log.read_text(encoding="utf-8")
@@ -123,6 +174,28 @@ class RouteSearchTraceViewerTests(unittest.TestCase):
         self.assertIn("Partial or hash-mismatched planner occupancy snapshot", page)
         page = render(self.fixture_log(bad_hash=True), "run:input:2")
         self.assertIn("Partial or hash-mismatched planner occupancy snapshot", page)
+
+    def test_does_not_borrow_occupancy_snapshot_from_another_run(self):
+        log = self.fixture_log()
+        cells = [(-1, 1), (0, 1), (1, 1)]
+        canonical = "".join(f"{x},{z}\n" for x, z in sorted(cells)).encode()
+        foreign_header = header("other:input:1", True, len(cells),
+                                hashlib.sha256(canonical).hexdigest(), 1, True)
+        foreign_header["runId"] = "other-run"
+        lines = [line for line in log.read_text(encoding="utf-8").splitlines()
+                 if "run:input:1" not in line]
+        lines.extend([
+            "Voidwright evidence: type=land-route-search-input data=" + json.dumps(foreign_header),
+            "Voidwright evidence: type=land-route-search-input data=" + json.dumps({
+                "schema": "voidwright.land-route-search-input.v1", "recordType": "obstacleCells",
+                "inputId": "other:input:1", "chunkIndex": 0, "chunkCount": 1,
+                "cells": cells,
+            }),
+        ])
+        log.write_text("\n".join(lines), encoding="utf-8")
+        page = render(log, "run:input:2")
+        self.assertIn("No obstacle-cell snapshot was captured for this map.", page)
+        self.assertNotIn("Complete cell snapshot; its hash matches", page)
 
     def test_rejects_unknown_search_input(self):
         with self.assertRaisesRegex(ValueError, "inputId not found"):
