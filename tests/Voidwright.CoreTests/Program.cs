@@ -145,6 +145,7 @@ static class Program
         Run("tripwire rejects unbounded wheel and suspension articulation", TripwireRejectsUnboundedArticulation);
         Run("tripwire rejects stale or mismatched observations", TripwireRejectsStaleAndMismatchedEvidence);
         Run("corridor profiler fixtures preserve evaluator classifications", CorridorProfilerDecisionFixtures);
+        Run("clearance traces carry package provenance with explicit source overrides", ClearanceTraceCarriesBuildProvenance);
         Run("clearance traces cap captured geometry and preserve truncation receipts", ClearanceTraceCaptureBoundsEvidence);
         Run("clearance trace recorder samples changes and bounds run output", ClearanceTraceRecorderIsBounded);
         Run("tripwire marks fully observed supported path traversable", TripwireAllowsVerifiedPath);
@@ -5584,6 +5585,23 @@ static class Program
             "captured geometry was not bounded or omitted records did not remain explicit");
         Check(Encoding.UTF8.GetByteCount(trace.ToJson()) <= VehicleClearanceDecisionTraceRecorder.DefaultMaximumPayloadBytes,
             "bounded evaluator trace exceeded the recorder's default payload cap on the stress fixture");
+    }
+
+    private static void ClearanceTraceCarriesBuildProvenance()
+    {
+        var input = TripwireInput(TripwirePath((0,0,0),(1,0,0)), 0.5);
+        var packaged = VehicleAwareClearancePolicy.Evaluate(input).DecisionTrace;
+        Check(packaged.SourceBuildHash == VehicleClearanceBuildInfo.SourceBuildHash &&
+              packaged.SourceArtifactHash == VehicleClearanceBuildInfo.SourceArtifactHash,
+            "trace did not use the package's generated provenance or explicit UNKNOWN source defaults");
+
+        input.SourceBuildHash = "git:fixture-1234567";
+        input.SourceArtifactHash = "sha256:fixture-artifact";
+        var overridden = VehicleAwareClearancePolicy.Evaluate(input).DecisionTrace;
+        Check(overridden.SourceBuildHash == input.SourceBuildHash &&
+              overridden.SourceArtifactHash == input.SourceArtifactHash &&
+              overridden.ToJson().Contains("\"sourceArtifactHash\":\"sha256:fixture-artifact\""),
+            "explicit caller provenance was not retained in the serialized evaluator trace");
     }
 
     private static void WheelSupportCoverageIsConservative()

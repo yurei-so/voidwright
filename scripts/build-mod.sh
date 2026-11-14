@@ -46,6 +46,8 @@ if [[ "$lab_build" == "1" ]]; then
 fi
 cp "$repo_dir/modinfo.sbmi" "$package_dir/modinfo.sbmi"
 cp "$integration_file" "$package_dir/vragecage.integration.json"
+source_revision="$(git -C "$repo_dir" rev-parse HEAD)"
+python3 "$repo_dir/tools/generate_build_provenance.py" "$package_dir" "$source_revision"
 
 # Magnetar compiles the packaged in-game scripts as C# 6. Keep the exact
 # stageable source set inside that language boundary before publishing it.

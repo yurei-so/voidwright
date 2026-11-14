@@ -1019,8 +1019,10 @@ namespace Voidwright.Core
                 Summary = decision.Summary,
                 ObservationSource = decision.ObservationSource,
                 CoordinateFrame = input == null || string.IsNullOrWhiteSpace(input.CoordinateFrame) ? "UNKNOWN: coordinate frame not supplied" : input.CoordinateFrame,
-                SourceBuildHash = input == null || string.IsNullOrWhiteSpace(input.SourceBuildHash) ? "UNKNOWN: build provenance not supplied at evaluator boundary" : input.SourceBuildHash,
-                SourceArtifactHash = input == null || string.IsNullOrWhiteSpace(input.SourceArtifactHash) ? "UNKNOWN: source artifact hash not supplied at evaluator boundary" : input.SourceArtifactHash,
+                SourceBuildHash = input == null || string.IsNullOrWhiteSpace(input.SourceBuildHash)
+                    ? VehicleClearanceBuildInfo.SourceBuildHash : input.SourceBuildHash,
+                SourceArtifactHash = input == null || string.IsNullOrWhiteSpace(input.SourceArtifactHash)
+                    ? VehicleClearanceBuildInfo.SourceArtifactHash : input.SourceArtifactHash,
                 ObservationTick = decision.ObservationTick,
                 EnvelopeVersion = decision.EnvelopeVersion,
                 ObstacleIdentity = decision.ObstacleIdentity,
