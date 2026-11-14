@@ -175,6 +175,12 @@ class ClearanceTraceViewerTests(unittest.TestCase):
             "globalPlannerMapSnapshotId": "run-1:map:9:tick:90",
             "globalPlannerStatus": "FOUND",
             "globalPlannerRelation": "same-run cached global-plan context only; target equivalence UNKNOWN",
+            "globalPlannerCandidateAlignmentStatus": "ALIGNED",
+            "globalPlannerCandidateAlignmentReason": "evaluator candidate aligns with the next planner waypoint",
+            "globalPlannerCandidateHeadingDeltaRadians": 0.1,
+            "globalPlannerNextWaypointIndex": 1,
+            "globalPlannerNextWaypointKnown": True,
+            "globalPlannerNextWaypointWorld": {"x": 3, "y": 0, "z": 0},
         }
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "game.log"
@@ -203,6 +209,8 @@ class ClearanceTraceViewerTests(unittest.TestCase):
         self.assertIn('class="planner-route"', page)
         self.assertIn("cyan dashed: global planner route (planner belief only)", page)
         self.assertIn("target equivalence and full-route evaluator coverage remain UNKNOWN", page)
+        self.assertIn("Immediate planner-waypoint/candidate alignment: ALIGNED (5.7°)", page)
+        self.assertIn("not a clearance or permission result", page)
         self.assertIn("World transform MATCH (3/3 poses; axis basis MATCH; tolerance 0.0001 m)", page)
 
     def test_does_not_overlay_global_plan_when_pose_world_transform_mismatches(self):

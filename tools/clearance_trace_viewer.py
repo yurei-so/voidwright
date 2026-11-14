@@ -111,6 +111,11 @@ def _attach_global_plan_context(trace, route_results, route_poses, route_inputs)
         'status': result.get('status', 'UNKNOWN') if result else 'UNKNOWN',
         'reason': result.get('reason', 'UNKNOWN') if result else 'UNKNOWN',
         'targetWorld': _world_point(result.get('targetWorld')) if result else None,
+        'candidateAlignmentStatus': trace.get('globalPlannerCandidateAlignmentStatus', 'UNKNOWN'),
+        'candidateAlignmentReason': trace.get('globalPlannerCandidateAlignmentReason', 'UNKNOWN: no alignment diagnostic'),
+        'candidateHeadingDeltaRadians': trace.get('globalPlannerCandidateHeadingDeltaRadians'),
+        'nextWaypointIndex': trace.get('globalPlannerNextWaypointIndex', -1),
+        'nextWaypointWorld': trace.get('globalPlannerNextWaypointWorld'),
         'poseCountExpected': expected,
         'poseCountCaptured': captured_pose_count,
         'complete': complete,
@@ -347,10 +352,27 @@ def render(trace):
                         f'{world_transform.get("toleranceMeters", "UNKNOWN")} m.')
     elif global_plan and not global_plan.get('gridMatches'):
         planner_note = 'Global planner path withheld: planner grid does not match the evaluator trace grid.'
+    if global_plan.get('bindingMatches'):
+        alignment_status = html.escape(str(global_plan.get('candidateAlignmentStatus', 'UNKNOWN')))
+        alignment_reason = html.escape(str(global_plan.get('candidateAlignmentReason', 'UNKNOWN: no alignment diagnostic')))
+        try:
+            delta = float(global_plan.get('candidateHeadingDeltaRadians'))
+        except (TypeError, ValueError):
+            delta = float('nan')
+        if math.isfinite(delta):
+            alignment_note = (f'Immediate planner-waypoint/candidate alignment: {alignment_status} '
+                              f'({math.degrees(delta):.1f}°); {alignment_reason}. This is directional context, '
+                              'not a clearance or permission result.')
+        else:
+            alignment_note = (f'Immediate planner-waypoint/candidate alignment: {alignment_status}; '
+                              f'{alignment_reason}. This is directional context, not a clearance or permission result.')
+    else:
+        alignment_note = ('Immediate planner-waypoint/candidate alignment: UNKNOWN because exact same-run '
+                          'planner bindings are not verified.')
     execution_legend=('<p>Green: evaluator-clear with support verified · yellow: narrow · red: evaluator blocked · gray dashed: UNKNOWN · '
                       'cyan dashed: global planner route (planner belief only) · orange dashed: executed. '+
                       html.escape(str(trace.get('executedPathEvidence','Executed trajectory was not recorded.'))) + '</p><p>' +
-                      html.escape(planner_note) + '</p>')
+                      html.escape(planner_note) + '</p><p>' + alignment_note + '</p>')
     trace_script=json.dumps(trace,ensure_ascii=True).replace('<','\\u003c')
     inspector='''<section id="decision-inspector" aria-live="polite"><h3>Decision inspector</h3><p>Choose a route station or obstacle on the map or in the station table.</p><pre id="decision-inspector-data">No station selected.</pre></section>
 <script type="application/json" id="evaluator-trace-data">'''+trace_script+'''</script>
@@ -372,7 +394,7 @@ function inspect(target){
     selected:kind==='station'?'evaluator route station':'evaluator obstacle geometry',
     evidenceType:'Authoritative VehicleAwareClearancePolicy evaluator decision',
     plannerBeliefRelationship:'This view renders the independent evaluator record. Planner occupancy belief is a separate evidence source and does not establish clearance.',
-    decision:{runId:trace.runId,routeId:trace.routeId,decisionId:trace.decisionId,status:trace.status,reasonCode:trace.reasonCode,summary:trace.summary,decisionTick:trace.decisionTick,observationTick:trace.observationTick,observationAgeTicks:trace.observationAgeTicks??'UNKNOWN: age not recorded',maximumObservationAgeTicks:trace.maximumObservationAgeTicks??'UNKNOWN: limit not recorded',coordinateFrame:trace.coordinateFrame,units:trace.units,globalPlannerPlanId:trace.globalPlannerPlanId??'UNKNOWN',globalPlannerInputId:trace.globalPlannerInputId??'UNKNOWN',globalPlannerMapSnapshotId:trace.globalPlannerMapSnapshotId??'UNKNOWN',globalPlannerStatus:trace.globalPlannerStatus??'UNKNOWN',globalPlannerRelation:trace.globalPlannerRelation??'UNKNOWN',globalPlannerRoute:trace.globalPlannerRoute??null},
+    decision:{runId:trace.runId,routeId:trace.routeId,decisionId:trace.decisionId,status:trace.status,reasonCode:trace.reasonCode,summary:trace.summary,decisionTick:trace.decisionTick,observationTick:trace.observationTick,observationAgeTicks:trace.observationAgeTicks??'UNKNOWN: age not recorded',maximumObservationAgeTicks:trace.maximumObservationAgeTicks??'UNKNOWN: limit not recorded',coordinateFrame:trace.coordinateFrame,units:trace.units,globalPlannerPlanId:trace.globalPlannerPlanId??'UNKNOWN',globalPlannerInputId:trace.globalPlannerInputId??'UNKNOWN',globalPlannerMapSnapshotId:trace.globalPlannerMapSnapshotId??'UNKNOWN',globalPlannerStatus:trace.globalPlannerStatus??'UNKNOWN',globalPlannerRelation:trace.globalPlannerRelation??'UNKNOWN',globalPlannerCandidateAlignmentStatus:trace.globalPlannerCandidateAlignmentStatus??'UNKNOWN',globalPlannerCandidateAlignmentReason:trace.globalPlannerCandidateAlignmentReason??'UNKNOWN',globalPlannerCandidateHeadingDeltaRadians:trace.globalPlannerCandidateHeadingDeltaRadians??'UNKNOWN',globalPlannerNextWaypointIndex:trace.globalPlannerNextWaypointIndex??'UNKNOWN',globalPlannerNextWaypointWorld:trace.globalPlannerNextWaypointWorld??null,globalPlannerRoute:trace.globalPlannerRoute??null},
     station:station,
     obstacle:obstacle,
     envelope:{known:trace.envelopeKnown,version:trace.envelopeVersion,referenceEntityId:trace.envelopeReferenceEntityId,vehicleBoundingRadiusMeters:trace.vehicleBoundingRadiusMeters,collisionMarginMeters:trace.collisionMarginMeters,assemblyInventoryComplete:trace.envelopeAssemblyInventoryComplete,wheelCollisionExtentBounded:trace.envelopeWheelCollisionExtentBounded,articulationAndSuspensionBounded:trace.envelopeArticulationAndSuspensionBounded},
@@ -392,7 +414,7 @@ document.querySelectorAll('[data-inspect-kind]').forEach(target=>{
 <h2>Evaluator decision: {status}</h2><p>Reason: <code>{reason}</code> · run {html.escape(str(trace.get('runId') or 'UNKNOWN'))} · tick {trace.get('decisionTick')} · {provenance}</p>
 <svg width="880" height="430" viewBox="0 0 880 430" role="img" aria-label="Evaluator route, swept bounds, and observed obstacles. Click a station or obstacle for details.">{''.join(shapes)}<path class="route" d="{route}"/>{''.join(route_segments)}{execution_svg}{''.join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="#89919a"/>' for x,y in pp)}</svg>{execution_legend}<p>Click a colored route segment, swept bound, obstacle, or station row to inspect its exact recorded evaluator evidence.</p>
 <h3>Width lower-bound profile by route station</h3>{width_profile}{profile}
-<h3>Decision evidence</h3><pre>{html.escape(json.dumps({k:trace.get(k) for k in ('summary','obstacleIdentity','conflictSegment','minimumClearanceLowerBoundMeters','envelopeKnown','envelopeReferenceEntityId','envelopeVersion','vehicleBoundingRadiusMeters','collisionMarginMeters','envelopeAssemblyInventoryComplete','envelopeWheelCollisionExtentBounded','envelopeArticulationAndSuspensionBounded','supportVerified','supportCapturedTick','supportConfidence','supportEvidenceSource','wheelSupportStatus','wheelSupportReason','chassisClearanceStatus','chassisClearanceReason','chassisClearanceEvidenceSource','minimumChassisClearanceMeasuredMeters','minimumChassisClearanceLowerBoundMeters','minimumTreadSupportFraction','candidatePathPointsOmitted','freeVolumeRecordsOmitted','observedObstacleRecordsOmitted','segmentRecordsOmitted','unknownRegionRecordsOmitted','unknownRegions','lateralWidthProfile','globalPlannerPlanId','globalPlannerInputId','globalPlannerMapSnapshotId','globalPlannerStatus','globalPlannerRelation','globalPlannerRoute','executedPathEvidence','archiveEvidence','coordinateFrame','units','observationSource','observationTick','sourceBuildHash','sourceArtifactHash','segments')},indent=2))}</pre>{inspector}'''
+<h3>Decision evidence</h3><pre>{html.escape(json.dumps({k:trace.get(k) for k in ('summary','obstacleIdentity','conflictSegment','minimumClearanceLowerBoundMeters','envelopeKnown','envelopeReferenceEntityId','envelopeVersion','vehicleBoundingRadiusMeters','collisionMarginMeters','envelopeAssemblyInventoryComplete','envelopeWheelCollisionExtentBounded','envelopeArticulationAndSuspensionBounded','supportVerified','supportCapturedTick','supportConfidence','supportEvidenceSource','wheelSupportStatus','wheelSupportReason','chassisClearanceStatus','chassisClearanceReason','chassisClearanceEvidenceSource','minimumChassisClearanceMeasuredMeters','minimumChassisClearanceLowerBoundMeters','minimumTreadSupportFraction','candidatePathPointsOmitted','freeVolumeRecordsOmitted','observedObstacleRecordsOmitted','segmentRecordsOmitted','unknownRegionRecordsOmitted','unknownRegions','lateralWidthProfile','globalPlannerPlanId','globalPlannerInputId','globalPlannerMapSnapshotId','globalPlannerStatus','globalPlannerRelation','globalPlannerCandidateAlignmentStatus','globalPlannerCandidateAlignmentReason','globalPlannerCandidateHeadingDeltaRadians','globalPlannerNextWaypointIndex','globalPlannerNextWaypointWorld','globalPlannerRoute','executedPathEvidence','archiveEvidence','coordinateFrame','units','observationSource','observationTick','sourceBuildHash','sourceArtifactHash','segments')},indent=2))}</pre>{inspector}'''
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('trace',type=Path);p.add_argument('output',type=Path);p.add_argument('--decision-id');a=p.parse_args()

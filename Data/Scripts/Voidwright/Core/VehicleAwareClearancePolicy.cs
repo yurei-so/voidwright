@@ -1010,6 +1010,13 @@ namespace Voidwright.Core
         public string GlobalPlannerMapSnapshotId = "UNKNOWN: no global planner map snapshot was attached";
         public string GlobalPlannerStatus = "UNKNOWN";
         public string GlobalPlannerRelation = "UNKNOWN: plan-to-candidate relationship was not recorded";
+        public string GlobalPlannerCandidateAlignmentStatus = "UNKNOWN";
+        public string GlobalPlannerCandidateAlignmentReason =
+            "UNKNOWN: planner-to-candidate directional comparison was not recorded";
+        public double GlobalPlannerCandidateHeadingDeltaRadians = double.NaN;
+        public int GlobalPlannerNextWaypointIndex = -1;
+        public TripwireVector3 GlobalPlannerNextWaypointWorld;
+        public bool GlobalPlannerNextWaypointKnown;
         public TripwireVector3 GlobalPlannerTargetWorld;
         public bool GlobalPlannerTargetKnown;
         public TripwireVector3 GravityUp;
@@ -1191,6 +1198,14 @@ namespace Voidwright.Core
             Add(b, "globalPlannerMapSnapshotId", GlobalPlannerMapSnapshotId);
             Add(b, "globalPlannerStatus", GlobalPlannerStatus);
             Add(b, "globalPlannerRelation", GlobalPlannerRelation);
+            Add(b, "globalPlannerCandidateAlignmentStatus", GlobalPlannerCandidateAlignmentStatus);
+            Add(b, "globalPlannerCandidateAlignmentReason", GlobalPlannerCandidateAlignmentReason);
+            Number(b, "globalPlannerCandidateHeadingDeltaRadians", GlobalPlannerCandidateHeadingDeltaRadians);
+            b.Append(",\"globalPlannerNextWaypointIndex\":").Append(GlobalPlannerNextWaypointIndex.ToString(CultureInfo.InvariantCulture));
+            b.Append(",\"globalPlannerNextWaypointKnown\":").Append(GlobalPlannerNextWaypointKnown ? "true" : "false");
+            b.Append(",\"globalPlannerNextWaypointWorld\":");
+            if (GlobalPlannerNextWaypointKnown) Vector(b, GlobalPlannerNextWaypointWorld);
+            else b.Append("null");
             b.Append(",\"globalPlannerTargetKnown\":").Append(GlobalPlannerTargetKnown ? "true" : "false");
             b.Append(",\"globalPlannerTargetWorld\":");
             if (GlobalPlannerTargetKnown) Vector(b, GlobalPlannerTargetWorld);

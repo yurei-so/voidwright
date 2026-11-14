@@ -183,6 +183,17 @@ unknown-support cases are in `artifacts/corridor-profiler-20261113/`. The
 unknown-support page shows that a bounded width lower bound can coexist with
 overall decision UNKNOWN because support is independently unverified.
 
+Clearance decision records now compare the evaluator candidate's first
+movement segment with the next waypoint from its exact same-run global plan.
+The trace emits the waypoint index/world position, heading delta, status, and
+reason only when run/grid/input/map bindings, gravity-up, and candidate start
+pose are verified. The 15-degree threshold is diagnostic; DIVERGENT does not
+reject or authorize motion. The viewer renders the comparison beside the
+evaluator result. Target equivalence and full-route clearance/support remain
+UNKNOWN unless separately established by evaluator evidence. Synthetic
+regression fixtures cover aligned, divergent, mismatched-binding,
+incomplete-path, and invalid-gravity cases.
+
 ## Remaining integration work
 
 - Capture a fresh evaluator decision trace and run-bound geometry record from a

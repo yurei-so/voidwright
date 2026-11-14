@@ -411,3 +411,18 @@ visualized 2D planner proposal from being mistaken for terrain coverage. It
 does not yet acquire route-surface samples or reduce unknowns; the next step
 remains the bounded, exact-run route footprint observation path described
 above.
+
+## Follow-up: planner-to-evaluator candidate alignment (2026-11-14 UTC)
+
+Current evaluator receipts now compare their first candidate-path segment with
+the next waypoint of the linked same-run global planner route. The record
+includes exact next-waypoint index and world position, planar heading delta,
+ALIGNED/DIVERGENT/UNKNOWN status, and the reason. The comparison is emitted
+only with matching run, grid, planner input, map snapshot, gravity-up, and
+candidate start pose. A 15-degree threshold is diagnostic only: it does not
+change clearance status or actuator permission. The viewer renders the
+comparison from the evaluator receipt and labels it as directional context,
+while full-route clearance/support remain separate UNKNOWN unless measured.
+Core and viewer regressions cover alignment, divergence, bad binding,
+incomplete path, invalid gravity, and rendering. No live run has yet exercised
+this new linkage.

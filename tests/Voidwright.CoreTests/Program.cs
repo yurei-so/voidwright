@@ -111,6 +111,7 @@ static class Program
         Run("LAND detour preview screens the observed side and uses a real turning arc", LandDetourPreviewScreensObservedSide);
         Run("LAND hybrid route planner routes around a barrier with finite turning radius", LandHybridRoutePlannerRoutesAroundBarrier);
         Run("LAND route search trace captures bounded exact planner inputs", LandRouteSearchInputTraceIsBoundedAndDeterministic);
+        Run("LAND planner candidate alignment is exact-bound and diagnostic only", LandPlannerCandidateAlignmentIsBounded);
         Run("LAND curvature planner rejects a behind target without reverse", LandCurvaturePlannerRejectsBehindTarget);
         Run("LAND departure selects a bounded forward arc for a rear destination", LandDepartureSelectsForwardArc);
         Run("LAND curvature planner fails closed when steering geometry is unknown", LandCurvaturePlannerRejectsUnknownGeometry);
@@ -5513,12 +5514,22 @@ static class Program
         {
             RunId = "run", RouteId = "W forward candidate", DecisionId = "decision:1",
             DecisionTick = 10, Status = "TRAVERSABLE", ReasonCode = "swept_volume_and_support_verified",
-            LateralWidthProfileStatus = "LOWER_BOUND"
+            LateralWidthProfileStatus = "LOWER_BOUND",
+            GlobalPlannerCandidateAlignmentStatus = "ALIGNED",
+            GlobalPlannerCandidateAlignmentReason = "synthetic directional comparison",
+            GlobalPlannerCandidateHeadingDeltaRadians = 0,
+            GlobalPlannerNextWaypointIndex = 1,
+            GlobalPlannerNextWaypointKnown = true,
+            GlobalPlannerNextWaypointWorld = new TripwireVector3(2, 0, 0)
         };
         trace.CandidatePath.Add(new TripwireVector3(0, 0, 0));
         var first = recorder.TryRecord("run", trace);
         Check(first != null && first.Included && first.Json.Contains("\"schema\":\"" + VehicleClearanceDecisionTrace.Schema + "\""),
             "first evaluator trace was not emitted with its source schema");
+        Check(first.Json.Contains("\"globalPlannerCandidateAlignmentStatus\":\"ALIGNED\"") &&
+              first.Json.Contains("\"globalPlannerNextWaypointIndex\":1") &&
+              first.Json.Contains("\"globalPlannerNextWaypointWorld\":{\"x\":2"),
+            "evaluator trace omitted the bounded planner-to-candidate diagnostic fields");
         Check(recorder.TryRecord("run", trace) == null,
             "unchanged trace at a stationary pose was emitted repeatedly");
 
@@ -6464,6 +6475,49 @@ static class Program
               trace.ObstacleCells.Count == LandRouteSearchInputTrace.MaximumCapturedObstacleCells &&
               trace.ObstacleCellCount == tooMany.Count && trace.ToJsonRecords().Count <= 66,
             "oversized planner occupancy trace did not preserve total count and explicit truncation");
+    }
+
+    private static void LandPlannerCandidateAlignmentIsBounded()
+    {
+        var current = new TripwireVector3(0, 0, 0);
+        var up = new TripwireVector3(0, 1, 0);
+        var alignedPath = new List<TripwireVector3>
+        {
+            current, new TripwireVector3(1, 0, 0), new TripwireVector3(2, 0, 0)
+        };
+        var result = LandPlannerCandidateAlignmentPolicy.Compare(true, true, true, true,
+            current, new TripwireVector3(3, 0, 0), alignedPath, up);
+        Check(result.Status == LandPlannerCandidateAlignmentStatus.Aligned &&
+              result.HeadingDeltaRadians < 1e-9,
+            "aligned local evaluator candidate was not linked to the next planner waypoint");
+
+        var divergentPath = new List<TripwireVector3>
+        {
+            current, new TripwireVector3(0, 0, 1)
+        };
+        result = LandPlannerCandidateAlignmentPolicy.Compare(true, true, true, true,
+            current, new TripwireVector3(3, 0, 0), divergentPath, up);
+        Check(result.Status == LandPlannerCandidateAlignmentStatus.Divergent &&
+              Math.Abs(result.HeadingDeltaRadians - Math.PI / 2.0) < 1e-9,
+            "divergent planner and evaluator directions were not measured");
+
+        result = LandPlannerCandidateAlignmentPolicy.Compare(false, true, true, true,
+            current, new TripwireVector3(3, 0, 0), alignedPath, up);
+        Check(result.Status == LandPlannerCandidateAlignmentStatus.Unknown &&
+              result.Reason.Contains("binding"),
+            "cross-run or cross-grid planner evidence was used for alignment");
+
+        result = LandPlannerCandidateAlignmentPolicy.Compare(true, true, true, false,
+            current, new TripwireVector3(3, 0, 0), alignedPath, up);
+        Check(result.Status == LandPlannerCandidateAlignmentStatus.Unknown &&
+              double.IsNaN(result.HeadingDeltaRadians),
+            "incomplete candidate path produced a directional alignment claim");
+
+        result = LandPlannerCandidateAlignmentPolicy.Compare(true, true, true, true,
+            current, new TripwireVector3(3, 0, 0), alignedPath,
+            new TripwireVector3(0, 0, 0));
+        Check(result.Status == LandPlannerCandidateAlignmentStatus.Unknown,
+            "invalid gravity basis produced a directional alignment claim");
     }
 
     private static void LandCurvaturePlannerRespectsTurningGeometry()
