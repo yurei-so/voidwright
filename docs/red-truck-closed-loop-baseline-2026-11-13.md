@@ -186,6 +186,26 @@ present, but the exact source revision is not.
 
 ### Proposed controlled validation plan (not approved for execution)
 
+#### Readiness audit (2026-11-14)
+
+This is a plan outline, not an executable movement authorization. The only
+fresh Red observation instance is disposable clone
+`land-red-observe-20261114-k`, staged from the development tree recorded below
+and cleanly stopped after command-free discovery. That run did not emit a
+planner route or evaluator profile and did not verify the physical vehicle
+envelope, tire dimensions, swept clearance, or wheel support. Its saved-state
+and staged-package hashes identify the observation receipt, not a currently
+loaded runtime. Do not restart it or infer fresh identity from that receipt.
+
+The movement bounds below are proposed only for a future, separately approved
+test. Before that approval can be actionable, a fresh authorized Red runtime
+must establish exact instance/run/grid/controller/camera/wheel identity, and a
+same-run stationary capture must provide the full geometry, route, evaluator,
+support, preflight, and stop evidence listed below. An operator must be named
+for continuous supervision, with the independent stop path bound to that run
+and demonstrated available before dispatch. These items are currently
+unverified; if any is absent, the result is **NO-GO** and no movement is sent.
+
 - **Target:** the exact Red grid/controller/camera and four wheel bindings must
   be freshly rediscovered in the disposable Red environment. The historical
   candidate is `land-nav-smooth-20261024-k`, controller `109757373872418233`,
