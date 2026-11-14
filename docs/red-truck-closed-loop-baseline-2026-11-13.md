@@ -592,3 +592,13 @@ produce the missing Red-target planner/evaluator receipt. The live configured
 snapshot endpoint currently reports no snapshot file, so no fresh runtime
 evidence or deployment was performed. Remaining route, swept-clearance, and
 wheel-support evidence stays UNKNOWN; movement remains unauthorized.
+
+Commit `9f389b2` further labels each global LAND planner result as a
+`2d_occupancy_hypothesis` and records physical traversability, full-route swept
+clearance, and full-route wheel support as UNKNOWN. The route-search viewer
+shows these fields and defaults them to UNKNOWN for older records. Current
+regressions pass: Core 188/188 and Python 82/82. Replaying the exact archived
+1,133,503-byte log prefix yields 13 `planner_input_invalid` failures and
+`geometricTraversability=UNKNOWN`; the prefix hash matches the receipt. The
+archive still cannot establish current Red geometry or the root cause in the
+historical source revision.
