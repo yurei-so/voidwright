@@ -25,6 +25,7 @@ class ArchivedRedRouteReplayTests(unittest.TestCase):
         self.assertEqual(trace["executedPath"][0]["x"], 3.0)
         self.assertEqual(trace["lateralWidthProfile"]["status"], "UNKNOWN")
         self.assertTrue(trace["archiveEvidence"]["receiptHashMatchesArchiveCopy"])
+        self.assertIn("receipt-bound log bytes verified", trace["sourceBuildHash"])
         self.assertEqual(trace["archiveEvidence"]["selectedRouteLogLine"], 3)
 
     def test_preserves_receipt_hash_mismatch_as_provenance_gap(self):
@@ -33,6 +34,15 @@ class ArchivedRedRouteReplayTests(unittest.TestCase):
         trace = build_replay(text, {"game_log_sha256": "0" * 64}, operation)
         self.assertFalse(trace["archiveEvidence"]["receiptHashMatchesArchiveCopy"])
         self.assertNotEqual(trace["sourceArtifactHash"], "0" * 64)
+
+    def test_requires_both_receipt_digest_and_byte_count_to_match(self):
+        operation = "0123456789abcdef0123456789abcdef"
+        text = f"operation={operation} route=found routeSketch=0,0|1,0 vehicleLocal=0,0"
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        trace = build_replay(text, {"game_log_sha256": digest,
+                                    "game_log_bytes": len(text) + 1}, operation)
+        self.assertFalse(trace["archiveEvidence"]["receiptHashMatchesArchiveCopy"])
+        self.assertIn("supplied log copy does not match receipt", trace["sourceBuildHash"])
 
 
 if __name__ == "__main__":

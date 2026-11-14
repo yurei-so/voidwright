@@ -40,7 +40,7 @@ profile:
 | Already recorded and reconstructable | Archived Red events contain planner-local vehicle/target coordinates, route and validation status, frontier/edge/footprint rejection counters, terrain-probe counts, a bounded list of height samples, and 37 ordered sensor-range readings on the selected `red-route-revalidated` events. The replay displays only coordinates explicitly logged and exposes each event's raw counters and range array in its inspector. | These are planner and sensor records. Sensor readings are not converted to map-space obstacles; the historical camera pose/source revision is not bound well enough for that transform. |
 | Computed internally but now exported by the offline diagnostic path | `VehicleAwareClearancePolicy` captures evaluator stations, swept bounds, obstacle identity/bounds, left/right lower bounds, support, observation age, and safety-gate inputs at its decision boundary. The viewer consumes those serialized fields without recomputing collision decisions. | Synthetic fixtures prove the current evaluator-to-viewer path. They do not reconstruct the historical Red evaluator state. |
 | Not computed for the selected historical Red failure | Station-wise swept vehicle geometry, evaluator-owned lateral margins, continuous wheel-support evidence, and an exact obstacle tied to a clearance rejection. | No amount of rendering can recover these absent records from the route-validation counters. |
-| Unavailable or unverifiable | The receipt's game-log digest and byte count do not match the local archive; the exact historical source/build revision is missing; no verified world transform links planner-local x/z to world coordinates. | The archive is not byte-identical to the receipt's claimed log, so the failure replay is evidence from the local copy only. |
+| Unavailable or unverifiable | The exact historical source/build revision is missing; no verified transform links planner-local x/z, camera bearings, and world coordinates; no evaluator-owned swept profile or route-bound wheel support was recorded. | A receipt-sized byte prefix now matches the receipt exactly, but the historic source and missing measurements cannot be recovered from that log. |
 
 The separate W geometry observatory captures real vehicle/body and ground-ray
 observations from W's pinned grid. Its reports document partial underside
@@ -52,19 +52,25 @@ See `docs/land-geometry-observatory.md` and the read-only artifacts under
 
 ## Archived Red Truck replay
 
-The archived run is
-`artifacts/smooth-operator-20261024-followup/red-route-revalidated/game.log`.
-The local copy hashes to
-`d39358170a585c913d5b3f2b1beac54be29531eaa04f249b6bee04972af65dda` and is
-1,138,730 bytes. Its receipt instead records
-`5a7200e5a54de242fc2471cc622a90e9ccefd7edfd4af329e828e226433e827d` and
-1,133,503 bytes for a worker log path that is no longer present. The hashes and
-sizes do not match, so the local copy cannot be claimed as the exact log bytes
-validated by that receipt. The current checkout also lacks a source revision
-hash for the exact planner that emitted the historic counters. Those counters
-remain archived source-reported diagnostics, not current evaluator results.
+The archived run's pre-existing local copy,
+`artifacts/smooth-operator-20261024-followup/red-route-revalidated/game.log`,
+remains unchanged at 1,138,730 bytes and SHA-256
+`d39358170a585c913d5b3f2b1beac54be29531eaa04f249b6bee04972af65dda`. The
+receipt expects 1,133,503 bytes with SHA-256
+`5a7200e5a54de242fc2471cc622a90e9ccefd7edfd4af329e828e226433e827d`. A
+read-only check found the receipt's original worker path had since grown to
+1,139,946 bytes with SHA-256
+`4e9f56d1887e289bb3987a1f56cd48228540135e05d0f6189a50f83828999c3b`; its
+first 1,133,503 bytes match the receipt digest exactly. Those bytes are
+preserved separately as
+`artifacts/smooth-operator-20261024-followup/red-route-revalidated/game.log.receipt-prefix-1133503`,
+with provenance in `archive-provenance-receipt-prefix.json`. The old local copy
+was not overwritten. Replays against the exact prefix live under
+`artifacts/corridor-profiler-20261113/archived-red-receipt-exact/`. The exact
+historical source revision is still unavailable, so these are receipt-bound
+archived planner diagnostics, not current evaluator results.
 
-Offline extraction finds 13 `route=nopath` records, all marked
+Receipt-bound extraction finds 13 `route=nopath` records, all marked
 `routeValidation=input-invalid`. They report 64 terrain probes per record and
 63 or 64 surface hits, overwhelmingly on static-grid blocks; obstacle cells
 are zero in 11 of 13 records. The planner reports 1,662–7,939
@@ -74,10 +80,22 @@ height data was unknown. It does not prove the real corridor was clear or
 blocked. The log has no evaluator decision trace, exact swept footprint,
 station-wise left/right profile, or route-bound wheel-support record; these
 remain UNKNOWN and cannot be reconstructed faithfully from the route sketch.
+In the same run, 132 later planner records report a valid route. The matching
+receipt records `passed=true`, operation status `complete`, and the terminal
+reason `arrival_radius_reached` at 4.951 m from target and 0.05 m/s after
+48.35 seconds. The telemetry summary reports 108.227 m traveled, 47.584 m
+displacement, steering saturation on 70/145 samples (48.3%), 47 reverse
+samples, 21 brake samples, and 11 brake transitions. These are one run's
+receipt-bound behavior metrics, not a repeated-run success rate or proof of
+clearance. The receipt has `clean_shutdown=false`. A longer post-receipt copy
+contains a preflight-deadline timeout after the arrival event; that later event
+is kept separate from the receipt-sized log prefix and the terminal arrival.
 
 The reproducible parser `tools/replay_archived_red_route.py` creates an
-inspectable overlay at `artifacts/corridor-profiler-20261113/archived-red-route.html`
-and its input record at `artifacts/corridor-profiler-20261113/archived-red-route.json`.
+inspectable overlay for the pre-existing copy at
+`artifacts/corridor-profiler-20261113/archived-red-route.html` and a separate
+receipt-exact overlay at
+`artifacts/corridor-profiler-20261113/archived-red-receipt-exact/archived-red-route.html`.
 It draws the last logged planner sketch and only the matching `vehicleLocal`
 position samples. It marks clearance, support, world transform, and continuous
 execution as UNKNOWN. It records both log hashes and the mismatch rather than
@@ -86,7 +104,9 @@ silently treating the receipt as proof of this archive copy.
 `tools/replay_archived_red_failures.py` now renders the archived `route=nopath`
 and `routeValidation=input-invalid` events separately at
 `artifacts/corridor-profiler-20261113/archived-red-failure-diagnostics.html`.
-For operation `28e334db714b6837e935066cf156e8f2`, the local archive contains 13
+The receipt-exact counterpart is
+`artifacts/corridor-profiler-20261113/archived-red-receipt-exact/archived-red-failure-diagnostics.html`.
+For operation `28e334db714b6837e935066cf156e8f2`, the receipt-bound log contains 13
 such events at ticks 28 through 268. The logged vehicle-local pose stays
 `(25.185, 7.259)` at the recorded precision. Each event reports 64 terrain
 probes, 63 or 64 surface hits, and between 1,662 and 7,939 footprint rejections
@@ -97,8 +117,8 @@ log; the map plots only those explicit samples and labels unresolved height
 purple. This is evidence that missing height data invalidated those route
 searches, not evidence that the physical corridor was clear or blocked. Sensor
 ranges remain raw ordered values and are not drawn as world-space geometry.
-The receipt and local archive hashes still differ. Width, 3D swept clearance,
-and wheel support remain UNKNOWN.
+The receipt-bound replay verifies both exact log digest and byte count. Width,
+3D swept clearance, and wheel support remain UNKNOWN.
 
 Replay command:
 

@@ -20,6 +20,7 @@ def build_replay(log_text, receipt, operation_id, source_log="UNKNOWN", source_h
     log_hash = source_hash or hashlib.sha256(encoded).hexdigest()
     expected_hash = receipt.get("game_log_sha256")
     byte_count = source_bytes if source_bytes is not None else len(encoded)
+    receipt_log_match = expected_hash == log_hash and receipt.get("game_log_bytes") == byte_count
 
     records = []
     for line_number, line in enumerate(log_text.splitlines(), 1):
@@ -102,13 +103,16 @@ def build_replay(log_text, receipt, operation_id, source_log="UNKNOWN", source_h
         "lateralWidthProfile": {"status": "UNKNOWN", "measuredSegments": 0,
                                 "totalSegments": 0,
                                 "reason": "No evaluator-owned width or margin evidence exists in this archived run."},
-        "sourceBuildHash": "UNVERIFIED: receipt staged mod tree sha256=" + str(receipt.get("staged_mod_tree_sha256", "UNKNOWN")) + "; no source revision and receipt log hash mismatch",
+        "sourceBuildHash": "UNKNOWN: receipt-bound log bytes verified; exact source revision is unavailable"
+            if receipt_log_match else
+            "UNVERIFIED: receipt staged mod tree sha256=" + str(receipt.get("staged_mod_tree_sha256", "UNKNOWN")) +
+            "; source revision unavailable and supplied log copy does not match receipt",
         "sourceArtifactHash": log_hash,
         "archiveEvidence": {"sourceLog": source_log, "sourceLogSha256": log_hash,
                             "sourceLogBytes": byte_count,
                             "receiptGameLogSha256": expected_hash,
                             "receiptGameLogBytes": receipt.get("game_log_bytes"),
-                            "receiptHashMatchesArchiveCopy": expected_hash == log_hash,
+                            "receiptHashMatchesArchiveCopy": receipt_log_match,
                             "stagedModTreeSha256": receipt.get("staged_mod_tree_sha256"),
                             "stagedModSourcesSha256": (receipt.get("staged_mod") or {}).get("sources_sha256"),
                             "selectedRouteLogLine": selected_line,

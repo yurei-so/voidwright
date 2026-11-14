@@ -1,0 +1,192 @@
+# Red Truck closed-loop baseline
+
+**Audit date:** 2026-11-13 (America/Chicago)
+**Mode:** read-only source, archive, and process inspection; no vehicle commands.
+**Source baseline:** local `dev` at `b7f6809` when this audit began.
+
+## Current state
+
+- The tracked worktree was clean at audit start. Pre-existing untracked
+  directories `.build/`, `tests/Voidwright.CoreTests/.build/`,
+  `tools/ModScriptCompileCheck/.build/`, `tools/PluginCompileCheck/.build/`,
+  `tools/__pycache__/`, and `voidwright/` were preserved.
+- The configured read-only Voidwright snapshot reports `exists=false`,
+  `readable=false`, and `fresh=false` because its configured snapshot file is
+  absent.
+- A read-only process check on mpai found one active Magnetar instance,
+  `land-nav-v4r1-blue-20261023-p`; no Red Truck server was active. The
+  historical Red instance directory `land-nav-smooth-20261024-k` exists, but
+  this audit did not start or change it.
+- There is no fresh, live Red pose, orientation, envelope, planner map, or
+  evaluator trace available from the current runtime. Fresh Red observation is
+  blocked on access to an existing Red session or an operator-provided
+  read-only snapshot.
+
+## Source and integration points
+
+The current closed-loop source path is:
+
+1. `WorldDataTripwireProducer` obtains same-grid discovery and bounded
+   world-data observations, builds the static planner map, records exact
+   `land-route-search-input` snapshots, and invokes `LandHybridRoutePlanner`.
+2. Planner outputs include `inputId`/`planId`, route status, cost, direction
+   changes, rejection counters, and bounded `land-global-route-pose` records.
+3. Candidate motion is evaluated by `VehicleAwareClearancePolicy`; its trace
+   contains the evaluator's vehicle envelope, swept station bounds,
+   obstacle/free-volume evidence, width lower bounds, support status, and
+   freshness/safety-gate inputs. `clearance_trace_viewer.py` renders these
+   fields without recomputing collision results.
+4. `MovementPreflight` and `MovementCommandGate` require fresh run-,
+   operation-, fixture-, grid-, controller-, sensor-, and brake-bound evidence
+   before dispatch. Unknown or failed gates stop dispatch. The game adapter
+   reports wheel steering/propulsion, brake, handbrake, and owned stop state.
+
+`LandRoute3DValidationPolicy` can aggregate exact segment sweeps, but its
+production caller is not wired to the global route-plan record. The live path
+does issue evaluator checks for local candidates before actuation, while the
+archive has no shared planner-input/evaluator-decision IDs. This is an
+integration gap for full-route planner/evaluator agreement, not a reason to
+weaken local clearance gates.
+
+Relevant implementation: `Data/Scripts/Voidwright/Core/LandHybridRoutePlanner.cs`,
+`LandRouteSearchInputTrace.cs`, `LandRoute3DValidationPolicy.cs`,
+`VehicleAwareClearancePolicy.cs`, `Data/Scripts/Voidwright/Game/WorldDataTripwireProducer.cs`,
+`VoidwrightLabPreflight.cs`, and `tools/clearance_trace_viewer.py`.
+
+## Receipt-bound archived Red behavior
+
+The `red-route-revalidated` receipt names operation
+`28e334db714b6837e935066cf156e8f2`, run
+`227f558c473cb61bedf825c083bf38df`, and staged mod tree
+`df3a8c1a226d9c7f1d04c63ba4b40902b632ce50653bdebaa193577a8a01e200`.
+
+The checked-in `game.log` copy is 1,138,730 bytes with SHA-256
+`d39358170a585c913d5b3f2b1beac54be29531eaa04f249b6bee04972af65dda`. It
+does not match the receipt's 1,133,503 bytes and digest
+`5a7200e5a54de242fc2471cc622a90e9ccefd7edfd4af329e828e226433e827d`. The
+receipt's original mpai log path now points to a 1,139,946-byte file with
+digest `4e9f56d1887e289bb3987a1f56cd48228540135e05d0f6189a50f83828999c3b`.
+Its first 1,133,503 bytes match the receipt digest exactly. That prefix is
+preserved as
+`artifacts/smooth-operator-20261024-followup/red-route-revalidated/game.log.receipt-prefix-1133503`;
+the provenance sidecar is `archive-provenance-receipt-prefix.json`. Neither
+older source copy was overwritten. Receipt-exact route and failure views are
+under `artifacts/corridor-profiler-20261113/archived-red-receipt-exact/`.
+
+The exact prefix and receipt-bound summary agree on byte count and hash. The
+operation contains 145 guided samples: 13 `route=nopath` /
+`routeValidation=input-invalid` records at ticks 28–268, then 132 `found` /
+`valid` route records. All 13 invalid records report 63–64 surface hits from
+64 terrain probes and 1,662–7,939 footprint rejects for unknown surface
+height. Twelve of the 13 report zero obstacle cells. The log lists only eight
+height samples per event; they are unresolved samples, not obstacle bounds.
+
+The receipt reports `passed=true`, operation `complete`, and a terminal
+`arrival_radius_reached` at 4.951 m from target and 0.05 m/s after 48.35 s.
+Its summary reports 108.227 m of path, 47.584 m displacement, 70/145 samples
+at steering saturation (48.3%), 47 reverse samples, 21 brake samples, and 11
+brake transitions. The receipt also says `clean_shutdown=false`. A longer
+post-receipt copy contains a preflight-deadline timeout at tick 3540; that
+event is outside the receipt-sized prefix and is recorded separately.
+
+This is one actual archived run with a reported terminal arrival, not a
+repeated-run reliability result. It had no evaluator decision trace, complete
+planner occupancy snapshot, physical envelope, evaluator-owned swept profile,
+or route-bound wheel-support measurements. `collisionContact` is recorded as
+unavailable through the historical mod API. The staged mod tree hash is
+present, but the exact source revision is not.
+
+## Vehicle, observation, and control evidence
+
+| Item | Verified evidence | Unknown or limitation |
+| --- | --- | --- |
+| Planner footprint | Historical Red telemetry records `vehicleHalfCells=1,1`. | Those are planner cells, not measured physical width/length or tire footprint. The archived run has no complete planner cell snapshot. |
+| Turning inputs | Historical log records wheelbase 3 m, max steering angle 0.262 rad, and minimum turn radius 11.196 m. | No same-run physical wheel/tire/suspension envelope is recorded. The values are controller-reported, not independently calibrated in this archive. |
+| Sensor scan | 37/37 ranges are reported on the operation's scan records; the current source defines a 37-entry, 10-degree bearing sequence. | Exact historical source revision and camera pose are not bound, so archived range order is not transformed into world-space obstacle geometry. |
+| Terrain | 64 probe events usually hit static-grid surfaces; logged missing-height samples say `heightKnown=0`, `heightSource=none`. | No validated terrain-height reconstruction, continuous wheel support, or contact-patch coverage exists. |
+| Obstacles | The planner reports no obstacle cells in 12/13 early invalid-route records. | This is not proof of a physically clear corridor. Ray ranges have no recorded obstacle volume or evaluator identity. |
+| Actuation | Historical records show `Voidwright.Game` wheel overrides and steering/drive/brake/handbrake values. The receipt reports one arrival. | No synchronized evaluator trace or verified collision-contact telemetry is paired to those commands. Steering saturation is frequent, but the archive does not establish that it caused the early planner rejection. |
+
+## “Corridor not clear” cause assessment
+
+| Candidate cause | Assessment from available evidence |
+| --- | --- |
+| A. Incorrect occupancy map | **Unknown.** The early route-invalid events include occupancy counters but no full hash-verified cell snapshot. Zero planner obstacle cells is not a free-space proof. |
+| B. Missing/stale observations | **Observed contributor.** The planner explicitly rejects footprint samples for unknown height; historical samples report no height source. Sensor freshness age is not logged in this schema. |
+| C. Overly conservative envelope | **Unknown.** The 1×1 planner-cell half footprint has no linked physical envelope. |
+| D. Turning constraints | **Observed downstream stress, not established as the early rejection cause.** 48.3% of guided samples are at steering saturation; early `input-invalid` records occur before valid guidance. |
+| E. Coordinate/geometry error | **Unknown.** The run logs local and world positions, but no verified transform links planner-local axes, historical camera bearings, and evaluator frame. |
+| F. Missing wheel support | **Unmeasured.** No route-bound continuous support record exists. |
+| G. Planner/evaluator disagreement | **Untestable historically.** The exact run has no evaluator trace and no shared route-input/decision binding. |
+| H. Movement-interface limitation | **Not demonstrated as the early failure cause.** Wheel overrides were used, and one receipt-reported arrival occurred; this does not prove reliability or precise tracking. |
+| I. Genuine obstruction | **Unknown.** No authoritative swept collision or obstacle geometry is present. |
+
+## Offline behavior and current metrics
+
+- The deterministic evaluator fixture matrix produces traversable, narrow,
+  blocked, stale-geometry, and unknown-support decisions from
+  `VehicleAwareClearancePolicy`; the HTML viewer uses the same serialized
+  classifications and recorded geometry.
+- The synthetic planner comparison holds the map fixed: baseline path 9.000 m;
+  an additional 0.35 m footprint margin routes around a narrow gate in 23.925 m
+  with 553 expansions, within the 40 m fixture bound. It tests a wider-route
+  policy; it does not address the archived unknown-height root cause or prove
+  physical safety.
+- Current verification: core suite 186/186; 19 focused viewer, route replay,
+  archived-failure, and navigation-comparison tests passed; seven evaluator
+  fixtures regenerated identically from the current evaluator. Prior full mod
+  and packaged C# 6 builds passed with 0 warnings/errors. No game was launched
+  and no vehicle moved in this baseline task.
+
+## Evidence ladder and authorization
+
+| Level | Status |
+| --- | --- |
+| 1. Deterministic offline fixtures | **Complete.** Numerical synthetic evaluator margins and planner outputs are rendered and regression-tested. |
+| 2. Archived Red replay | **Receipt-exact replay complete with explicit boundaries.** It shows the 13 unknown-height route failures and one receipt-reported later arrival; no archived evaluator clearance profile exists. |
+| 3. Fresh real-vehicle observation | **Not available now.** The Red instance is not running, the configured read-only snapshot file is absent, and no synchronized fresh Red observation was captured. |
+| 4. Controlled vehicle validation | **Not authorized by this dispatch.** Requires a separate explicit approval after a fresh stationary geometry/evaluator capture. |
+| 5. Iterative real navigation improvement | **Not demonstrated.** Current measured improvement is synthetic only. |
+
+### Proposed controlled validation plan (not approved for execution)
+
+- **Target:** the exact Red grid/controller/camera and four wheel bindings must
+  be freshly rediscovered in the disposable Red environment. The historical
+  candidate is `land-nav-smooth-20261024-k`, controller `109757373872418233`,
+  camera `74011513536052165`; if current identity differs or the instance is
+  protected, stop and re-plan.
+- **Pre-movement stage:** use an already available running instance only; no
+  service start/restart or deployment. Capture a stationary, same-tick
+  discovery, 37-ray scan, full wheel/body envelope, planner map, evaluator
+  swept profile, support, and host/mod preflight. Any missing/stale/UNKNOWN
+  gate prevents motion.
+- **First bounded motion, after separate approval:** one forward-only 2 m leg
+  on an evaluator-TRAVERSABLE, support-verified open segment; speed cap
+  0.25 m/s; total excursion cap 2.5 m. No reverse, route expansion, or
+  configuration change. This is a steering/braking and trajectory-tracking
+  check, not a full Red-zone mission.
+- **Supervision and stop:** operator watches continuously; verify host brake
+  attestation and independent emergency stop before dispatch. Stop on identity
+  drift, failed/unknown/stale preflight, missing sensor frame, unknown support,
+  clearance below margin, path deviation over 0.25 m, speed over cap, brake
+  mismatch, unexpected contact, or telemetry loss. Confirm stationary dwell,
+  neutral wheel commands, and applied brake before ending.
+- **Telemetry:** exact planner input and map hash; evaluator decision and
+  station widths; sensor freshness and coverage; pose/orientation transform;
+  planned and executed path samples; steering, wheel overrides, braking,
+  path/deviation, minimum clearance/support, stop result, and terminal receipt.
+- **Risk and rollback:** unknown geometry, terrain edges, steering saturation,
+  actuator ownership changes, and delayed stop. On any stop condition, issue
+  the approved owned stop, preserve the world/logs, make no geometry/world
+  edits, and do not resume. A separate approval remains required for the
+  instance, exact plan, and each movement operation.
+
+### Current blocker and next action
+
+The exact Red runtime and fresh observation are unavailable: no Red server is
+running and the configured read-only snapshot is absent. The next smallest
+step is to make a fresh read-only Red snapshot or an already-running disposable
+Red session available. Starting/restarting a service or dispatching movement
+is outside this authorization. Once stationary evidence exists, bind planner
+and evaluator records by a shared plan/input ID, then review the specific
+failure before requesting approval for the bounded 2 m test.
