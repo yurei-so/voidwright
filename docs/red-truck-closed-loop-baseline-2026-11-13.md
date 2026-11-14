@@ -734,3 +734,23 @@ observation of a disposable fixture, not Red planner evidence. The full receipt
 and hashed raw artifacts are stored locally under
 `artifacts/red-read-only-observation-20261114/land-red-observe-20261114-k/`;
 private telemetry remains excluded from Git.
+
+## 2026-11-14: full-route evidence aggregation binding
+
+The offline `LandRoute3DValidationPolicy` previously evaluated each segment
+independently and could aggregate traversable decisions even when the segment
+inputs belonged to different runs, routes, or observation snapshots, or when
+the swept reference paths had a spatial gap. It now requires exact shared
+run/session/fixture/instance/grid/controller binding, route ID, coordinate
+frame, vehicle reference/version, and observation tick, plus contiguous segment
+endpoints within 0.01 m. Missing identities, non-finite points, mixed evidence,
+and gaps fail closed as UNKNOWN with the first unverified segment and a
+specific reason. This tightens the contract for future full-route planner to
+evaluator linkage; no production caller is wired to this aggregator yet.
+
+The new regressions cover a valid contiguous route, cross-run and cross-route
+mixing, mismatched observation snapshots, and a 0.02 m path gap. The Voidwright
+Core suite passes 189/189; the mod project and packaged-script C# 6 compile
+each pass with 0 warnings and 0 errors; `git diff --check` passes. These are
+offline compile and policy results only. No game was started, no service was
+deployed, and no vehicle command was issued.

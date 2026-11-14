@@ -19,6 +19,7 @@ namespace Voidwright.Core
     public static class LandRoute3DValidationPolicy
     {
         public const int MaximumSegments = 512;
+        public const double MaximumSegmentJoinGapMeters = 0.01;
 
         public static LandRoute3DValidationResult Evaluate(int segmentCount,
             IList<VehicleClearanceInput> exactSegmentInputs)
@@ -28,11 +29,51 @@ namespace Voidwright.Core
             { result.Reason = "segment_count_invalid"; return result; }
             if (exactSegmentInputs == null || exactSegmentInputs.Count != segmentCount)
             { result.Reason = "full_route_segment_evidence_missing"; return result; }
+
+            var first = exactSegmentInputs[0];
+            if (first == null)
+            { result.FirstUnverifiedSegment = 0; result.Reason = "segment_evidence_missing"; return result; }
+            if (!HasRouteIdentity(first))
+            { result.Reason = "route_identity_or_first_segment_evidence_invalid"; return result; }
+            var binding = first.ExpectedBinding;
+            var routeId = first.RouteId;
+            var coordinateFrame = first.CoordinateFrame;
+            var observationTick = first.Observation.CapturedTick;
+            var currentTick = first.CurrentTick;
+            var envelopeReference = first.Envelope.ReferenceEntityId;
+            var envelopeVersion = first.Envelope.Version;
+            var trajectoryReference = first.Trajectory.ReferenceEntityId;
+
             for (var index = 0; index < segmentCount; index++)
             {
                 var input = exactSegmentInputs[index];
                 if (input == null)
                 { result.FirstUnverifiedSegment = index; result.Reason = "segment_evidence_missing"; return result; }
+                if (!HasRouteIdentity(input))
+                { result.FirstUnverifiedSegment = index; result.Reason = "segment_evidence_or_route_identity_invalid"; return result; }
+                if (!binding.Matches(input.ExpectedBinding) ||
+                    !Exact(routeId, input.RouteId) || !Exact(coordinateFrame, input.CoordinateFrame) ||
+                    input.Observation.CapturedTick != observationTick || input.CurrentTick != currentTick ||
+                    input.Envelope.ReferenceEntityId != envelopeReference ||
+                    !Exact(envelopeVersion, input.Envelope.Version) ||
+                    input.Trajectory.ReferenceEntityId != trajectoryReference)
+                {
+                    result.FirstUnverifiedSegment = index;
+                    result.Reason = "segment_binding_route_or_snapshot_mismatch";
+                    return result;
+                }
+                if (index > 0)
+                {
+                    var previous = exactSegmentInputs[index - 1].Trajectory.ReferencePath;
+                    var current = input.Trajectory.ReferencePath;
+                    if (previous[previous.Count - 1].DistanceTo(current[0]) >
+                        MaximumSegmentJoinGapMeters)
+                    {
+                        result.FirstUnverifiedSegment = index;
+                        result.Reason = "segment_path_discontinuous";
+                        return result;
+                    }
+                }
                 var segment = VehicleAwareClearancePolicy.Evaluate(input);
                 result.SegmentResults.Add(segment);
                 if (segment.Status != VehicleClearanceStatus.Traversable)
@@ -49,5 +90,24 @@ namespace Voidwright.Core
             result.Reason = "all_segments_verified_by_exact_3d_sweeps";
             return result;
         }
+
+        private static bool HasRouteIdentity(VehicleClearanceInput input)
+        {
+            if (input == null || string.IsNullOrWhiteSpace(input.RouteId) ||
+                string.IsNullOrWhiteSpace(input.CoordinateFrame) || input.ExpectedBinding == null ||
+                input.Observation == null || input.Envelope == null || input.Trajectory == null ||
+                input.Trajectory.ReferencePath == null || input.Trajectory.ReferencePath.Count < 2 ||
+                input.Envelope.ReferenceEntityId <= 0 || string.IsNullOrWhiteSpace(input.Envelope.Version) ||
+                input.Trajectory.ReferenceEntityId <= 0 || input.Observation.CapturedTick < 0 ||
+                input.CurrentTick < input.Observation.CapturedTick)
+                return false;
+
+            foreach (var point in input.Trajectory.ReferencePath)
+                if (!point.IsFinite) return false;
+            return true;
+        }
+
+        private static bool Exact(string left, string right)
+            => !string.IsNullOrWhiteSpace(left) && string.Equals(left, right, System.StringComparison.Ordinal);
     }
 }

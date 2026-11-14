@@ -112,6 +112,7 @@ static class Program
         Run("LAND detour preview screens the observed side and uses a real turning arc", LandDetourPreviewScreensObservedSide);
         Run("LAND hybrid route planner routes around a barrier with finite turning radius", LandHybridRoutePlannerRoutesAroundBarrier);
         Run("LAND route search trace captures bounded exact planner inputs", LandRouteSearchInputTraceIsBoundedAndDeterministic);
+        Run("full route validation rejects mixed or discontinuous segment evidence", LandRoute3DValidationRejectsMixedSegments);
         Run("LAND planner candidate alignment is exact-bound and diagnostic only", LandPlannerCandidateAlignmentIsBounded);
         Run("LAND curvature planner rejects a behind target without reverse", LandCurvaturePlannerRejectsBehindTarget);
         Run("LAND departure selects a bounded forward arc for a rear destination", LandDepartureSelectsForwardArc);
@@ -6387,6 +6388,61 @@ static class Program
         Check(malformed.Status == VehicleClearanceStatus.Unknown &&
               malformed.Reason == "segment_count_invalid",
             "unbounded route validation was accepted");
+    }
+
+    private static void LandRoute3DValidationRejectsMixedSegments()
+    {
+        Func<double, VehicleClearanceInput> segment = startX =>
+        {
+            var input = TripwireInput(TripwirePath((startX, 0, 0), (startX + 1, 0, 0)), 1.0);
+            input.RouteId = "route-bound-001";
+            input.CoordinateFrame = "synthetic world meters";
+            return input;
+        };
+
+        var first = segment(0);
+        var second = segment(1);
+        var contiguous = LandRoute3DValidationPolicy.Evaluate(2,
+            new[] { first, second });
+        Check(contiguous.Status == VehicleClearanceStatus.Traversable &&
+              contiguous.VerifiedSegments == 2,
+            "same-route contiguous exact sweeps did not validate as one full route");
+
+        second = segment(1);
+        second.ExpectedBinding.RunId = "different-run";
+        second.Observation.Binding.RunId = "different-run";
+        var mixedRun = LandRoute3DValidationPolicy.Evaluate(2,
+            new[] { first, second });
+        Check(mixedRun.Status == VehicleClearanceStatus.Unknown &&
+              mixedRun.FirstUnverifiedSegment == 1 &&
+              mixedRun.Reason == "segment_binding_route_or_snapshot_mismatch",
+            "per-segment valid sweeps from different runs were merged");
+
+        second = segment(1);
+        second.RouteId = "different-route";
+        var mixedRoute = LandRoute3DValidationPolicy.Evaluate(2,
+            new[] { first, second });
+        Check(mixedRoute.Status == VehicleClearanceStatus.Unknown &&
+              mixedRoute.FirstUnverifiedSegment == 1 &&
+              mixedRoute.Reason == "segment_binding_route_or_snapshot_mismatch",
+            "segments from different planned routes were merged");
+
+        second = segment(1.02);
+        var gap = LandRoute3DValidationPolicy.Evaluate(2,
+            new[] { first, second });
+        Check(gap.Status == VehicleClearanceStatus.Unknown &&
+              gap.FirstUnverifiedSegment == 1 && gap.Reason == "segment_path_discontinuous",
+            "a spatial gap between exact segment sweeps was treated as covered");
+
+        second = segment(1);
+        second.Observation.CapturedTick++;
+        second.CurrentTick++;
+        var mixedSnapshot = LandRoute3DValidationPolicy.Evaluate(2,
+            new[] { first, second });
+        Check(mixedSnapshot.Status == VehicleClearanceStatus.Unknown &&
+              mixedSnapshot.FirstUnverifiedSegment == 1 &&
+              mixedSnapshot.Reason == "segment_binding_route_or_snapshot_mismatch",
+            "segment sweeps from different observation snapshots were merged");
     }
 
     private static void LandHybridRoutePlannerRoutesAroundBarrier()
