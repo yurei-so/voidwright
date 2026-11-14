@@ -850,3 +850,25 @@ against 24 independent dense references, each sampling 8,193 points along the
 segment. The Core suite passes 192/192 and the full Python suite 89/89. These
 are offline checks only; the configured Red snapshot is still absent, and no
 runtime was started or vehicle moved.
+
+## 2026-11-14: continuation audit and clone access boundary
+
+Rechecked the current `dev` checkout at `82983b0b4e313054b1db7a5db52d588cdaea3535`.
+The Core suite passes 192/192, the Python suite passes 89/89, and both archived
+Red replayers complete against the preserved 1,133,503-byte receipt prefix;
+its SHA-256 still matches the receipt. The route output retains the seven-point
+logged sketch and 68 executed-position samples, with zero evaluator segments
+and no verified support. The archived terrain-height and corridor-geometry
+limits remain unchanged.
+
+The current runtime path still has no Red-bound planner/evaluator producer:
+the world-data planner and clearance implementation are bound to the W
+fixture, while `mcp__voidwright` reports its configured snapshot missing.
+The VRageCage client also has no configured worker target in this session
+(`VRAGECAGE_HOST` unset, user config absent, and local instance inventory
+unavailable). Therefore the separately authorized clone-only staging and
+stationary discovery could not be executed here. No clone, service, or
+protected instance was changed, and no movement command was issued. The
+authorization remains useful once a worker target and current game package
+environment are available; no further permission is required for that same
+stationary clone scope.
