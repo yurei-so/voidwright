@@ -32,11 +32,11 @@ namespace Voidwright.Core
             long refreshIntervalTicks = DefaultRefreshIntervalTicks,
             double minimumPoseShiftMeters = DefaultMinimumPoseShiftMeters)
         {
-            if (maximumPayloadBytes < 1) throw new ArgumentOutOfRangeException("maximumPayloadBytes");
-            if (maximumRecordsPerRun < 1) throw new ArgumentOutOfRangeException("maximumRecordsPerRun");
-            if (refreshIntervalTicks < 1) throw new ArgumentOutOfRangeException("refreshIntervalTicks");
+            if (maximumPayloadBytes < 1) throw new ArgumentException("Payload byte limit must be positive.", "maximumPayloadBytes");
+            if (maximumRecordsPerRun < 1) throw new ArgumentException("Record limit must be positive.", "maximumRecordsPerRun");
+            if (refreshIntervalTicks < 1) throw new ArgumentException("Refresh interval must be positive.", "refreshIntervalTicks");
             if (!Finite(minimumPoseShiftMeters) || minimumPoseShiftMeters <= 0)
-                throw new ArgumentOutOfRangeException("minimumPoseShiftMeters");
+                throw new ArgumentException("Minimum pose shift must be finite and positive.", "minimumPoseShiftMeters");
             this.maximumPayloadBytes = maximumPayloadBytes;
             this.maximumRecordsPerRun = maximumRecordsPerRun;
             this.refreshIntervalTicks = refreshIntervalTicks;

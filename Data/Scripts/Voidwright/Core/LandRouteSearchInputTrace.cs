@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace Voidwright.Core
@@ -112,7 +111,7 @@ namespace Voidwright.Core
         public IList<string> ToJsonRecords(int cellsPerRecord = DefaultCellsPerRecord)
         {
             if (cellsPerRecord < 1 || cellsPerRecord > 256)
-                throw new ArgumentOutOfRangeException("cellsPerRecord");
+                throw new ArgumentException("Cells per record must be between 1 and 256.", "cellsPerRecord");
             var records = new List<string>();
             var chunkCount = ObstacleCells.Count == 0 ? 0 :
                 (ObstacleCells.Count + cellsPerRecord - 1) / cellsPerRecord;
@@ -183,13 +182,7 @@ namespace Voidwright.Core
             foreach (var cell in cells)
                 text.Append(cell.X.ToString(CultureInfo.InvariantCulture)).Append(',')
                     .Append(cell.Z.ToString(CultureInfo.InvariantCulture)).Append('\n');
-            using (var sha = SHA256.Create())
-            {
-                var digest = sha.ComputeHash(Encoding.UTF8.GetBytes(text.ToString()));
-                var result = new StringBuilder(digest.Length * 2);
-                foreach (var value in digest) result.Append(value.ToString("x2", CultureInfo.InvariantCulture));
-                return result.ToString();
-            }
+            return Sha256Digest.ComputeHex(Encoding.UTF8.GetBytes(text.ToString()));
         }
 
         private static string VectorJson(TripwireVector3 v)
