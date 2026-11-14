@@ -17,6 +17,25 @@
   `land-nav-v4r1-blue-20261023-p`; no Red Truck server was active. The
   historical Red instance directory `land-nav-smooth-20261024-k` exists, but
   this audit did not start or change it.
+- After approval for a stationary read-only start, an exact `vragecage status`
+  and `instances` recheck found `land-nav-smooth-20261024-k` inactive with no
+  bound server process. Its active-run record still contains a
+  `destructive-lab` `drive-to-coordinate-depth` command for the Blue zone
+  (run `cba83f942a682bef1c199a8b9c87f340`, operation
+  `286ca807103693284f1734261b754e25`, max speed 3.5 m/s). The deployed worker
+  launch code passes that persisted command and target into the game process.
+  I therefore did not start it: this is not a safe stationary observation
+  target, and the authorization does not permit clearing or replacing its
+  stored command. Its latest receipt is `passed=false`, operation `timeout`,
+  `clean_shutdown=true`, with one fixture edit recorded. A fresh already-
+  running Red session or a separate clean read-only snapshot is still needed.
+- The workstation `vragecage` client and the worker's deployed
+  `/home/alu52/.local/share/vragecage-worker/vragecage` differ by SHA-256
+  (`d84b4bcce537be2f0a39a534517a9b7e6dcdae851d10fa4624d9a1cf6ee3ea74`
+  versus
+  `9f15d14cf7a34283dbeac048a253bb53abe2468cc285334dce499fce8ad32548`).
+  Startup behavior was checked in the deployed worker copy, not inferred from
+  the local client.
 - There is no fresh, live Red pose, orientation, envelope, planner map, or
   evaluator trace available from the current runtime. Fresh Red observation is
   blocked on access to an existing Red session or an operator-provided
