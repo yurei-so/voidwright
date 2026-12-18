@@ -5,3 +5,5 @@ References/
 .dotnet-home/
 *.user
 *.suo
+.build
+*/__pycache__
