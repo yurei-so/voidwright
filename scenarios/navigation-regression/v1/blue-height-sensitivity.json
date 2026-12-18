@@ -1,0 +1,87 @@
+{
+  "schema": "voidwright.navigation-regression.v1",
+  "name": "Blue archived height sensitivity",
+  "description": "Replay the archived full map and the one-block-removed counterfactual through the current offline planner and follower. This does not validate the live vehicle or establish the cause of a live failure.",
+  "map": {
+    "schema": "voidwright.v4r1-framed-static-geometry.v1",
+    "gridId": "99675655745061276",
+    "assetBase": "manifest",
+    "sourceEvidence": "assets/blue-full-map.geometry.json",
+    "counterfactualEvidence": "assets/blue-single-block-removed.geometry.json",
+    "archivedReplaySource": "artifacts/smooth-operator-20261024-followup/blue-static-clearance-replay/Program.cs",
+    "archivedFollowerEvidence": "artifacts/smooth-operator-20261024-followup/blue-height-sensitivity-follower-replay-20261024.txt"
+  },
+  "obstacles": {
+    "representation": "archived raised-block point hits on the deck raster",
+    "geometryCoordinates": "map.geometry walls array; X/Z meters in the archived road frame",
+    "fullMapCount": 703,
+    "counterfactualCount": 702,
+    "removedBlockEvidence": "LargeBlockArmorBlock at [5.915329247714681, -40.930354256928695], bottom height 13.75 m; offline counterfactual only"
+  },
+  "vehicle": {
+    "halfWidthMeters": 1.0,
+    "halfHeightMeters": 0.0,
+    "halfLengthMeters": 1.0,
+    "maximumSlope": 0.5,
+    "maximumStepCells": 8,
+    "turnPenalty": 0.0,
+    "requiresObservedHeights": true,
+    "heightResolutionMeters": 0.25,
+    "wheelbaseMeters": 3.0,
+    "maximumSteeringAngleRadians": 0.262,
+    "maximumSpeedMetersPerSecond": 3.5
+  },
+  "planner": {
+    "cellSizeMeters": 2.0,
+    "frameMinimumMeters": -160.0,
+    "frameWidthCells": 160,
+    "maximumExpandedNodes": 300000,
+    "minimumObstacleClearanceCells": 3,
+    "plannerMinimumClearanceMeters": 6.0
+  },
+  "controller": {
+    "lookaheadTurningRadiusFraction": 1.15,
+    "lookaheadSeconds": 1.8,
+    "lateralAccelerationMetersPerSecondSquared": 1.0,
+    "timeStepSeconds": 0.016666666666666666,
+    "maximumSimulationSeconds": 90.0,
+    "arrivalRadiusMeters": 3.1,
+    "steeringSaturationThreshold": 0.95,
+    "maximumAccelerationMetersPerSecondSquared": 0.5,
+    "maximumBrakingMetersPerSecondSquared": 0.8
+  },
+  "scenarios": [
+    {
+      "id": "blue-full-archived-map",
+      "label": "Original 703-wall map",
+      "start": [
+        -7.618812894001394,
+        38.399551036007324
+      ],
+      "destination": [
+        7.622,
+        -38.401
+      ],
+      "geometry": "sourceEvidence",
+      "expectedPlannerStatus": "NoPath",
+      "expectedFollowerArrival": null,
+      "evidence": "artifacts/smooth-operator-20261024-followup/smooth-operator-progress-report.md#blue-height-sensitivity"
+    },
+    {
+      "id": "blue-single-block-counterfactual",
+      "label": "Same map with the identified overhead block removed",
+      "start": [
+        -7.618812894001394,
+        38.399551036007324
+      ],
+      "destination": [
+        7.622,
+        -38.401
+      ],
+      "geometry": "counterfactualEvidence",
+      "expectedPlannerStatus": "Found",
+      "expectedFollowerArrival": true,
+      "evidence": "artifacts/smooth-operator-20261024-followup/blue-height-sensitivity-follower-replay-20261024.txt"
+    }
+  ]
+}

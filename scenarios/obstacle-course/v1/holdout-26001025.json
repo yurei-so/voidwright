@@ -1,0 +1,168 @@
+{
+  "schema": "voidwright.navigation-regression.v1",
+  "name": "Smooth Operator seeded held-out campaign 26001025",
+  "description": "Five seeded synthetic holdout maps derived from VRageCage SplitMix64 micro-world generator v1; transformed into Voidwright planar raster maps. Not captured game worlds.",
+  "campaign": {
+    "schema": "voidwright.obstacle-course-campaign.v1",
+    "version": 1,
+    "syntheticScenarios": 5,
+    "archivedBlueScenarios": 0,
+    "syntheticGeneration": {
+      "generator": "vragecage.splitmix64-micro-world/v1",
+      "split": "held-out",
+      "masterSeed": 26001025,
+      "conversion": "Rotate micro-world X into Voidwright +Z, scale positions and obstacle radii by 5, and conservatively rasterize each disc to intersecting 2m grid cells (disc radius plus half-cell diagonal). Synthetic only."
+    },
+    "targetArrivalSeconds": 60.0,
+    "maximumSimulationSeconds": 90.0,
+    "notes": [
+      "Holdout generated once before candidate validation from the VRageCage held-out seed namespace; geometry was transformed and rasterized once, then held fixed.",
+      "Vehicle footprint, velocity, acceleration, and steering assumptions match the development campaign.",
+      "Do not reuse this held-out set for tuning; promote failures into a separate development scenario."
+    ]
+  },
+  "map": {
+    "schema": "voidwright.v4r1-framed-static-geometry.v1",
+    "gridId": "synthetic-smooth-operator-heldout-v1",
+    "assetBase": "manifest",
+    "geometries": {
+      "holdout-held-out-4bee9f5dec66a5c4-0000": "assets/holdout/held-out-4bee9f5dec66a5c4-0000.geometry.json",
+      "holdout-held-out-2e08c9b0dfb31aa6-0001": "assets/holdout/held-out-2e08c9b0dfb31aa6-0001.geometry.json",
+      "holdout-held-out-3cf2f479b59c1e4c-0002": "assets/holdout/held-out-3cf2f479b59c1e4c-0002.geometry.json",
+      "holdout-held-out-19d7581061d79cc4-0003": "assets/holdout/held-out-19d7581061d79cc4-0003.geometry.json",
+      "holdout-held-out-31b19dc5b7182263-0004": "assets/holdout/held-out-31b19dc5b7182263-0004.geometry.json"
+    }
+  },
+  "vehicle": {
+    "halfWidthMeters": 1.0,
+    "halfHeightMeters": 0.0,
+    "halfLengthMeters": 1.0,
+    "maximumSlope": 0.5,
+    "maximumStepCells": 8,
+    "turnPenalty": 0.0,
+    "requiresObservedHeights": false,
+    "heightResolutionMeters": 0.25,
+    "wheelbaseMeters": 3.0,
+    "maximumSteeringAngleRadians": 0.262,
+    "maximumSpeedMetersPerSecond": 3.5,
+    "headingAssumption": "Synthetic lanes face +Z. Blue archived start heading is set to 0.0 as a model assumption because source telemetry does not provide a measured initial heading."
+  },
+  "planner": {
+    "cellSizeMeters": 2.0,
+    "frameMinimumMeters": -160.0,
+    "frameWidthCells": 160,
+    "maximumExpandedNodes": 300000,
+    "minimumObstacleClearanceCells": 3,
+    "plannerMinimumClearanceMeters": 6.0
+  },
+  "controller": {
+    "lookaheadTurningRadiusFraction": 1.15,
+    "lookaheadSeconds": 1.8,
+    "lateralAccelerationMetersPerSecondSquared": 1.0,
+    "timeStepSeconds": 0.016666666666666666,
+    "maximumSimulationSeconds": 90.0,
+    "arrivalRadiusMeters": 3.1,
+    "steeringSaturationThreshold": 0.95,
+    "maximumAccelerationMetersPerSecondSquared": 0.5,
+    "maximumBrakingMetersPerSecondSquared": 0.8,
+    "targetArrivalSeconds": 60.0,
+    "coastDecelerationMetersPerSecondSquared": 0.05
+  },
+  "scenarios": [
+    {
+      "id": "held-out-4bee9f5dec66a5c4-0000",
+      "label": "Seeded held-out micro-world held-out-4bee9f5dec66a5c4-0000",
+      "geometry": "holdout-held-out-4bee9f5dec66a5c4-0000",
+      "start": [
+        0,
+        -50
+      ],
+      "destination": [
+        0,
+        50
+      ],
+      "startHeadingRadians": 0.0,
+      "seed": 5471485823048656324,
+      "evidenceKind": "synthetic_seeded_holdout",
+      "expectedPlannerStatus": "Found",
+      "expectedFollowerArrival": true,
+      "evidence": "scenarios/obstacle-course/v1/holdout-26001025.json#held-out-4bee9f5dec66a5c4-0000"
+    },
+    {
+      "id": "held-out-2e08c9b0dfb31aa6-0001",
+      "label": "Seeded held-out micro-world held-out-2e08c9b0dfb31aa6-0001",
+      "geometry": "holdout-held-out-2e08c9b0dfb31aa6-0001",
+      "start": [
+        0,
+        -50
+      ],
+      "destination": [
+        0,
+        50
+      ],
+      "startHeadingRadians": 0.0,
+      "seed": 3317122887062854310,
+      "evidenceKind": "synthetic_seeded_holdout",
+      "expectedPlannerStatus": "Found",
+      "expectedFollowerArrival": true,
+      "evidence": "scenarios/obstacle-course/v1/holdout-26001025.json#held-out-2e08c9b0dfb31aa6-0001"
+    },
+    {
+      "id": "held-out-3cf2f479b59c1e4c-0002",
+      "label": "Seeded held-out micro-world held-out-3cf2f479b59c1e4c-0002",
+      "geometry": "holdout-held-out-3cf2f479b59c1e4c-0002",
+      "start": [
+        0,
+        -50
+      ],
+      "destination": [
+        0,
+        50
+      ],
+      "startHeadingRadians": 0.0,
+      "seed": 4391841390214782540,
+      "evidenceKind": "synthetic_seeded_holdout",
+      "expectedPlannerStatus": "Found",
+      "expectedFollowerArrival": true,
+      "evidence": "scenarios/obstacle-course/v1/holdout-26001025.json#held-out-3cf2f479b59c1e4c-0002"
+    },
+    {
+      "id": "held-out-19d7581061d79cc4-0003",
+      "label": "Seeded held-out micro-world held-out-19d7581061d79cc4-0003",
+      "geometry": "holdout-held-out-19d7581061d79cc4-0003",
+      "start": [
+        0,
+        -50
+      ],
+      "destination": [
+        0,
+        50
+      ],
+      "startHeadingRadians": 0.0,
+      "seed": 1862053798325230788,
+      "evidenceKind": "synthetic_seeded_holdout",
+      "expectedPlannerStatus": "Found",
+      "expectedFollowerArrival": true,
+      "evidence": "scenarios/obstacle-course/v1/holdout-26001025.json#held-out-19d7581061d79cc4-0003"
+    },
+    {
+      "id": "held-out-31b19dc5b7182263-0004",
+      "label": "Seeded held-out micro-world held-out-31b19dc5b7182263-0004",
+      "geometry": "holdout-held-out-31b19dc5b7182263-0004",
+      "start": [
+        0,
+        -50
+      ],
+      "destination": [
+        0,
+        50
+      ],
+      "startHeadingRadians": 0.0,
+      "seed": 3580816651242185315,
+      "evidenceKind": "synthetic_seeded_holdout",
+      "expectedPlannerStatus": "Found",
+      "expectedFollowerArrival": true,
+      "evidence": "scenarios/obstacle-course/v1/holdout-26001025.json#held-out-31b19dc5b7182263-0004"
+    }
+  ]
+}

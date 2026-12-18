@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="../../Data/Scripts/Voidwright/Core/**/*.cs" Link="Core/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../PlayerSessionPlugin/PlayerSessionAdmissionWire.cs" Link="PlayerSessionPlugin/PlayerSessionAdmissionWire.cs" />
     <Compile Include="../../ServerPlugin/DepthStartupSettlePolicy.cs" Link="ServerPlugin/DepthStartupSettlePolicy.cs" />
     <Compile Include="../../ServerPlugin/DepthArrivalPolicy.cs" Link="ServerPlugin/DepthArrivalPolicy.cs" />
     <Compile Include="../../ServerPlugin/ModOwnedDepthLivenessPolicy.cs" Link="ServerPlugin/ModOwnedDepthLivenessPolicy.cs" />
